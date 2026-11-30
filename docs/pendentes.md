@@ -13,6 +13,7 @@ Cada linha só sai daqui depois de feita, testada e publicada com a autorizaçã
 - **0.16.3 — chamadas a entrar (relato de 27/11, telemóvel TCL 20R 5G, app 0.16.21):**
   - «Empresa errada»: ao atender, a contagem para a seguinte retomava e o Ligar carregava (e podia marcar) a empresa seguinte da fila por cima da que estava a ligar. Corrigido.
   - «Continua a tocar»: a app tenta atender da forma normal e, se ao fim de 1,5 s ainda tocar, como o botão de uns auriculares. Diz ao CRM se conseguiu; se não, aparece no CRM o aviso vermelho «Atenda no telemóvel: …» com o motivo, que também fica na auditoria («telemovel_nao_atendeu»).
+  - **NN sem L2B (pedido de 30/11):** numa proposta NN, ou numa empresa que ainda não é cliente NOS, «Cliente desistiu», Perdida e recusa depois de proposta já não pedem a mensalidade L2B nem os meses que faltam. Clientes NOS continuam a pedir.
   - Depois de publicar: atualizar a app Android nos telemóveis e repetir o teste no TCL 20R 5G.
 
 ## Exportação do ponto (Excel) — pedido de 16/11/2026, fase de testes
