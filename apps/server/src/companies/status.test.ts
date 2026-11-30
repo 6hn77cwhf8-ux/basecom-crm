@@ -153,6 +153,21 @@ describe.skipIf(!url)("correções de 18/11: ex-cliente, L2B, Insatisfeito NOS, 
     expect(await entries(co2)).toEqual([]);
   });
 
+  it("30 nov: Perdida depois de proposta pede L2B só a clientes NOS; NN (cliente novo) não tem L2B", async () => {
+    // Empresa que ainda não é cliente NOS: não pede L2B.
+    const p = await company(31);
+    const o1 = await createOpportunity(db, toPublic(ana), { companyId: p, stage: "proposal" });
+    await expect(loseOpportunity(db, toPublic(ana), o1.id, "approach")).resolves.not.toThrow();
+    // Cliente NOS com proposta FID: continua a pedir a mensalidade (L2B).
+    const c = await company(32, { accountType: "client" });
+    const o2 = await createOpportunity(db, toPublic(ana), { companyId: c, stage: "proposal" });
+    await db.update(opportunities).set({ saleTypes: { FID: 30 } }).where(eq(opportunities.id, o2.id));
+    await expect(loseOpportunity(db, toPublic(ana), o2.id, "approach")).rejects.toThrow(/L2B/);
+    // Proposta NN: não pede L2B; também em «Cliente desistiu» (Em cliente).
+    await db.update(opportunities).set({ saleTypes: { NN: 40 } }).where(eq(opportunities.id, o2.id));
+    await expect(loseOpportunity(db, toPublic(ana), o2.id, "approach", undefined, undefined, "client")).resolves.not.toThrow();
+  });
+
   it("script grande de uma recebida: usa a campanha onde a empresa está; sem campanha, o script por omissão", async () => {
     const co = await company(6);
     const k = (await createCampaign(db, toPublic(admin), { name: `Rec ${tag}`, mode: "new", script: "Olá da campanha {empresa}", filters: { districts: [district], accountType: "prospect" }, memberIds: [ana.id] })).id;

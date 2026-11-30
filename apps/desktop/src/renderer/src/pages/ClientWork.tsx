@@ -289,7 +289,7 @@ function GiveUpDialog({ work, onClose, onDone }: { work: ClientWork; onClose: ()
   if (!reasons) return null;
   let result: DaySummary | null = null;
   return <Lose o={{ company: work.company ?? "" }} reasons={reasons} title={`Cliente desistiu · ${work.company ?? ""} · OP ${work.opCode ?? ""}`} button="Cliente desistiu"
-    afterProposal
+    afterProposal={!work.nn} nn={!!work.nn}
     submit={(reasonId, comment, extra, l2b) => api.giveUpClient({ reasonId, comment, ...extra, l2b }).then((d) => { result = d; })}
     onClose={onClose} onDone={() => { if (result) onDone(result); }} />;
 }

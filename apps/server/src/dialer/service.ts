@@ -6,7 +6,7 @@ import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
 import { markFormerClient } from "../companies/status.js";
 import { callableNow, cancelPendingWork } from "../companies/cancel.js";
-import { AFTER_PROPOSAL, applyL2B, checkL2B, type L2BInput } from "../companies/l2b.js";
+import { AFTER_PROPOSAL, applyL2B, checkL2B, isNN, type L2BInput } from "../companies/l2b.js";
 import { currentState, OP_CODE, setState, startClient, type WorkKind } from "../time/service.js";
 import { notifyLeadOrAdmin } from "../notifications/service.js";
 import { queueDial, queueHangup } from "../phone/service.js";
@@ -370,7 +370,7 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
   // 25 nov: recusas simples (ex.: à abordagem, tem gestor) fecham só com o motivo, sem ir ao programa; a recusa depois
   // de proposta e «Fidelizado recentemente» pedem a informação do cliente (L2B) e o NC/FC.
   const openOpp = (await db.select().from(opportunities).where(and(eq(opportunities.companyId, co.id), sql`${opportunities.stage} not in ('won','lost')`)).orderBy(desc(opportunities.createdAt)))[0];
-  const afterProposal = outcome.effect === "not_interested" && !!openOpp && AFTER_PROPOSAL.includes(openOpp.stage);
+  const afterProposal = outcome.effect === "not_interested" && !!openOpp && AFTER_PROPOSAL.includes(openOpp.stage) && !isNN(openOpp.saleTypes, co.accountType);
   const recentNos = outcome.effect === "not_interested" && reason?.effect === "recent_nos";
   const l2b = recentNos ? checkL2B(input.l2b, { contract: true, left: true }) : afterProposal ? checkL2B(input.l2b, { left: true }) : undefined;
   const simpleRefusal = outcome.effect === "not_interested" && !recentNos && !afterProposal;

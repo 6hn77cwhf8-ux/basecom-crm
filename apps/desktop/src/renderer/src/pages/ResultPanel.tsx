@@ -57,7 +57,8 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
   // 25 nov: informação do cliente (L2B) na recusa depois de proposta e em «Fidelizado recentemente».
   const [l2b, setL2b] = useState<L2BDraft>(emptyL2B());
   const [oppStage, setOppStage] = useState<string | null>(null);
-  useEffect(() => { if (company.id) api.companyOpportunities(company.id).then((l) => setOppStage(l.find((o) => o.stage !== "won" && o.stage !== "lost")?.stage ?? null)).catch(() => undefined); }, [company.id]);
+  // 30 nov: NN (cliente novo) não tem L2B — a recusa depois de proposta não o pede.
+  useEffect(() => { if (company.id) api.companyOpportunities(company.id).then((l) => { const o = l.find((x) => x.stage !== "won" && x.stage !== "lost"); setOppStage(o && !(o as { nn?: boolean }).nn ? o.stage : null); }).catch(() => undefined); }, [company.id]);
   const [now, setNow] = useState(Date.now());
   useEffect(() => { setOutcome(options.length === 1 ? options[0]! : null); setReason(null); }, [group]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);

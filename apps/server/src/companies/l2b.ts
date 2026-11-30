@@ -10,6 +10,14 @@ export type L2BInput = { monthly?: number; contractMonths?: number; monthsLeft?:
 /** Etapas «depois de proposta»: a recusa ou a Perdida pedem a informação do cliente. */
 export const AFTER_PROPOSAL = ["proposal", "negotiation", "documents"];
 
+/**
+ * 30 nov: uma oportunidade NN (cliente novo) ou uma empresa que ainda não é cliente NOS não tem L2B nem meses de
+ * fidelização: a recusa ou a Perdida depois de proposta não os pedem.
+ */
+export function isNN(saleTypes: Record<string, unknown> | null | undefined, accountType: string | null | undefined) {
+  return (!!saleTypes && "NN" in saleTypes) || accountType === "prospect";
+}
+
 export function checkL2B(l: L2BInput | undefined, need: { contract?: boolean; left?: boolean }) {
   if (l?.monthly == null || !(l.monthly >= 0)) throw new AuthError(400, "Indique a mensalidade do cliente (L2B).");
   if (need.contract && ![24, 36].includes(l.contractMonths ?? 0)) throw new AuthError(400, "Indique a fidelização: 24 ou 36 meses.");

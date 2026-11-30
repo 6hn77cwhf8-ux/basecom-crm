@@ -330,9 +330,11 @@ function Win({ o, onClose, onDone }: { o: Opportunity; onClose: () => void; onDo
   );
 }
 
-export function Lose({ o, reasons, onClose, onDone, title, submit, button = "Marcar como perdida", afterProposal }: { o: { company: string; id?: string; stage?: string }; reasons: Reason[]; onClose: () => void; onDone: () => void; title?: string; button?: string;
+export function Lose({ o, reasons, onClose, onDone, title, submit, button = "Marcar como perdida", afterProposal, nn }: { o: { company: string; id?: string; stage?: string; nn?: boolean }; reasons: Reason[]; onClose: () => void; onDone: () => void; title?: string; button?: string;
   /** 25 nov: depois de proposta (ou no Em cliente) pede a informação do cliente (L2B). */
   afterProposal?: boolean;
+  /** 30 nov: NN (cliente novo) não tem L2B — não se pede a mensalidade nem os meses que faltam. */
+  nn?: boolean;
   submit?: (reasonId: string, comment: string | undefined, extra: { operator: string; date: string } | undefined, l2b?: L2BInput) => Promise<unknown> }) {
   const [l2b, setL2b] = useState<L2BDraft>(emptyL2B());
   const [reason, setReason] = useState<Reason | null>(null);
@@ -343,7 +345,7 @@ export function Lose({ o, reasons, onClose, onDone, title, submit, button = "Mar
   // Outra operadora (igual à recusa): operadora e data de fim; contacto automático X meses antes.
   const byOperator = reason?.effect === "loyalty_end" || reason?.effect === "new_contract";
   const recentNos = reason?.effect === "recent_nos";
-  const askL2B = recentNos || !!afterProposal || ["proposal", "negotiation", "documents"].includes(o.stage ?? "");
+  const askL2B = recentNos || (!(nn || o.nn) && (!!afterProposal || ["proposal", "negotiation", "documents"].includes(o.stage ?? "")));
   const ok = !!reason && (reason.effect !== "other" || comment.trim().length > 0) && (!byOperator || (!!operator && !!date)) && (!askL2B || l2bReady(l2b, { contract: recentNos, left: true }));
   return (
     <Modal title={title ?? `Oportunidade perdida · ${o.company}`} onClose={onClose} width={620}>

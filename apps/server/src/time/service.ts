@@ -9,7 +9,7 @@ import { canSee, visibleUserIds } from "../teams/service.js";
 import { incomingStats } from "../phone/service.js";
 import { docsReminders, loseOpportunity, soldTypesOrError } from "../opportunities/service.js";
 import { cancelPendingWork } from "../companies/cancel.js";
-import { applyL2B, checkL2B, type L2BInput } from "../companies/l2b.js";
+import { applyL2B, checkL2B, isNN, type L2BInput } from "../companies/l2b.js";
 import { queueFollowUp } from "../dialer/service.js";
 
 /**
@@ -266,14 +266,16 @@ export async function daySummary(db: Db, userId: string, now = new Date()) {
   // Office: o tempo fecha no limite (nunca passa dele).
   const officeLimit = (lim.officeMinutes ?? 15) * 60;
   if (secs.office > officeLimit) { secs.working += secs.office - officeLimit; secs.office = officeLimit; }
-  const openCo = open?.state === "client" && open.companyId ? await db.query.companies.findFirst({ where: eq(companies.id, open.companyId), columns: { id: true, name: true, nif: true } }) : null;
+  const openCo = open?.state === "client" && open.companyId ? await db.query.companies.findFirst({ where: eq(companies.id, open.companyId), columns: { id: true, name: true, nif: true, accountType: true } }) : null;
+  // 30 nov: NN (ou empresa que ainda não é cliente NOS) — «Cliente desistiu» não pede L2B.
+  const openOpp = openCo ? (await db.select({ saleTypes: opportunities.saleTypes }).from(opportunities).where(and(eq(opportunities.companyId, openCo.id), sql`${opportunities.stage} not in ('won','lost')`)).orderBy(sql`${opportunities.createdAt} desc`).limit(1))[0] : undefined;
   return {
     day, state: (open?.state ?? null) as State | null,
     entrada: today[0]?.startedAt ?? null, saida: open ? null : today.at(-1)?.endedAt ?? null,
     seconds: secs, total: Object.values(secs).reduce((a, b) => a + b, 0),
     limits: { breakSeconds: lim.breakMinutes * 60, trainingSeconds: lim.trainingMinutes * 60, switchSeconds: lim.campaignSwitchMinutes * 60, officeSeconds: officeLimit },
     /** Trabalho em cliente em curso (empresa, OP, tipo e início). */
-    client: open?.state === "client" ? { companyId: open.companyId, company: openCo?.name ?? null, nif: openCo?.nif ?? null, opCode: open.opCode, kind: open.workKind as WorkKind, since: open.startedAt } : null,
+    client: open?.state === "client" ? { companyId: open.companyId, company: openCo?.name ?? null, nif: openCo?.nif ?? null, nn: openCo ? isNN(openOpp?.saleTypes, openCo.accountType) : false, opCode: open.opCode, kind: open.workKind as WorkKind, since: open.startedAt } : null,
     used: { break: secs.break, ownTraining, switch: secs.switch },
     over: { break: secs.break > lim.breakMinutes * 60, training: ownTraining > lim.trainingMinutes * 60, switch: secs.switch > lim.campaignSwitchMinutes * 60 },
     periods: today.map((r) => ({ state: r.state, from: r.startedAt, to: r.endedAt, byOther: !!r.setBy })),

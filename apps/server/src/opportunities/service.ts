@@ -6,7 +6,7 @@ import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
 import { canSee, visibleUserIds } from "../teams/service.js";
 import { cancelPendingWork } from "../companies/cancel.js";
-import { AFTER_PROPOSAL, applyL2B, checkL2B, type L2BInput } from "../companies/l2b.js";
+import { AFTER_PROPOSAL, applyL2B, checkL2B, isNN, type L2BInput } from "../companies/l2b.js";
 
 /**
  * Oportunidades (catálogo, secção 3): etapas, regra dos sete dias (alerta ao 5.º, atrasada ao 7.º, nunca fecha sozinha),
@@ -39,7 +39,8 @@ export async function listOpportunities(db: Db, user: PublicUser, opts: { ownerI
   const owners = opts.ownerId ? [opts.ownerId] : visible;
   const rules = (await getSetting(db, "catalogs")).opportunities as OpportunityRules;
   const r = await db.execute(sql`select o.id, o.stage, o.services, o.nos_op as "nosOp", o.sale_types as "saleTypes", o.proposed_value as "proposedValue", o.sold_types as "soldTypes", o.sold_value as "soldValue", o.last_activity_at as "lastActivityAt", o.created_at as "createdAt", o.closed_at as "closedAt",
-      o.lost_reason_id as "lostReasonId", o.company_id as "companyId", c.name as company, c.nif, c.l2b_monthly as "l2bMonthly", u.name as owner, u.photo as "ownerPhoto", o.owner_id as "ownerId",
+      o.lost_reason_id as "lostReasonId", o.company_id as "companyId", c.name as company, c.nif, c.l2b_monthly as "l2bMonthly",
+      (coalesce(o.sale_types ? 'NN', false) or c.account_type = 'prospect') as nn, u.name as owner, u.photo as "ownerPhoto", o.owner_id as "ownerId",
       (select min(t.due_at) from tasks t where t.opportunity_id = o.id and t.status = 'open') as "nextTaskAt"
     from opportunities o join companies c on c.id = o.company_id join users u on u.id = o.owner_id
     where ${opts.closed ? sql`o.stage in ('won', 'lost') and o.closed_at > now() - interval '90 days'` : sql`o.stage not in ('won', 'lost')`}
@@ -47,7 +48,7 @@ export async function listOpportunities(db: Db, user: PublicUser, opts: { ownerI
     order by o.last_activity_at asc limit 1000`);
   const now = new Date();
   return (r.rows as Record<string, unknown>[]).map((o) => ({
-    ...(o as { id: string; stage: string; services: string | null; nosOp: string | null; saleTypes: Record<string, number> | null; proposedValue: string | null; soldTypes: SaleTypes | null; soldValue: string | null; ownerPhoto: string | null; lastActivityAt: string; createdAt: string; closedAt: string | null; lostReasonId: string | null; companyId: string; company: string; nif: string; l2bMonthly: string | null; owner: string; ownerId: string; nextTaskAt: string | null }),
+    ...(o as { id: string; stage: string; services: string | null; nosOp: string | null; saleTypes: Record<string, number> | null; proposedValue: string | null; soldTypes: SaleTypes | null; soldValue: string | null; ownerPhoto: string | null; lastActivityAt: string; createdAt: string; closedAt: string | null; lostReasonId: string | null; companyId: string; company: string; nif: string; l2bMonthly: string | null; nn: boolean; owner: string; ownerId: string; nextTaskAt: string | null }),
     stageLabel: LABEL[o.stage as string] ?? (o.stage as string),
     alert: OPEN.includes(o.stage as string) ? opportunityAlert(new Date(o.lastActivityAt as string), now, rules) : null,
   }));
@@ -121,7 +122,9 @@ export async function loseOpportunity(db: Db, user: PublicUser, id: string, reas
   if (reason.effect === "other" && !comment?.trim()) throw new AuthError(400, "No motivo «Outro», a descrição é obrigatória.");
   // 25 nov: Perdida depois de proposta (ou «Fidelizado recentemente») pede a informação do cliente (L2B).
   const recentNos = reason.effect === "recent_nos";
-  const l2b = recentNos ? checkL2B(l2bIn, { contract: true, left: true }) : AFTER_PROPOSAL.includes(o.stage) || via === "client" ? checkL2B(l2bIn, { left: true }) : undefined;
+  const co = await db.query.companies.findFirst({ where: eq(companies.id, o.companyId), columns: { accountType: true } });
+  const nn = isNN(o.saleTypes, co?.accountType);
+  const l2b = recentNos ? checkL2B(l2bIn, { contract: true, left: true }) : !nn && (AFTER_PROPOSAL.includes(o.stage) || via === "client") ? checkL2B(l2bIn, { left: true }) : undefined;
   const now = new Date();
   // Outra operadora (igual à recusa): operadora e fim de fidelização; contacto X meses antes do fim.
   const byOperator = reason.effect === "loyalty_end" || reason.effect === "new_contract";
@@ -153,7 +156,8 @@ export async function loseOpportunity(db: Db, user: PublicUser, id: string, reas
 /** Oportunidades de uma empresa (separador da ficha): abertas e fechadas, mais recentes primeiro. */
 export async function companyOpportunities(db: Db, companyId: string) {
   const rows = await db.select().from(opportunities).where(eq(opportunities.companyId, companyId)).orderBy(desc(opportunities.createdAt));
-  return rows.map((o) => ({ ...o, stageLabel: LABEL[o.stage] ?? o.stage }));
+  const co = await db.query.companies.findFirst({ where: eq(companies.id, companyId), columns: { accountType: true } });
+  return rows.map((o) => ({ ...o, stageLabel: LABEL[o.stage] ?? o.stage, nn: isNN(o.saleTypes, co?.accountType) }));
 }
 
 /**
