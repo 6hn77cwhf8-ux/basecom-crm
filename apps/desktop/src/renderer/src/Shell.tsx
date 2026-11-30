@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LateTasksBox, TaskBanner, useDueTasks } from "./pages/TaskReminder";
 import { HelpAlerts, HelpButton } from "./pages/Help";
 import { fmtBalance, fmtHours } from "@basecom/shared";
-import { Avatar, btn, btnDark, c, dialPref, ErrorText, fmtInt, font, resizePhoto, TOPBAR_STATES_ID } from "./ui";
+import { Avatar, btn, btnDark, c, dialPref, ErrorText, fmtInt, font, resizePhoto, TOPBAR_PAGE_ID, TOPBAR_STATES_ID } from "./ui";
 import { IncomingBanner, PhoneDialog } from "./pages/Phone";
 import { ClientBanner } from "./pages/ClientWork";
 import { api, ROLE_LABEL, WORK_EVENT, type Role, type MyDay, type SearchHit, type User } from "./api";
@@ -156,6 +156,7 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
         {/* Barra de topo (52 px): seletor de estado e sino, à direita. */}
         <header style={{ flex: "0 0 52px", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 14, padding: "0 24px", borderBottom: `1px solid ${c.line}`, background: c.surface }}>
+          <div id={TOPBAR_PAGE_ID} style={{ display: "contents" }} />
           <div id={TOPBAR_STATES_ID} style={{ display: "contents" }} />
           {user.role !== "admin" && page !== "novos" && <WorkStates role={user.role} />}
           <Bell onOpenCompany={onOpenCompany} />

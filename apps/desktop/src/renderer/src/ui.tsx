@@ -7,10 +7,15 @@ export const c = {
   brandSoft: "var(--bc-brand-soft)", danger: "var(--bc-danger)", dangerSoft: "var(--bc-danger-soft)", ok: "var(--bc-ok)", okSoft: "var(--bc-ok-soft)",
   warn: "var(--bc-warn)", warnSoft: "var(--bc-warn-soft)", sunken: "var(--bc-sunken)", onInk: "var(--bc-on-ink)", nav: "var(--bc-nav)",
   /** Design v2: cartões e campos cinzentos, item ativo, texto terciário, botão principal (preto; branco no escuro). */
-  fill: "var(--bc-fill)", selected: "var(--bc-selected)", faint: "var(--bc-faint)", button: "var(--bc-button)", accent: "var(--accent)", shadow: "var(--shadow-float)",
+  raised: "var(--raised)", fill: "var(--bc-fill)", selected: "var(--bc-selected)", faint: "var(--bc-faint)", button: "var(--bc-button)", accent: "var(--accent)", shadow: "var(--shadow-float)",
 };
 /** Lugar na barra de topo onde o Ligar põe o seu seletor de estado (nos outros ecrãs, a barra mostra o seu). */
 export const TOPBAR_STATES_ID = "bc-topbar-states";
+/** Lugar na barra de topo para os controlos do ecrã (ex.: Oportunidades: Por etapa · Por comercial · Fechadas). */
+export const TOPBAR_PAGE_ID = "bc-topbar-page";
+/** Controlo segmentado (guia v2): o selecionado fica branco com sombra leve. */
+export const segWrap: CSSProperties = { display: "inline-flex", alignItems: "center", gap: 2, padding: 3, borderRadius: 11, background: "var(--bc-fill)" };
+export const segItem = (on: boolean): CSSProperties => ({ height: 30, padding: "0 14px", borderRadius: 8, border: 0, background: on ? "var(--bc-card)" : "transparent", boxShadow: on ? "0 1px 3px rgba(0,0,0,.12)" : "none", color: "var(--bc-ink)", fontWeight: on ? 700 : 500, fontSize: 13.5, fontFamily: "inherit", cursor: on ? "default" : "pointer", whiteSpace: "nowrap" });
 export const font = "Manrope, -apple-system, 'Segoe UI', sans-serif";
 /* Design v2 (guia, secção 5): campos cinzentos sem moldura; botões em pílula; cartões cinzentos sem moldura nem sombra. */
 export const input: CSSProperties = { fontFamily: "inherit", fontSize: 14, height: 38, padding: "0 12px", border: "1px solid transparent", borderRadius: 11, background: c.fill, color: c.ink, boxSizing: "border-box" };
@@ -51,6 +56,24 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 
 export function ErrorText({ children }: { children: ReactNode }) {
   return children ? <p role="alert" style={{ margin: 0, fontSize: 13, color: c.danger, fontWeight: 600 }}>{children}</p> : null;
+}
+
+/**
+ * Nome de empresa em capitalização normal (guia v2: nunca em maiúsculas). Só muda a forma de mostrar; o nome guardado
+ * fica como veio da base. «CAFÉ CENTRAL FICTÍCIO, UNIPESSOAL LDA» → «Café Central Fictício, Unipessoal Lda».
+ */
+const SMALL = new Set(["de", "da", "do", "das", "dos", "e", "a", "o", "em", "para", "com"]);
+const KEEP: Record<string, string> = { lda: "Lda", "lda.": "Lda.", sa: "S.A.", "s.a.": "S.A.", "s.a": "S.A.", crl: "CRL", ipss: "IPSS", nos: "NOS", tv: "TV", ii: "II", iii: "III" };
+export function nameCase(name: string | null | undefined) {
+  if (!name) return name ?? "";
+  if (name !== name.toUpperCase() || !/[A-ZÀ-Ý]/.test(name)) return name;
+  return name.toLowerCase().split(/(\s+)/).map((w, i) => {
+    if (/^\s+$/.test(w)) return w;
+    const core = w.replace(/[,;:]$/, ""), tail = w.slice(core.length);
+    if (KEEP[core]) return KEEP[core] + tail;
+    if (i > 0 && SMALL.has(core)) return w;
+    return core.replace(/(^|[-/&(.])(\p{L})/gu, (_m, p: string, ch: string) => p + ch.toUpperCase()) + tail;
+  }).join("");
 }
 
 export const fmtDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("pt-PT") : "—");

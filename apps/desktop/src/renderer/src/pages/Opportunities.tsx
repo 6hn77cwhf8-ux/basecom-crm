@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { cycleForDate, OPPORTUNITY_STAGES, operatorRefusalNote } from "@basecom/shared";
-import { type L2BInput, type PipelineAgg, type PipelineStats, api, type Catalogs, type Opportunity, type Reason, type User } from "../api";
-import { Avatar, btn, btnDark, c, card, Chip, CopyButton, ErrorText, Field, fmtDate, fmtEur, fmtInt, input, PageHeader } from "../ui";
+import { type L2BInput, type Note, type PipelineAgg, type PipelineStats, api, openScript, type Catalogs, type Opportunity, type Reason, type User } from "../api";
+import { Avatar, btn, btnDark, btnLink, c, card, Chip, CopyButton, ErrorText, Field, fmtDate, fmtEur, fmtInt, input, nameCase, PageHeader, sectionLabel, segItem, segWrap, TOPBAR_PAGE_ID } from "../ui";
 import { Modal } from "./Wallet";
 import { DatePicker } from "./DatePicker";
 import { SaleTypesPicker, typesToNumbers, type TypesDraft } from "./ClientWork";
@@ -10,27 +11,29 @@ import { emptyL2B, L2BFields, l2bReady, l2bValue, type L2BDraft } from "./L2BFie
 
 const OPEN = OPPORTUNITY_STAGES.filter((s) => s.open);
 
-/** Cores das etapas (desenho do Pipeline, 16–17 nov): cabeçalho, texto do cabeçalho e barra dos cartões. */
-const STAGE_COLOR: Record<string, { bg: string; ink: string; bar: string }> = {
-  interest: { bg: "#2563EB", ink: "#FFFFFF", bar: "#60A5FA" },
-  survey: { bg: "#FF5A00", ink: "#0B0B0B", bar: "#FF8A4C" },
-  proposal: { bg: "#15803D", ink: "#FFFFFF", bar: "#4ADE80" },
-  negotiation: { bg: "#0369A1", ink: "#FFFFFF", bar: "#38BDF8" },
-  documents: { bg: "#7C3AED", ink: "#FFFFFF", bar: "#A78BFA" },
-};
 const eur = (n: number) => fmtEur(n);
 const value = (o: Opportunity) => Number(o.proposedValue ?? 0);
+/** «286,89» + «€/mês» (guia v2: número grande e a unidade pequena e cinzenta). */
+const money = (n: number) => fmtEur(n).replace(" €", "");
+const dayLabel = (d: number) => (d === 0 ? "atividade hoje" : `${d} d sem atividade`);
+
+/** Estado da regra dos sete dias, em ponto e texto (guia v2, nunca caixa): Atrasada a vermelho, Alerta a âmbar. */
+function OppState({ o }: { o: Opportunity }) {
+  const lvl = o.alert?.level ?? "ok", d = o.alert?.days ?? 0;
+  if (lvl === "ok") return <span style={{ fontSize: 13, color: c.faint }}>{dayLabel(d)}</span>;
+  const col = lvl === "late" ? c.danger : c.warn;
+  return <span style={{ fontSize: 13, fontWeight: 700, color: col, display: "inline-flex", alignItems: "center", gap: 6 }}><span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: 999, background: col }} />{lvl === "late" ? "Atrasada" : "Alerta"} · {d} d</span>;
+}
 
 /**
- * Pipeline (Oportunidades): cinco etapas com cores, valor proposto por coluna, cartões com OP, estado da regra dos
- * sete dias, barra dos dias sem atividade e a foto do comercial. Administrador e Chefe de Equipa têm também a vista
- * «Por comercial». A regra dos sete dias: alerta ao 5.º dia, atrasada ao 7.º (configurável); nunca fecha sozinha.
+ * Oportunidades (design v2, maqueta «Oportunidades»): números em linha, cinco colunas cinzentas e cartões só com
+ * informação (empresa, serviço, valor, OP, estado e foto). As ações estão no «⋯» (ou clique direito) e no painel que
+ * abre ao carregar no cartão. Arrastar o cartão muda a etapa. Regra dos sete dias: alerta ao 5.º, atrasada ao 7.º.
  */
 export function Opportunities({ me, onOpenCompany }: { me: User; onOpenCompany: (id: string) => void }) {
   // Administrador: todos; Chefe de Equipa: a sua equipa (o servidor limita).
   const isAdmin = me.role !== "sales";
   const [rows, setRows] = useState<Opportunity[] | null>(null);
-  const [wonCycle, setWonCycle] = useState(0);
   const [closed, setClosed] = useState(false);
   const [view, setView] = useState<"stage" | "person">("stage");
   const [owner, setOwner] = useState("");
@@ -40,138 +43,266 @@ export function Opportunities({ me, onOpenCompany }: { me: User; onOpenCompany: 
   const [error, setError] = useState("");
   const [dragId, setDragId] = useState<string | null>(null);
   const [over, setOver] = useState<string | null>(null);
-  const load = () => {
-    api.opportunities({ ownerId: owner || undefined, closed }).then(setRows).catch((e) => setError(e.message));
-    if (!closed) api.opportunities({ ownerId: owner || undefined, closed: true }).then((l) => {
-      const cyc = cycleForDate(new Date());
-      setWonCycle(l.filter((o) => o.stage === "won" && o.closedAt && new Date(o.closedAt) >= cyc.start).length);
-    }).catch(() => undefined);
-  };
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setSlot(document.getElementById(TOPBAR_PAGE_ID)); }, []);
+  const load = () => { api.opportunities({ ownerId: owner || undefined, closed }).then(setRows).catch((e) => setError(e.message)); };
   useEffect(() => { load(); }, [owner, closed]);
   useEffect(() => { api.catalogs().then(setCat).catch(() => undefined); if (isAdmin) api.agendaPeople().then(setPeople).catch(() => undefined); }, []);
 
-  const late = rows?.filter((o) => o.alert?.level === "late").length ?? 0;
-  const warn = rows?.filter((o) => o.alert?.level === "warn").length ?? 0;
-  const total = (rows ?? []).reduce((a, o) => a + value(o), 0);
   const photoOf = (id: string) => people.find((p) => p.id === id)?.photo ?? null;
-  const cardProps = (o: Opportunity) => ({
-    o, photo: o.ownerPhoto ?? photoOf(o.ownerId), showOwner: isAdmin, onDrag: (on: boolean) => setDragId(on ? o.id : null), dragging: dragId === o.id,
-    onOpen: () => onOpenCompany(o.companyId), onAction: (kind: "activity" | "lose" | "move" | "client") => setDialog({ kind, o }),
-    onWin: () => setDialog({ kind: "win", o }),
+  // Mudar de etapa (menu ou arrastar): sem OP não passa para Proposta enviada ou seguintes — pede-a primeiro (23 nov).
+  const move = (o: Opportunity, stage: string) => {
+    if (o.stage === stage) return;
+    if (NEEDS_OP.includes(stage) && !o.nosOp) { setDialog({ kind: "move", o, stage }); return; }
+    const label = OPEN.find((x) => x.id === stage)?.label ?? stage;
+    setRows((r) => r?.map((x) => (x.id === o.id ? { ...x, stage, stageLabel: label } : x)) ?? r);
+    api.moveOpportunity(o.id, stage).then(load).catch((err) => { setError(err.message); load(); });
+  };
+  // Ligar: o comercial abre o script grande da empresa e marca o número; o Administrador abre a ficha.
+  const call = (o: Opportunity) => {
+    if (me.role === "admin") { onOpenCompany(o.companyId); return; }
+    api.companyScriptView(o.companyId).then((v) => { if (v.phone) openScript({ companyId: o.companyId, number: v.phone.value, contactId: v.phone.id }); else onOpenCompany(o.companyId); }).catch((e) => setError(e.message));
+  };
+  const actions = (o: Opportunity): CardActions => ({
+    activity: () => setDialog({ kind: "activity", o }), client: () => setDialog({ kind: "client", o }), move: (st) => move(o, st),
+    call: () => call(o), sheet: () => onOpenCompany(o.companyId), win: () => setDialog({ kind: "win", o }), lose: () => setDialog({ kind: "lose", o }),
   });
-  const pill = (on: boolean) => ({ border: 0, height: 32, padding: "0 12px", borderRadius: 999, cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: on ? 700 : 600, background: on ? c.ink : "transparent", color: on ? c.onInk : c.muted });
+  const opened = rows?.find((o) => o.id === openId) ?? null;
+  const mode = closed ? "closed" : view;
 
   return (
     <>
-      <PageHeader eyebrow="Pipeline" title="Oportunidades" actions={<>
-        {isAdmin && view === "stage" && <select aria-label="Comercial" style={{ ...input, height: 38, width: 200 }} value={owner} onChange={(e) => setOwner(e.target.value)}>
-          <option value="">Todos os comerciais</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>}
-        {isAdmin && !closed && (
-          <div role="group" aria-label="Vista" style={{ display: "flex", padding: 3, borderRadius: 999, background: c.card, border: `1px solid ${c.line}` }}>
-            <button style={pill(view === "stage")} onClick={() => setView("stage")}>Por etapa</button>
-            <button style={pill(view === "person")} onClick={() => { setView("person"); setOwner(""); }}>Por comercial</button>
-          </div>
+      {slot && createPortal(<>
+        <div role="group" aria-label="Vista" style={segWrap}>
+          <button style={segItem(mode === "stage")} onClick={() => { setClosed(false); setView("stage"); }}>Por etapa</button>
+          {isAdmin && <button style={segItem(mode === "person")} onClick={() => { setClosed(false); setView("person"); setOwner(""); }}>Por comercial</button>}
+          <button style={segItem(mode === "closed")} onClick={() => setClosed(true)}>Fechadas</button>
+        </div>
+        {isAdmin && mode !== "person" && (
+          <label style={{ ...segWrap, padding: "0 6px 0 12px", height: 36, gap: 8, color: c.ink }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.7 }}><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-1a6 6 0 0 1 16 0v1" /></svg>
+            <select aria-label="Comercial" value={owner} onChange={(e) => setOwner(e.target.value)} style={{ border: 0, background: "transparent", color: c.ink, fontFamily: "inherit", fontSize: 14, fontWeight: 700, height: 32, cursor: "pointer", outline: "none" }}>
+              <option value="">Todos os comerciais</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
         )}
-        <button style={btn} onClick={() => setClosed(!closed)}>{closed ? "Ver em curso" : "Ver fechadas (90 dias)"}</button>
-      </>} />
+      </>, slot)}
+      <h1 style={{ margin: 0, fontSize: 32, lineHeight: "38px", fontWeight: 800, letterSpacing: "-0.8px" }}>{closed ? "Oportunidades fechadas" : "Oportunidades"}</h1>
       {!closed && <PipelineNumbers me={me} key={String(rows?.length ?? 0) + owner} />}
       <ErrorText>{error}</ErrorText>
       {closed ? (
-        <section style={{ ...card, overflow: "hidden" }}>
-          {rows?.length === 0 && <p style={{ padding: 24, color: c.muted, margin: 0 }}>Sem oportunidades fechadas nos últimos 90 dias.</p>}
-          {rows?.map((o) => (
-            <div key={o.id} style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gap: 16, padding: "10px 16px", borderBottom: `1px solid ${c.line}`, fontSize: 14, alignItems: "center" }}>
-              <button onClick={() => onOpenCompany(o.companyId)} style={link}>{o.company}</button>
-              <Chip tone={o.stage === "won" ? "ok" : "bad"}>{o.stageLabel}{o.stage === "lost" && o.lostReasonId ? ` · ${cat?.catalogs.reasons.find((r) => r.id === o.lostReasonId)?.label ?? ""}` : ""}</Chip>
-              <span style={{ color: c.muted }}>{o.closedAt ? fmtDate(o.closedAt) : ""}{isAdmin ? ` · ${o.owner}` : ""}</span>
+        // Guia v2: lista agrupada; Ganha a verde, Perdida a cinzento com o motivo.
+        <section style={{ ...card, padding: "4px 20px" }}>
+          {rows?.length === 0 && <p style={{ padding: "16px 0", color: c.muted, margin: 0 }}>Sem oportunidades fechadas nos últimos 90 dias.</p>}
+          {rows?.map((o, i) => (
+            <div key={o.id} style={{ display: "grid", gridTemplateColumns: "1fr auto auto", gap: 16, padding: "12px 0", borderTop: i ? `1px solid ${c.line}` : "none", fontSize: 14, alignItems: "center" }}>
+              <button onClick={() => onOpenCompany(o.companyId)} style={link}>{nameCase(o.company)}</button>
+              <span style={{ fontWeight: 600, color: o.stage === "won" ? c.ok : c.muted }}>{o.stageLabel}{o.stage === "lost" && o.lostReasonId ? ` · ${cat?.catalogs.reasons.find((r) => r.id === o.lostReasonId)?.label ?? ""}` : ""}</span>
+              <span style={{ color: c.faint }}>{o.closedAt ? fmtDate(o.closedAt) : ""}{isAdmin ? ` · ${o.owner}` : ""}</span>
             </div>
           ))}
         </section>
       ) : view === "person" && isAdmin ? (
-        <PorComercial rows={rows ?? []} people={people.filter((p) => p.role !== "admin" || (rows ?? []).some((o) => o.ownerId === p.id))} onOpen={onOpenCompany} />
+        <PorComercial rows={rows ?? []} people={people.filter((p) => p.role !== "admin" || (rows ?? []).some((o) => o.ownerId === p.id))} onOpen={(o) => setOpenId(o.id)} />
       ) : (
-        <div style={{ overflowX: "auto" }}>
-        <div style={{ display: "grid", gridTemplateColumns: `repeat(${OPEN.length}, minmax(190px, 1fr))`, gap: 10, alignItems: "start", minWidth: 1000 }}>
-          {OPEN.map((s) => {
-            const list = rows?.filter((o) => o.stage === s.id) ?? [];
-            const col = STAGE_COLOR[s.id]!;
-            return (
-              <section key={s.id}
-                // Arrastar um cartão para outra etapa muda a etapa (fica no histórico como «Mudar etapa»).
-                onDragOver={(e) => { if (dragId) { e.preventDefault(); setOver(s.id); } }}
-                onDragLeave={() => setOver((x) => (x === s.id ? null : x))}
-                onDrop={(e) => {
-                  e.preventDefault(); setOver(null);
-                  const o = rows?.find((x) => x.id === dragId); setDragId(null);
-                  if (!o || o.stage === s.id) return;
-                  // 23 nov: sem OP não passa para Proposta enviada ou seguintes — pede-a primeiro.
-                  if (NEEDS_OP.includes(s.id) && !o.nosOp) { setDialog({ kind: "move", o, stage: s.id }); return; }
-                  setRows((r) => r?.map((x) => (x.id === o.id ? { ...x, stage: s.id, stageLabel: s.label } : x)) ?? r);
-                  api.moveOpportunity(o.id, s.id).then(load).catch((err) => { setError(err.message); load(); });
-                }}
-                style={{ borderRadius: 14, padding: over === s.id ? 6 : 0, outline: over === s.id ? `2px dashed ${col.bg}` : "none", display: "flex", flexDirection: "column", gap: 10, minHeight: 160, transition: "padding .15s" }}>
-                <div style={{ height: 48, borderRadius: 12, padding: "0 12px 0 14px", display: "flex", alignItems: "center", justifyContent: "space-between", background: col.bg, color: col.ink }}>
-                  <span style={{ display: "flex", flexDirection: "column", lineHeight: 1.15 }}><b style={{ fontSize: 15, fontWeight: 800 }}>{s.label}</b><span style={{ fontSize: 11, fontWeight: 600, opacity: 0.9 }}>{eur(list.reduce((a, o) => a + value(o), 0))}/mês</span></span>
-                  <span style={{ minWidth: 28, height: 24, borderRadius: 999, background: "rgba(0,0,0,.22)", color: "#FFFFFF", fontSize: 12, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "0 8px" }}>{list.length}</span>
-                </div>
-                {list.map((o) => <OppCard key={o.id} {...cardProps(o)} bar={col.bar} />)}
-              </section>
-            );
-          })}
-        </div>
+        <div style={{ overflowX: "auto", flex: 1, minHeight: 0 }}>
+          <div style={{ display: "grid", gridTemplateColumns: `repeat(${OPEN.length}, minmax(200px, 1fr))`, gap: 14, alignItems: "stretch", minWidth: 1040, minHeight: "100%" }}>
+            {OPEN.map((s) => {
+              const list = rows?.filter((o) => o.stage === s.id) ?? [];
+              return (
+                <section key={s.id} aria-label={s.label}
+                  onDragOver={(e) => { if (dragId) { e.preventDefault(); setOver(s.id); } }}
+                  onDragLeave={() => setOver((x) => (x === s.id ? null : x))}
+                  onDrop={(e) => { e.preventDefault(); setOver(null); const o = rows?.find((x) => x.id === dragId); setDragId(null); if (o) move(o, s.id); }}
+                  style={{ background: c.fill, borderRadius: 18, padding: 12, display: "flex", flexDirection: "column", gap: 10, minHeight: 420, outline: over === s.id ? `2px solid ${c.accent}` : "none", outlineOffset: -2 }}>
+                  <div style={{ padding: "6px 6px 4px", display: "flex", flexDirection: "column", gap: 2 }}>
+                    <span style={{ display: "flex", alignItems: "baseline", gap: 8 }}><b style={{ fontSize: 15 }}>{s.label}</b><span style={{ fontSize: 13, color: c.faint, fontWeight: 600 }}>{list.length}</span></span>
+                    <span style={{ fontSize: 13, color: c.muted, fontVariantNumeric: "tabular-nums" }}>{eur(list.reduce((a, o) => a + value(o), 0)).replace(",00 €", " €")} /mês</span>
+                  </div>
+                  {list.map((o) => (
+                    <OppCard key={o.id} o={o} photo={o.ownerPhoto ?? photoOf(o.ownerId)} showOwner={isAdmin} dragging={dragId === o.id}
+                      onDrag={(on) => setDragId(on ? o.id : null)} onOpen={() => setOpenId(o.id)} actions={actions(o)} />
+                  ))}
+                </section>
+              );
+            })}
+          </div>
         </div>
       )}
+      {opened && <OppPanel o={opened} photo={opened.ownerPhoto ?? photoOf(opened.ownerId)} actions={actions(opened)} onClose={() => setOpenId(null)} />}
       {dialog?.kind === "activity" && <Activity o={dialog.o} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
       {dialog?.kind === "client" && <ToClient o={dialog.o} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
-      {dialog?.kind === "win" && <Win o={dialog.o} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
+      {dialog?.kind === "win" && <Win o={dialog.o} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setOpenId(null); load(); }} />}
       {dialog?.kind === "move" && <Move o={dialog.o} initial={dialog.stage} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
-      {dialog?.kind === "lose" && cat && <Lose o={dialog.o} reasons={cat.catalogs.reasons.filter((r) => r.active)} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
+      {dialog?.kind === "lose" && cat && <Lose o={dialog.o} reasons={cat.catalogs.reasons.filter((r) => r.active)} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setOpenId(null); load(); }} />}
     </>
   );
 }
 
 const link = { border: 0, background: "none", padding: 0, cursor: "pointer", fontWeight: 700, fontSize: 14, color: c.ink, textAlign: "left" as const, fontFamily: "inherit" };
-const small = { ...btn, height: 28, fontSize: 12, padding: "0 8px" };
-const statusPill = (lvl: string) => (lvl === "late" ? { label: "Atrasada", bg: c.dangerSoft, ink: c.danger } : lvl === "warn" ? { label: "Alerta", bg: c.warnSoft, ink: c.warn } : { label: "Em dia", bg: c.okSoft, ink: c.ok });
+type CardActions = { activity: () => void; client: () => void; move: (stage: string) => void; call: () => void; sheet: () => void; win: () => void; lose: () => void };
 
-function OppCard({ o, photo, bar, showOwner, onOpen, onAction, onWin, onDrag, dragging }: { o: Opportunity; photo: string | null; bar: string; showOwner: boolean; onDrag: (on: boolean) => void; dragging: boolean; onOpen: () => void; onAction: (k: "activity" | "lose" | "move" | "client") => void; onWin: () => void }) {
-  const lvl = o.alert?.level ?? "ok";
-  const st = statusPill(lvl);
-  const days = o.alert?.days ?? 0;
+const ICON = {
+  activity: "M4 5h16v11H8l-4 4z", client: "M8 5v14M12 5v14M5 5h2v14H5zM16 5h3v14h-3z", move: "M9 6l6 6-6 6",
+  call: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2", sheet: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
+  win: "M12 5v14M5 12h14", lose: "M3 15c5-4 13-4 18 0l-2 3-3-1v-2.5a11 11 0 0 0-8 0V17l-3 1z",
+};
+const Ico = ({ d }: { d: string }) => <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" style={{ flex: "0 0 17px", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round" }}><path d={d} /></svg>;
+
+/** Menu de contexto do cartão (guia v2): «⋯» ao passar o rato ou clique direito; «Mudar etapa» abre as etapas ao lado. */
+function OppMenu({ o, at, actions, onClose }: { o: Opportunity; at: { x: number; y: number }; actions: CardActions; onClose: () => void }) {
+  const [sub, setSub] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const out = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    setTimeout(() => document.addEventListener("mousedown", out), 0); window.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", out); window.removeEventListener("keydown", esc); };
+  }, []);
+  const left = Math.min(at.x, window.innerWidth - 480), top = Math.min(at.y, window.innerHeight - 330);
+  const item = (key: keyof typeof ICON, label: string, fn: () => void, opts: { danger?: boolean; hot?: boolean; arrow?: boolean } = {}) => (
+    <button role="menuitem" onMouseEnter={() => setSub(key === "move")} onClick={() => { if (key === "move") { setSub(true); return; } onClose(); fn(); }}
+      style={{ display: "flex", alignItems: "center", gap: 10, width: "100%", border: 0, borderRadius: 8, padding: "8px 10px", cursor: "pointer", fontFamily: "inherit", fontSize: 14, textAlign: "left", background: opts.hot ? c.accent : "transparent", color: opts.hot ? "#FFFFFF" : opts.danger ? c.danger : c.ink }}>
+      <Ico d={ICON[key]} /><span style={{ flex: 1 }}>{label}</span>{opts.arrow && <Ico d="M9 6l6 6-6 6" />}
+    </button>
+  );
+  return createPortal(
+    <div ref={ref} role="menu" aria-label={`Ações · ${o.company}`} style={{ position: "fixed", left, top, zIndex: 95, display: "flex", alignItems: "flex-start", gap: 4 }}>
+      <div style={{ width: 230, background: c.card, borderRadius: 14, boxShadow: c.shadow, padding: 6, display: "flex", flexDirection: "column" }}>
+        {item("activity", "Registar atividade", actions.activity)}
+        {item("client", "Em cliente", actions.client)}
+        {item("move", "Mudar etapa", () => undefined, { hot: sub, arrow: true })}
+        {item("call", "Ligar", actions.call)}
+        {item("sheet", "Ver ficha", actions.sheet)}
+        <div style={{ height: 1, background: c.line, margin: "4px 8px" }} />
+        {item("win", "Marcar como ganha", actions.win)}
+        {item("lose", "Marcar como perdida", actions.lose, { danger: true })}
+      </div>
+      {sub && (
+        <div role="menu" aria-label="Mudar etapa" style={{ marginTop: 84, width: 200, background: c.card, borderRadius: 14, boxShadow: c.shadow, padding: 6 }}>
+          {OPEN.map((st) => (
+            <button key={st.id} role="menuitemradio" aria-checked={o.stage === st.id} onClick={() => { onClose(); actions.move(st.id); }}
+              style={{ display: "flex", alignItems: "center", gap: 8, width: "100%", border: 0, borderRadius: 8, padding: "8px 10px", cursor: "pointer", fontFamily: "inherit", fontSize: 14, textAlign: "left", background: "transparent", color: c.ink }}>
+              <span style={{ width: 16, color: c.accent }}>{o.stage === st.id ? "✓" : ""}</span>{st.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>, document.body);
+}
+
+/** Cartão do quadro (guia v2): só informação, sem botões; «⋯» aparece ao passar o rato. */
+function OppCard({ o, photo, showOwner, onOpen, actions, onDrag, dragging }: { o: Opportunity; photo: string | null; showOwner: boolean; onDrag: (on: boolean) => void; dragging: boolean; onOpen: () => void; actions: CardActions }) {
+  const [hover, setHover] = useState(false);
+  const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const v = value(o);
   return (
     <article draggable onDragStart={(e) => { e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", o.id); onDrag(true); }} onDragEnd={() => onDrag(false)}
-      title="Arraste para outra etapa" style={{ ...card, padding: 14, display: "flex", flexDirection: "column", gap: 9, cursor: "grab", opacity: dragging ? 0.5 : 1 }}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
-        <button onClick={onOpen} style={{ ...link, fontSize: 14, lineHeight: "18px" }}>{o.company}</button>
-        <span style={{ fontSize: 12, color: c.muted }}>{o.services || "—"}</span>
-      </div>
-      <span style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-        <span style={{ height: 22, display: "inline-flex", alignItems: "center", padding: "0 9px", borderRadius: 999, fontSize: 11, fontWeight: 700, background: st.bg, color: st.ink }}>{st.label}</span>
-        <span style={{ fontSize: 12, fontVariantNumeric: "tabular-nums" }}>{o.proposedValue ? `${eur(value(o))}/mês` : o.l2bMonthly ? `L2B ${fmtEur(o.l2bMonthly)}` : ""}</span>
+      onMouseEnter={() => setHover(true)} onMouseLeave={() => setHover(false)} onClick={onOpen}
+      onContextMenu={(e) => { e.preventDefault(); setMenu({ x: e.clientX, y: e.clientY }); }}
+      title="Carregue para abrir · arraste para mudar de etapa" style={{ position: "relative", background: c.raised, borderRadius: 16, padding: "16px 16px 14px", display: "flex", flexDirection: "column", gap: 4, cursor: "pointer", opacity: dragging ? 0.5 : 1, boxShadow: "0 1px 2px rgba(0,0,0,.05)" }}>
+      <b style={{ fontSize: 15, lineHeight: "19px", paddingRight: 26 }}>{nameCase(o.company)}</b>
+      <span style={{ fontSize: 13, color: c.muted }}>{o.services || (o.l2bMonthly ? `L2B ${fmtEur(o.l2bMonthly)}` : "—")}</span>
+      <span style={{ marginTop: 8, fontVariantNumeric: "tabular-nums" }}>{v ? <><b style={{ fontSize: 22, letterSpacing: "-0.3px" }}>{money(v)}</b><span style={{ fontSize: 13, color: c.muted }}> €/mês</span></> : <span style={{ fontSize: 13, color: c.faint }}>Sem valor proposto</span>}</span>
+      <span style={{ fontSize: 12.5, color: c.faint }}>OP {o.nosOp ?? "—"}</span>
+      <span style={{ marginTop: 8, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 32 }}>
+        <OppState o={o} />
+        {showOwner && <Avatar name={o.owner} photo={photo} size={30} />}
       </span>
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
-          <span style={{ fontSize: 11, color: c.muted, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
-            {o.nosOp ? <>OP {o.nosOp} <CopyButton text={o.nosOp} /></> : "Sem OP"} · {days === 0 ? "atividade hoje" : `${days} ${days === 1 ? "dia" : "dias"} sem atividade`}
-          </span>
-          <div style={{ height: 4, borderRadius: 999, background: c.line, overflow: "hidden" }}><div style={{ height: 4, width: `${Math.min(100, Math.round((days / 7) * 100))}%`, background: bar }} /></div>
-        </div>
-        {showOwner && <Avatar name={o.owner} photo={photo} size={34} ring={bar} />}
-      </div>
-      {o.nextTaskAt && <span style={{ fontSize: 12 }}>Próxima tarefa: {fmtDate(o.nextTaskAt)}</span>}
-      <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-        <button style={small} onClick={() => onAction("activity")}>Atividade</button>
-        <button style={small} onClick={() => onAction("move")}>Etapa</button>
-        <button style={{ ...small, fontWeight: 700 }} onClick={() => onAction("client")}>Em cliente</button>
-        <button style={{ ...small, color: c.ok }} onClick={onWin}>Ganha</button>
-        <button style={{ ...small, color: c.danger }} onClick={() => onAction("lose")}>Perdida</button>
-      </div>
+      {(hover || menu) && (
+        <button aria-label={`Ações · ${o.company}`} title="Ações" onClick={(e) => { e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ x: r.left, y: r.bottom + 6 }); }}
+          style={{ position: "absolute", top: 12, right: 10, width: 30, height: 30, borderRadius: 999, border: menu ? `2px solid ${c.accent}` : 0, background: c.fill, color: c.ink, cursor: "pointer", fontSize: 16, fontWeight: 800, lineHeight: 1, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>⋯</button>
+      )}
+      {menu && <span onClick={(e) => e.stopPropagation()}><OppMenu o={o} at={menu} actions={actions} onClose={() => setMenu(null)} /></span>}
     </article>
   );
 }
 
+/** Oportunidade aberta (maqueta «Oportunidade aberta»): painel lateral com o valor, as etapas, as ações, os detalhes e o histórico. */
+function OppPanel({ o, photo, actions, onClose }: { o: Opportunity; photo: string | null; actions: CardActions; onClose: () => void }) {
+  const [notes, setNotes] = useState<Note[] | null>(null);
+  useEffect(() => { api.company(o.companyId).then((d) => setNotes(d.notes.slice(0, 8))).catch(() => setNotes([])); }, [o.companyId, o.stage]);
+  useEffect(() => { const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", esc); return () => window.removeEventListener("keydown", esc); }, []);
+  const idx = OPEN.findIndex((s) => s.id === o.stage);
+  const row = (k: string, v: ReactNode, i: number) => (
+    <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "12px 0", borderTop: i ? `1px solid ${c.line}` : "none", fontSize: 14 }}>
+      <span style={{ color: c.muted }}>{k}</span><b style={{ fontWeight: 600, textAlign: "right" }}>{v}</b>
+    </div>
+  );
+  const types = o.saleTypes ? Object.entries(o.saleTypes).filter(([, v]) => v != null) : [];
+  const pillBtn = (key: keyof typeof ICON, label: string, fn: () => void, primary = false) => (
+    <button onClick={fn} style={{ ...(primary ? btnDark : btn), display: "inline-flex", alignItems: "center", gap: 8 }}><Ico d={ICON[key]} />{label}</button>
+  );
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={`Oportunidade · ${o.company}`} onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 65, background: "rgba(0,0,0,0.28)", display: "flex", justifyContent: "flex-end" }}>
+      <aside onClick={(e) => e.stopPropagation()} style={{ width: 640, maxWidth: "94vw", height: "100%", background: c.card, boxShadow: c.shadow, padding: "22px 30px 24px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 18, overflow: "auto" }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <button onClick={onClose} style={{ ...btnLink, fontSize: 15, display: "inline-flex", alignItems: "center", gap: 6 }}>‹ Oportunidades</button>
+          <button onClick={onClose} aria-label="Fechar" style={{ width: 32, height: 32, borderRadius: 999, border: 0, background: c.fill, color: c.muted, cursor: "pointer", fontSize: 16 }}>✕</button>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <span style={{ fontSize: 14, color: c.muted, fontWeight: 600, display: "flex", alignItems: "center", gap: 8 }}>Oportunidade{o.nosOp ? <> · OP {o.nosOp} <CopyButton text={o.nosOp} /></> : " · sem OP"}</span>
+          <h2 style={{ margin: 0, fontSize: 28, lineHeight: "33px", fontWeight: 800, letterSpacing: "-0.6px" }}>{nameCase(o.company)}</h2>
+          <span style={{ marginTop: 6, fontVariantNumeric: "tabular-nums" }}>{value(o) ? <><b style={{ fontSize: 40, letterSpacing: "-1px" }}>{money(value(o))} €</b><span style={{ fontSize: 16, color: c.muted }}>/mês</span></> : <span style={{ color: c.muted }}>Sem valor proposto</span>}</span>
+        </div>
+        {/* Etapas: barra laranja até à etapa atual. */}
+        <div role="list" aria-label="Etapa" style={{ display: "grid", gridTemplateColumns: `repeat(${OPEN.length}, 1fr)`, gap: 6 }}>
+          {OPEN.map((s, i) => (
+            <button key={s.id} role="listitem" onClick={() => actions.move(s.id)} title={`Mudar para ${s.label}`} style={{ border: 0, background: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", textAlign: "left", display: "flex", flexDirection: "column", gap: 6 }}>
+              <span style={{ height: 4, borderRadius: 999, background: i <= idx ? c.accent : c.fill }} />
+              <span style={{ fontSize: 12.5, color: i === idx ? c.ink : c.muted, fontWeight: i === idx ? 700 : 500 }}>{s.label}</span>
+            </button>
+          ))}
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          {pillBtn("activity", "Registar atividade", actions.activity, true)}
+          {pillBtn("client", "Em cliente", actions.client)}
+          {pillBtn("call", "Ligar", actions.call)}
+          {pillBtn("sheet", "Ver ficha", actions.sheet)}
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: types.length ? "1fr 1fr" : "1fr", gap: 16 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+            <span style={sectionLabel}>Detalhes</span>
+            <div style={{ ...card, padding: "2px 18px" }}>
+              {[
+                ["Responsável", <span key="r" style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>{o.owner}<Avatar name={o.owner} photo={photo} size={22} /></span>],
+                ["Próxima tarefa", o.nextTaskAt ? fmtDate(o.nextTaskAt) : "—"],
+                ["Estado", <OppState key="s" o={o} />],
+                ["Criada", fmtDate(o.createdAt)],
+                ...(o.l2bMonthly ? [["L2B do cliente", `${fmtEur(o.l2bMonthly)}/mês`]] : []),
+              ].map(([k, v], i) => row(k as string, v as ReactNode, i))}
+            </div>
+          </div>
+          {types.length > 0 && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              <span style={sectionLabel}>Serviços propostos</span>
+              <div style={{ ...card, padding: "2px 18px" }}>
+                {o.services && row("Serviços", o.services, 0)}
+                {types.map(([t, v], i) => row(t, `${fmtEur(v)}/mês`, i + (o.services ? 1 : 0)))}
+              </div>
+            </div>
+          )}
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <span style={sectionLabel}>Histórico</span>
+          {notes === null ? <span style={{ fontSize: 13, color: c.muted }}>A carregar…</span> : notes.length === 0 ? <span style={{ fontSize: 13, color: c.muted }}>Sem histórico.</span> : notes.map((n) => (
+            <div key={n.id} style={{ display: "grid", gridTemplateColumns: "70px 1fr", gap: 12, padding: "10px 0", borderTop: `1px solid ${c.line}`, fontSize: 14 }}>
+              <span style={{ color: c.faint }}>{new Date(n.at).toLocaleDateString("pt-PT", { day: "numeric", month: "short" }).replace(".", "")}</span><span>{n.text}</span>
+            </div>
+          ))}
+        </div>
+        <div style={{ flex: 1 }} />
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          <button onClick={actions.win} style={{ ...btn, height: 46, borderRadius: 14, color: c.ok, fontWeight: 700 }}>Marcar como ganha</button>
+          <button onClick={actions.lose} style={{ ...btn, height: 46, borderRadius: 14, color: c.danger, fontWeight: 700 }}>Marcar como perdida</button>
+        </div>
+      </aside>
+    </div>, document.body);
+}
+
 /** Pipeline por comercial (Administrador e Chefe de Equipa): uma linha por pessoa, com os cartões em cada etapa. */
-function PorComercial({ rows, people, onOpen }: { rows: Opportunity[]; people: { id: string; name: string; photo: string | null }[]; onOpen: (id: string) => void }) {
+function PorComercial({ rows, people, onOpen }: { rows: Opportunity[]; people: { id: string; name: string; photo: string | null }[]; onOpen: (o: Opportunity) => void }) {
   const owners = people.filter((p) => rows.some((o) => o.ownerId === p.id));
   if (!owners.length) return <section style={{ ...card, padding: 24, color: c.muted }}>Sem oportunidades em curso.</section>;
   return (
@@ -179,15 +310,15 @@ function PorComercial({ rows, people, onOpen }: { rows: Opportunity[]; people: {
       <div style={{ minWidth: 1200, display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "grid", gridTemplateColumns: "240px repeat(5, minmax(0, 1fr))", gap: 10 }}>
           <span />
-          {OPEN.map((s) => <div key={s.id} style={{ height: 38, borderRadius: 10, padding: "0 12px", display: "flex", alignItems: "center", background: STAGE_COLOR[s.id]!.bg, color: STAGE_COLOR[s.id]!.ink, fontSize: 14, fontWeight: 800 }}>{s.label}</div>)}
+          {OPEN.map((s) => <div key={s.id} style={{ height: 32, padding: "0 6px", display: "flex", alignItems: "center", fontSize: 15, fontWeight: 700 }}>{s.label}</div>)}
         </div>
         {owners.map((p) => {
           const mine = rows.filter((o) => o.ownerId === p.id);
           const lateN = mine.filter((o) => o.alert?.level === "late").length, warnN = mine.filter((o) => o.alert?.level === "warn").length;
           return (
             <div key={p.id} style={{ display: "grid", gridTemplateColumns: "240px repeat(5, minmax(0, 1fr))", gap: 10, alignItems: "stretch" }}>
-              <div style={{ ...card, padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
-                <span style={{ display: "flex", alignItems: "center", gap: 10 }}><Avatar name={p.name} photo={p.photo} size={48} ring={c.brand} /><b style={{ fontSize: 15 }}>{p.name}</b></span>
+              <div style={{ ...card, padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
+                <span style={{ display: "flex", alignItems: "center", gap: 10 }}><Avatar name={p.name} photo={p.photo} size={44} /><b style={{ fontSize: 15 }}>{p.name}</b></span>
                 <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 6 }}>
                   <div><dt style={{ fontSize: 11, color: c.muted }}>Abertas</dt><dd style={{ margin: 0, fontWeight: 800, fontSize: 17 }}>{mine.length}</dd></div>
                   <div><dt style={{ fontSize: 11, color: c.muted }}>Atrasadas · alerta</dt><dd style={{ margin: 0, fontWeight: 800, fontSize: 15, color: lateN ? c.danger : c.ink }}>{lateN} · {warnN}</dd></div>
@@ -197,16 +328,15 @@ function PorComercial({ rows, people, onOpen }: { rows: Opportunity[]; people: {
               {OPEN.map((s) => {
                 const list = mine.filter((o) => o.stage === s.id);
                 return (
-                  <div key={s.id} style={{ background: c.sunken, border: `1px solid ${c.line}`, borderTop: `3px solid ${STAGE_COLOR[s.id]!.bar}`, borderRadius: 14, padding: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+                  <div key={s.id} style={{ background: c.fill, borderRadius: 16, padding: 8, display: "flex", flexDirection: "column", gap: 6 }}>
                     <span style={{ fontSize: 11, color: c.muted }}>{list.length} · {eur(list.reduce((a, o) => a + value(o), 0))}</span>
                     {list.map((o) => {
-                      const st = statusPill(o.alert?.level ?? "ok");
                       return (
-                        <button key={o.id} onClick={() => onOpen(o.companyId)} style={{ ...card, padding: "8px 10px", display: "flex", flexDirection: "column", gap: 5, cursor: "pointer", textAlign: "left", fontFamily: "inherit", color: c.ink }}>
-                          <b style={{ fontSize: 13, lineHeight: "17px" }}>{o.company}</b>
+                        <button key={o.id} onClick={() => onOpen(o)} style={{ border: 0, borderRadius: 12, background: c.raised, padding: "10px 12px", display: "flex", flexDirection: "column", gap: 5, cursor: "pointer", textAlign: "left", fontFamily: "inherit", color: c.ink }}>
+                          <b style={{ fontSize: 13.5, lineHeight: "17px" }}>{nameCase(o.company)}</b>
                           <span style={{ display: "flex", justifyContent: "space-between", gap: 6, alignItems: "center" }}>
-                            <span style={{ height: 20, display: "inline-flex", alignItems: "center", padding: "0 8px", borderRadius: 999, fontSize: 11, fontWeight: 700, background: st.bg, color: st.ink }}>{st.label}</span>
-                            <span style={{ fontSize: 11, color: c.muted }}>{o.proposedValue ? eur(value(o)) : ""}</span>
+                            <OppState o={o} />
+                            <span style={{ fontSize: 12, color: c.muted }}>{o.proposedValue ? eur(value(o)) : ""}</span>
                           </span>
                         </button>
                       );
@@ -388,40 +518,41 @@ function PipelineNumbers({ me }: { me: User }) {
   if (!s) return null;
   const fmt = (v: number) => (s.metric === "eur" ? eur(v) : `${fmtInt(v)} pts`);
   const unit = s.metric === "eur" ? "Receita NOS ponderada" : "pontos do plano";
-  const tiles: [string, string, string][] = [
-    ["N.º de OPs", String(s.total.open), `abertas · ${fmt(s.total.openValue)}`],
-    ["Valor em pipeline", fmt(s.total.openValue), unit],
-    ["Ganhos no ciclo", `${s.total.won} · ${fmt(s.total.wonValue)}`, s.cycle],
-    ["Perdidos no ciclo", `${s.total.lost} · ${fmt(s.total.lostValue)}`, s.cycle],
-    ["Em atraso", String(s.total.late), "sem atividade há 7 dias ou mais"],
+  // Guia v2: números grandes sobre rótulos pequenos, em linha; só «Em atraso» fica vermelho (quando é um problema).
+  const tiles: [string, string, string, boolean][] = [
+    ["Abertas", String(s.total.open), `${fmt(s.total.openValue)} em pipeline`, false],
+    ["Pipeline", fmt(s.total.openValue), unit, false],
+    ["Ganhas no ciclo", `${s.total.won} · ${fmt(s.total.wonValue)}`, s.cycle, false],
+    ["Perdidas", `${s.total.lost} · ${fmt(s.total.lostValue)}`, s.cycle, false],
+    ["Em atraso", String(s.total.late), "sem atividade há 7 dias ou mais", s.total.late > 0],
   ];
   const lead = me.role !== "sales";
   const rows: (PipelineAgg & { name: string; id?: string; team?: string | null })[] = by === "user" ? s.byUser : by === "team" ? s.byTeam : [];
-  const pill = (on: boolean) => ({ border: 0, height: 30, padding: "0 12px", borderRadius: 999, cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: on ? 700 : 600, background: on ? c.ink : "transparent", color: on ? c.onInk : c.muted });
-  const th = { padding: "8px 12px", fontSize: 11, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase" as const, color: c.muted, textAlign: "right" as const };
+  const th = { padding: "8px 12px", fontSize: 13, fontWeight: 600, color: c.muted, textAlign: "right" as const };
   const td = { padding: "8px 12px", fontSize: 13, textAlign: "right" as const, fontVariantNumeric: "tabular-nums" as const };
   return (
     <section aria-label="Resumo" style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0, 1fr))", gap: 12 }}>
-        {tiles.map(([l, v, h]) => (
-          <div key={l} style={{ ...card, padding: "12px 16px", display: "flex", flexDirection: "column", gap: 2 }}>
-            <span style={{ fontSize: 12, color: c.muted }}>{l}</span>
-            <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{v}</span>
-            <span style={{ fontSize: 12, color: c.muted }}>{h}</span>
+      <div style={{ display: "flex", gap: 48, flexWrap: "wrap", alignItems: "flex-end" }}>
+        {tiles.map(([l, v, h, bad]) => (
+          <div key={l} title={h} style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <span style={{ fontSize: 14, color: c.muted }}>{l}</span>
+            <span style={{ fontSize: 28, lineHeight: "32px", fontWeight: 800, letterSpacing: "-0.4px", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", color: bad ? c.danger : c.ink }}>{v}</span>
           </div>
         ))}
+        {lead && (
+          <div role="group" aria-label="Números por" style={{ ...segWrap, marginLeft: "auto" }}>
+            <button style={segItem(by === "total")} onClick={() => setBy("total")}>Total</button>
+            <button style={segItem(by === "user")} onClick={() => setBy("user")}>Por comercial</button>
+            <button style={segItem(by === "team")} onClick={() => setBy("team")}>Por equipa</button>
+          </div>
+        )}
       </div>
       {lead && (
         <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-          <div role="group" aria-label="Números por" style={{ display: "flex", alignSelf: "flex-start", padding: 3, borderRadius: 999, background: c.card, border: `1px solid ${c.line}` }}>
-            <button style={pill(by === "total")} onClick={() => setBy("total")}>Total</button>
-            <button style={pill(by === "user")} onClick={() => setBy("user")}>Por comercial</button>
-            <button style={pill(by === "team")} onClick={() => setBy("team")}>Por equipa</button>
-          </div>
           {by !== "total" && (
             <div style={{ ...card, overflow: "auto" }}>
               <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                <thead><tr style={{ background: c.sunken }}><th style={{ ...th, textAlign: "left" }}>{by === "user" ? "Comercial" : "Equipa"}</th><th style={th}>N.º de OPs</th><th style={th}>Valor em pipeline</th><th style={th}>Ganhos</th><th style={th}>Perdidos</th><th style={th}>Em atraso</th></tr></thead>
+                <thead><tr><th style={{ ...th, textAlign: "left" }}>{by === "user" ? "Comercial" : "Equipa"}</th><th style={th}>N.º de OPs</th><th style={th}>Valor em pipeline</th><th style={th}>Ganhos</th><th style={th}>Perdidos</th><th style={th}>Em atraso</th></tr></thead>
                 <tbody>{rows.map((r) => (
                   <tr key={r.id ?? r.name} style={{ borderTop: `1px solid ${c.line}` }}>
                     <td style={{ ...td, textAlign: "left", fontWeight: 600 }}>{r.name}{r.team ? <span style={{ color: c.muted, fontWeight: 400 }}> · {r.team}</span> : null}</td>
