@@ -6,24 +6,37 @@ export const c = {
   surface: "var(--bc-surface)", card: "var(--bc-card)", line: "var(--bc-line)", ink: "var(--bc-ink)", muted: "var(--bc-muted)", brand: "#FF5A00",
   brandSoft: "var(--bc-brand-soft)", danger: "var(--bc-danger)", dangerSoft: "var(--bc-danger-soft)", ok: "var(--bc-ok)", okSoft: "var(--bc-ok-soft)",
   warn: "var(--bc-warn)", warnSoft: "var(--bc-warn-soft)", sunken: "var(--bc-sunken)", onInk: "var(--bc-on-ink)", nav: "var(--bc-nav)",
+  /** Design v2: cartões e campos cinzentos, item ativo, texto terciário, botão principal (preto; branco no escuro). */
+  fill: "var(--bc-fill)", selected: "var(--bc-selected)", faint: "var(--bc-faint)", button: "var(--bc-button)", accent: "var(--accent)", shadow: "var(--shadow-float)",
 };
+/** Lugar na barra de topo onde o Ligar põe o seu seletor de estado (nos outros ecrãs, a barra mostra o seu). */
+export const TOPBAR_STATES_ID = "bc-topbar-states";
 export const font = "Manrope, -apple-system, 'Segoe UI', sans-serif";
-export const input: CSSProperties = { fontFamily: "inherit", fontSize: 14, height: 38, padding: "0 12px", border: `1px solid ${c.line}`, borderRadius: 10, background: c.card, color: c.ink, boxSizing: "border-box" };
-export const btn: CSSProperties = { fontFamily: "inherit", fontSize: 14, fontWeight: 600, height: 38, padding: "0 16px", borderRadius: 10, border: `1px solid ${c.line}`, background: c.card, color: c.ink, cursor: "pointer" };
-export const btnDark: CSSProperties = { ...btn, background: c.ink, color: c.onInk, borderColor: c.ink };
-export const card: CSSProperties = { background: c.card, border: `1px solid ${c.line}`, borderRadius: 14 };
+/* Design v2 (guia, secção 5): campos cinzentos sem moldura; botões em pílula; cartões cinzentos sem moldura nem sombra. */
+export const input: CSSProperties = { fontFamily: "inherit", fontSize: 14, height: 38, padding: "0 12px", border: "1px solid transparent", borderRadius: 11, background: c.fill, color: c.ink, boxSizing: "border-box" };
+export const btn: CSSProperties = { fontFamily: "inherit", fontSize: 14, fontWeight: 600, height: 36, padding: "0 16px", borderRadius: 999, border: "1px solid transparent", background: c.fill, color: c.ink, cursor: "pointer" };
+export const btnDark: CSSProperties = { ...btn, background: c.button, color: c.onInk, borderColor: "transparent" };
+/** Destrutivo (só em confirmações): pílula vermelha. */
+export const btnDanger: CSSProperties = { ...btn, background: c.danger, color: "#FFFFFF", borderColor: "transparent" };
+/** Ligação: texto laranja (ex.: «Ver ficha», «Editar»). */
+export const btnLink: CSSProperties = { border: 0, background: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 14, fontWeight: 700, color: c.accent };
+export const card: CSSProperties = { background: c.fill, border: "1px solid transparent", borderRadius: 18 };
+/** Rótulo de secção (13 px / 700, cinzento, sem maiúsculas). */
+export const sectionLabel: CSSProperties = { fontSize: 13, fontWeight: 700, color: c.muted };
 
 export function Chip({ tone = "neutral", children }: { tone?: "neutral" | "ok" | "warn" | "bad" | "brand"; children: ReactNode }) {
-  const m = { neutral: [c.surface, c.ink], ok: [c.okSoft, c.ok], warn: [c.warnSoft, c.warn], bad: [c.dangerSoft, c.danger], brand: [c.brandSoft, c.ink] }[tone];
-  return <span style={{ display: "inline-flex", alignItems: "center", height: 22, padding: "0 8px", borderRadius: 6, fontSize: 12, fontWeight: 600, background: m[0], color: m[1], whiteSpace: "nowrap" }}>{children}</span>;
+  // Design v2: etiquetas neutras (pílula cinzenta); os estados vão em ponto e texto, sem caixa de cor.
+  if (tone === "neutral" || tone === "brand") return <span style={{ display: "inline-flex", alignItems: "center", height: 22, padding: "0 9px", borderRadius: 999, fontSize: 12, fontWeight: 600, background: c.fill, color: c.muted, whiteSpace: "nowrap" }}>{children}</span>;
+  const col = { ok: c.ok, warn: c.warn, bad: c.danger }[tone];
+  return <span style={{ display: "inline-flex", alignItems: "center", gap: 6, height: 22, fontSize: 12.5, fontWeight: 600, color: col, whiteSpace: "nowrap" }}><span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 999, background: col }} />{children}</span>;
 }
 
 export function PageHeader({ eyebrow, title, actions }: { eyebrow: string; title: string; actions?: ReactNode }) {
   return (
-    <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 16 }}>
+    <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 16, flexWrap: "wrap" }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: c.muted }}>{eyebrow}</span>
-        <h1 style={{ margin: 0, fontSize: 28, lineHeight: "34px", fontWeight: 800 }}>{title}</h1>
+        <h1 style={{ margin: 0, fontSize: 32, lineHeight: "38px", fontWeight: 800, letterSpacing: "-0.8px" }}>{title}</h1>
+        {eyebrow && <span style={{ fontSize: 15, color: c.muted }}>{eyebrow}</span>}
       </div>
       <div style={{ display: "flex", gap: 8, alignItems: "center" }}>{actions}</div>
     </header>
@@ -31,7 +44,9 @@ export function PageHeader({ eyebrow, title, actions }: { eyebrow: string; title
 }
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600 }}>{label}{children}</label>;
+  // Design v2: «· obrigatório» em cinzento, nunca asterisco vermelho.
+  const [main, ...rest] = label.split(" · ");
+  return <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 700 }}><span>{main}{rest.length > 0 && <span style={{ fontWeight: 500, color: c.faint }}> · {rest.join(" · ")}</span>}</span>{children}</label>;
 }
 
 export function ErrorText({ children }: { children: ReactNode }) {
@@ -51,18 +66,18 @@ export const fmtEur = (v: number | string | null | undefined) => {
 };
 
 export function Kpi({ label, value, hint, active, onClick }: { label: string; value: ReactNode; hint?: ReactNode; active?: boolean; onClick?: () => void }) {
-  const style: CSSProperties = { ...card, flex: 1, minWidth: 0, padding: "14px 16px", textAlign: "left", display: "flex", flexDirection: "column", gap: 4, borderColor: active ? c.ink : c.line, fontFamily: "inherit", color: c.ink };
+  const style: CSSProperties = { ...card, flex: 1, minWidth: 0, padding: "16px 18px", textAlign: "left", display: "flex", flexDirection: "column", gap: 4, borderColor: active ? c.ink : "transparent", background: active ? c.selected : c.fill, fontFamily: "inherit", color: c.ink };
   const body = (
     <>
-      <span style={{ fontSize: 12, color: c.muted, fontWeight: 600 }}>{label}</span>
-      <span style={{ fontSize: 26, lineHeight: "30px", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{value}</span>
+      <span style={{ fontSize: 30, lineHeight: "34px", fontWeight: 800, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.5px" }}>{value}</span>
+      <span style={{ fontSize: 13, color: c.muted, fontWeight: 600 }}>{label}</span>
       {hint && <span style={{ fontSize: 12, color: c.muted }}>{hint}</span>}
     </>
   );
   return onClick ? <button type="button" onClick={onClick} aria-pressed={active} style={{ ...style, cursor: "pointer" }}>{body}</button> : <div style={style}>{body}</div>;
 }
 
-export const th: CSSProperties = { padding: "10px 12px", fontWeight: 600, borderBottom: `1px solid ${c.line}`, textAlign: "left", whiteSpace: "nowrap" };
+export const th: CSSProperties = { padding: "10px 12px", fontWeight: 600, fontSize: 13, color: c.muted, borderBottom: `1px solid ${c.line}`, textAlign: "left", whiteSpace: "nowrap" };
 export const td: CSSProperties = { padding: "10px 12px", borderBottom: `1px solid ${c.line}`, verticalAlign: "middle" };
 
 /** Botão «Copiar» (NIF, OP…): copia o texto e mostra «Copiado ✓» por momentos. */
@@ -71,7 +86,7 @@ export function CopyButton({ text, label = "Copiar", small = true }: { text: str
   return (
     <button type="button" title={`Copiar ${text}`} aria-label={`Copiar ${text}`}
       onClick={(e) => { e.stopPropagation(); navigator.clipboard?.writeText(text).then(() => { setDone(true); setTimeout(() => setDone(false), 1400); }).catch(() => undefined); }}
-      style={{ ...btn, height: small ? 26 : 32, padding: "0 9px", fontSize: 12, transition: "background .2s, color .2s", ...(done ? { background: c.ok, color: c.onInk, borderColor: c.ok } : {}) }}>
+      style={{ ...btn, height: small ? 26 : 32, padding: "0 10px", fontSize: 12, transition: "background .2s, color .2s", ...(done ? { background: c.ok, color: c.onInk, borderColor: c.ok } : {}) }}>
       {done ? "Copiado ✓" : label}
     </button>
   );
@@ -81,7 +96,7 @@ export function CopyButton({ text, label = "Copiar", small = true }: { text: str
 export function Avatar({ name, photo, size = 32, ring }: { name: string; photo?: string | null; size?: number; ring?: string }) {
   const initials = name.split(" ").filter(Boolean).map((p) => p[0]).slice(0, 2).join("").toUpperCase();
   const style: CSSProperties = { width: size, height: size, flex: `0 0 ${size}px`, borderRadius: "50%", display: "inline-flex", alignItems: "center", justifyContent: "center",
-    fontSize: Math.round(size * 0.38), fontWeight: 800, background: c.brandSoft, color: c.ink, overflow: "hidden", boxShadow: ring ? `0 0 0 2px ${c.card}, 0 0 0 4px ${ring}` : undefined };
+    fontSize: Math.round(size * 0.36), fontWeight: 700, background: c.selected, color: c.muted, overflow: "hidden", boxShadow: ring ? `0 0 0 2px ${c.card}, 0 0 0 4px ${ring}` : undefined };
   return photo ? <img src={photo} alt={name} title={name} style={{ ...style, objectFit: "cover" }} /> : <span role="img" aria-label={name} title={name} style={style}>{initials}</span>;
 }
 
@@ -150,7 +165,7 @@ export function ContactAction({ kind, value, label, onCall, style }: { kind: "ph
       <button ref={ref} type="button" title={kind === "phone" ? "Ligar ou copiar" : "Abrir email ou copiar"} onClick={() => { const r = ref.current?.getBoundingClientRect(); if (r) setPos({ top: r.bottom + 4, left: Math.min(r.left, window.innerWidth - 200) }); setOpen((o) => !o); setCopied(false); }}
         style={{ border: 0, background: "none", padding: 0, cursor: "pointer", font: "inherit", color: c.ink, textDecoration: "underline", textUnderlineOffset: 3, ...style }}>{label}</button>
       {open && (
-        <div ref={box} role="menu" style={{ position: "fixed", top: pos.top, left: pos.left, zIndex: 90, minWidth: 180, background: c.card, border: `1px solid ${c.line}`, borderRadius: 12, boxShadow: "0 8px 28px rgba(0,0,0,.16)", padding: 6, display: "flex", flexDirection: "column" }}>
+        <div ref={box} role="menu" style={{ position: "fixed", top: pos.top, left: pos.left, zIndex: 90, minWidth: 180, background: c.card, border: `1px solid ${c.line}`, borderRadius: 12, boxShadow: c.shadow, padding: 6, display: "flex", flexDirection: "column" }}>
           {kind === "phone" ? onCall && <button role="menuitem" style={item} onClick={() => { setOpen(false); onCall(); }}>Ligar (abrir script)</button>
             : <button role="menuitem" style={item} onClick={() => { setOpen(false); window.open(`mailto:${value}`); }}>Abrir email</button>}
           <button role="menuitem" style={item} onClick={() => { navigator.clipboard?.writeText(value).then(() => { setCopied(true); setTimeout(() => setOpen(false), 700); }).catch(() => undefined); }}>{copied ? "Copiado ✓" : "Copiar"}</button>

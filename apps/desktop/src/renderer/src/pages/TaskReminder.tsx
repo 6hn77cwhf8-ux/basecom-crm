@@ -41,12 +41,18 @@ export function TaskBanner({ due, onOpenCompany }: { due: AgendaTask[]; onOpenCo
   useEffect(() => { if (show && !seen.current.has(show.id)) { seen.current.add(show.id); ding(); } }, [show?.id]);
   if (!show) return null;
   const at = new Date(show.dueAt).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
+  // Design v2 (guia, secção 6): aviso no canto inferior direito, 440 px, com ícone, texto e botão principal.
   return (
-    <div role="alert" style={{ position: "fixed", top: 12, left: "50%", transform: "translateX(-50%)", zIndex: 130, background: "#EA580C", color: "#FFFFFF", borderRadius: 14, padding: "10px 12px 10px 18px", display: "flex", alignItems: "center", gap: 12, boxShadow: "0 10px 28px rgba(0,0,0,.25)", maxWidth: "92vw" }}>
-      <span style={{ fontSize: 15, fontWeight: 800 }}>Tarefa {at}: {show.type} · {show.company}</span>
-      {show.description && <span style={{ fontSize: 13, opacity: 0.9, maxWidth: 260, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{show.description}</span>}
-      <button style={{ ...btnDark, height: 34, background: "#FFFFFF", color: "#9A3412", borderColor: "#FFFFFF" }} onClick={() => { setSnoozed((s) => ({ ...s, [show.id]: Date.now() + 10 * 60_000 })); onOpenCompany(show.companyId); }}>Abrir</button>
-      <button style={{ ...btn, height: 34, background: "transparent", color: "#FFFFFF", borderColor: "rgba(255,255,255,.6)" }} onClick={() => setSnoozed((s) => ({ ...s, [show.id]: Date.now() + 10 * 60_000 }))}>Daqui a 10 min</button>
+    <div role="alert" style={{ position: "fixed", right: 24, bottom: 24, zIndex: 130, width: 440, maxWidth: "92vw", boxSizing: "border-box", background: c.card, color: c.ink, borderRadius: 18, padding: "14px 16px", display: "flex", alignItems: "center", gap: 12, boxShadow: c.shadow }}>
+      <span aria-hidden="true" style={{ width: 38, height: 38, flex: "0 0 38px", borderRadius: 999, background: c.brandSoft, color: c.accent, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+        <svg width="18" height="18" viewBox="0 0 24 24" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" }}><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+      </span>
+      <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+        <b style={{ fontSize: 14, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Às {at} · {show.type}</b>
+        <span style={{ fontSize: 13, color: c.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{show.company}{show.description ? ` · ${show.description}` : ""}</span>
+      </span>
+      <button style={{ ...btn, height: 34, fontSize: 13, background: "transparent" }} onClick={() => setSnoozed((s) => ({ ...s, [show.id]: Date.now() + 10 * 60_000 }))}>Adiar 10 min</button>
+      <button style={{ ...btnDark, height: 34, fontSize: 13 }} onClick={() => { setSnoozed((s) => ({ ...s, [show.id]: Date.now() + 10 * 60_000 })); onOpenCompany(show.companyId); }}>Abrir</button>
     </div>
   );
 }
@@ -55,10 +61,14 @@ export function TaskBanner({ due, onOpenCompany }: { due: AgendaTask[]; onOpenCo
 export function LateTasksBox({ due, open, onAgenda }: { due: AgendaTask[]; open: boolean; onAgenda: () => void }) {
   if (!due.length) return null;
   const oldest = [...due].sort((a, b) => a.dueAt.localeCompare(b.dueAt))[0]!;
+  // Design v2: tarefas em atraso como linha discreta (ponto e texto vermelhos), até serem feitas.
   return (
-    <button type="button" onClick={onAgenda} title="Abrir a Agenda" style={{ marginTop: "auto", marginBottom: 8, border: 0, borderRadius: 10, background: c.danger, color: "#FFFFFF", padding: open ? "8px 10px" : "6px 0", cursor: "pointer", fontFamily: "inherit", textAlign: "left", display: "flex", flexDirection: "column", gap: 2 }}>
-      <b style={{ fontSize: open ? 13 : 12, textAlign: open ? "left" : "center" }}>{due.length}{open ? ` tarefa${due.length === 1 ? "" : "s"} por fazer` : ""}</b>
-      {open && <span style={{ fontSize: 11, opacity: 0.95, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{oldest.type} · {oldest.company}</span>}
+    <button type="button" onClick={onAgenda} title="Abrir a Agenda" style={{ marginBottom: 4, border: 0, borderRadius: 8, background: "transparent", color: c.danger, padding: "6px 10px", cursor: "pointer", fontFamily: "inherit", textAlign: "left", display: "flex", alignItems: "flex-start", gap: 10 }}>
+      <span aria-hidden="true" style={{ width: 8, height: 8, marginTop: 5, flex: "0 0 8px", borderRadius: 999, background: c.danger }} />
+      <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+        <b style={{ fontSize: 13.5 }}>{due.length} tarefa{due.length === 1 ? "" : "s"} em atraso</b>
+        {open && <span style={{ fontSize: 12, color: c.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{oldest.type} · {oldest.company}</span>}
+      </span>
     </button>
   );
 }

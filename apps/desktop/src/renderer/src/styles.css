@@ -2,21 +2,24 @@
 @import "@fontsource-variable/manrope";
 
 :root {
-  --surface: #f5f5f7;
-  --ink: #0b0b0b;
-  --brand: #ff5a00;
-  /* Tema claro (Design System BASECOM). */
-  --bc-surface: #f5f5f7; --bc-card: #ffffff; --bc-line: #e5e5ea; --bc-ink: #0b0b0b; --bc-muted: #6e6e73; --bc-sunken: #fafafa;
-  --bc-brand-soft: #fff1e8; --bc-danger: #a1000f; --bc-danger-soft: #ffe5e7; --bc-ok: #1e6f33; --bc-ok-soft: #e8f5ec;
-  --bc-warn: #8a3d00; --bc-warn-soft: #fff4e5; --bc-on-ink: #ffffff; --bc-nav: #ffffff;
+  /* Design v2 (estilo Apple, 30/11/2026): docs/design-v2/guia.md, secção 2. */
+  --window: #ffffff; --sidebar: #f2f2f5; --fill: #f5f5f7; --selected: #e2e2e7;
+  --text: #1d1d1f; --text-2: #6e6e73; --text-3: #a1a1a6; --separator: rgba(0, 0, 0, 0.08);
+  --accent: #ff5a00; --accent-tint: #fff0e6; --red: #d70015; --amber: #b25000; --green: #248a3d; --button: #1d1d1f; --button-text: #ffffff;
+  --shadow-float: 0 1px 2px rgba(0, 0, 0, 0.06), 0 12px 40px rgba(0, 0, 0, 0.14);
+  --surface: var(--window); --ink: var(--text); --brand: var(--accent);
+  /* Nomes antigos (usados nos ecrãs) apontam para as cores novas. */
+  --bc-surface: var(--window); --bc-card: var(--window); --bc-fill: var(--fill); --bc-line: var(--separator); --bc-ink: var(--text); --bc-muted: var(--text-2); --bc-faint: var(--text-3); --bc-sunken: var(--fill);
+  --bc-brand-soft: var(--accent-tint); --bc-danger: var(--red); --bc-danger-soft: rgba(215, 0, 21, 0.08); --bc-ok: var(--green); --bc-ok-soft: rgba(36, 138, 61, 0.1);
+  --bc-warn: var(--amber); --bc-warn-soft: rgba(178, 80, 0, 0.1); --bc-on-ink: var(--button-text); --bc-nav: var(--sidebar); --bc-selected: var(--selected); --bc-button: var(--button);
   color-scheme: light;
 }
-/* Tema escuro azul-noite (desenho aprovado a 17/11/2026). */
 :root[data-theme="dark"] {
-  --surface: #121826; --ink: #e8ecf4;
-  --bc-surface: #121826; --bc-card: #1b2335; --bc-line: #263049; --bc-ink: #e8ecf4; --bc-muted: #9aa4b8; --bc-sunken: #161d2d;
-  --bc-brand-soft: rgba(255, 90, 0, 0.16); --bc-danger: #fca5a5; --bc-danger-soft: rgba(239, 68, 68, 0.18); --bc-ok: #86efac; --bc-ok-soft: rgba(34, 197, 94, 0.16);
-  --bc-warn: #fdba74; --bc-warn-soft: rgba(251, 146, 60, 0.16); --bc-on-ink: #121826; --bc-nav: #0e1320;
+  --window: #1c1c1e; --sidebar: #26262a; --fill: #2c2c2e; --selected: #3a3a3e;
+  --text: #f5f5f7; --text-2: #98989d; --text-3: #636366; --separator: rgba(255, 255, 255, 0.09);
+  --accent: #ff6a1a; --accent-tint: #3a2416; --red: #ff453a; --amber: #ff9f0a; --green: #32d74b; --button: #f5f5f7; --button-text: #1c1c1e;
+  --shadow-float: 0 1px 2px rgba(0, 0, 0, 0.4), 0 16px 48px rgba(0, 0, 0, 0.55);
+  --bc-danger-soft: rgba(255, 69, 58, 0.16); --bc-ok-soft: rgba(50, 215, 75, 0.14); --bc-warn-soft: rgba(255, 159, 10, 0.14);
   color-scheme: dark;
 }
 
@@ -48,14 +51,17 @@ textarea {
   outline-offset: 2px;
 }
 
+/* Campo em foco: contorno laranja de 2 px (guia v2). */
 input:focus,
-select:focus {
-  outline: none;
-  border-color: var(--ink) !important;
+select:focus,
+textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
 }
+input::placeholder, textarea::placeholder { color: var(--text-3); }
 
 button:disabled {
-  opacity: 0.55;
+  opacity: 0.45;
   cursor: default !important;
 }
 

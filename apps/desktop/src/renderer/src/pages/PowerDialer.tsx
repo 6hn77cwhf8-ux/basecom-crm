@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatPhone, renderScript, spokenName } from "@basecom/shared";
 import { api, INCOMING_DISMISS, INCOMING_EVENT, OPEN_SCRIPT_EVENT, pendingScript, type Campaign, type Catalogs, type ClientWork, type DialerEntry, type ResultInput, type User } from "../api";
-import { btn, btnDark, c, card, Chip, ErrorText, fmtDate, fmtEur, input, dialOnComputer } from "../ui";
+import { btn, btnDark, c, card, Chip, ErrorText, fmtDate, fmtEur, input, dialOnComputer, TOPBAR_STATES_ID } from "../ui";
 import { GROUPS, ResultPanel, type Group } from "./ResultPanel";
 import { WorkStates } from "./WorkState";
 import { PhoneDialog, useCallEnd, usePhone } from "./Phone";
@@ -82,6 +82,8 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
   const [received, setReceived] = useState(false);
   const openReceivedRef = useRef<(companyId: string, number: string, dial?: { contactId: string }) => void>(() => undefined);
   const holdRef = useRef(false);
+  const [topSlot, setTopSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => { setTopSlot(document.getElementById(TOPBAR_STATES_ID)); }, [active]);
   // 27 nov (0.16.3): cada abertura de recebida muda este número; um carregamento da fila que começou antes é ignorado
   // (antes, ao atender, a contagem retomava e trocava o ecrã pela empresa seguinte — «empresa errada»).
   const recvSeq = useRef(0);
@@ -296,7 +298,8 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
         {campaign && <span style={{ fontSize: 13, color: c.muted }}>{campaign.dialMode === "preview" ? "Preview" : "Power Dialer"} · {count} feitas nesta sessão · {campaign.ready} prontas de {campaign.pending}</span>}
         {onReceived && <button onClick={onReceived} style={{ border: 0, background: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 13, color: c.muted, textDecoration: "underline" }}>Chamadas recebidas</button>}
         <span style={{ flex: 1 }} />
-        <WorkStates key={wsKey} role={me.role} disabled={phase === "calling" || phase === "result" || phase === "review"} onChange={(d) => { setWorking(d.state === null || d.state === "working" || d.state === "switch"); setClient(d.client); }} />
+        {/* Design v2: o seletor de estado fica na barra de topo (o Ligar põe lá o seu, ligado à chamada). */}
+        {active && topSlot && createPortal(<WorkStates key={wsKey} role={me.role} disabled={phase === "calling" || phase === "result" || phase === "review"} onChange={(d) => { setWorking(d.state === null || d.state === "working" || d.state === "switch"); setClient(d.client); }} />, topSlot)}
       </header>
       <ErrorText>{error}</ErrorText>
       {/* Dúvida (recebida aberta a meio de uma chamada feita): pergunta com quem está a falar. */}

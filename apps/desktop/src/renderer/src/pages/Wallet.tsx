@@ -19,9 +19,10 @@ export function Modal({ title, onClose, children, width = 520 }: { title: string
     return () => window.removeEventListener("keydown", esc);
   }, [onClose]);
   return (
-    <div role="dialog" aria-modal="true" aria-label={title} style={{ position: "fixed", inset: 0, zIndex: 60, display: "grid", placeItems: "center", background: "rgba(11,11,11,0.32)" }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ ...card, width, maxWidth: "92vw", maxHeight: "86vh", overflow: "auto", padding: 24, display: "flex", flexDirection: "column", gap: 14, boxShadow: "0 8px 32px rgba(0,0,0,.18)" }}>
-        <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800 }}>{title}</h2>
+    <div role="dialog" aria-modal="true" aria-label={title} style={{ position: "fixed", inset: 0, zIndex: 60, display: "grid", placeItems: "center", background: "rgba(0,0,0,0.28)" }} onClick={onClose}>
+      {/* Design v2: janela (sheet) branca, cantos de 22 px, sombra de elemento que flutua. */}
+      <div onClick={(e) => e.stopPropagation()} style={{ background: c.card, borderRadius: 22, width, maxWidth: "92vw", maxHeight: "86vh", overflow: "auto", padding: "28px 30px", display: "flex", flexDirection: "column", gap: 18, boxShadow: c.shadow, boxSizing: "border-box" }}>
+        <h2 style={{ margin: 0, fontSize: 21, fontWeight: 800, letterSpacing: "-0.3px" }}>{title}</h2>
         {children}
       </div>
     </div>

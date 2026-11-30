@@ -2,107 +2,147 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LateTasksBox, TaskBanner, useDueTasks } from "./pages/TaskReminder";
 import { HelpAlerts, HelpButton } from "./pages/Help";
 import { fmtBalance, fmtHours } from "@basecom/shared";
-import { Avatar, btn, btnDark, c, dialPref, ErrorText, font, resizePhoto, tint, tone } from "./ui";
+import { Avatar, btn, btnDark, c, dialPref, ErrorText, fmtInt, font, resizePhoto, TOPBAR_STATES_ID } from "./ui";
 import { IncomingBanner, PhoneDialog } from "./pages/Phone";
 import { ClientBanner } from "./pages/ClientWork";
-import { api, ROLE_LABEL, type Role, type MyDay, type SearchHit, type User } from "./api";
+import { api, ROLE_LABEL, WORK_EVENT, type Role, type MyDay, type SearchHit, type User } from "./api";
+import { STATE_LABEL, WorkStates } from "./pages/WorkState";
 import logo from "./assets/logo-horizontal.webp";
 import logoNeg from "./assets/logo-negativo.webp";
-import simbolo from "./assets/simbolo.webp";
 import { applyTheme, type ThemePref } from "./theme";
 import { Modal } from "./pages/Wallet";
 import { SignatureDialog } from "./pages/Signature";
 
-export type PageId = "painel" | "agenda" | "empresas" | "novos" | "recebidas" | "atuais" | "carteira" | "pendencias" | "tickets" | "oportunidades" | "vendas" | "equipa" | "objetivos" | "relatorios" | "config";
+export type PageId = "painel" | "agenda" | "empresas" | "novos" | "recebidas" | "clientesnovos" | "atuais" | "carteira" | "pendencias" | "tickets" | "oportunidades" | "vendas" | "equipa" | "objetivos" | "relatorios" | "config";
 
-type NavItem = { id: PageId; label: string; d: string; roles?: Role[]; tag?: string; color?: string };
+/** Design v2 (guia, secção 4): grupos do menu. O principal não tem título. */
+type NavItem = { id: PageId; label: string; d: string; roles?: Role[]; group: "" | "Clientes" | "Acompanhamento" | "Equipa" | "Configurações" };
 export const NAV: NavItem[] = [
-  { id: "painel", label: "Painel de controlo", d: "M3 3h8v8H3zM13 3h8v5h-8zM13 11h8v10h-8zM3 14h8v7H3z", color: tone.indigo },
-  { id: "agenda", label: "Agenda", d: "M4 5h16v16H4zM4 10h16M8 3v4M16 3v4", color: tone.blue },
-  { id: "empresas", label: "Empresas", d: "M3 21h18M5 21V7l7-4 7 4v14M9 10h1M14 10h1M9 14h1M14 14h1M9 18h1M14 18h1", color: tone.slate },
-  { id: "novos", label: "Ligar", d: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2", color: tone.sage, roles: ["sales", "team_lead"] },
-  { id: "carteira", label: "C2C / Carteira", d: "M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18", color: tone.teal },
-  { id: "pendencias", label: "Pendências", d: "M12 3l10 18H2zM12 10v4M12 17h.01", color: tone.sand },
-  { id: "tickets", label: "Solicitações e tickets", d: "M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM14 7v12", color: tone.rose },
-  { id: "oportunidades", label: "Oportunidades", d: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8M12 12h.01", color: tone.orange },
-  { id: "vendas", label: "Vendas e ativações", d: "M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2zM9 8h6M9 12h6", color: tone.sage },
-  { id: "equipa", label: "Equipa comercial", d: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-1a6 6 0 0 1 16 0v1", color: tone.blue, roles: ["admin", "team_lead"], tag: "Gestão" },
-  { id: "objetivos", label: "Objetivos e comissões", d: "M5 21V4M5 4h12l-2 4 2 4H5", color: tone.plum },
-  { id: "relatorios", label: "Relatórios", d: "M4 20V10M10 20V4M16 20v-7M2 20h20", color: tone.indigo, roles: ["admin", "team_lead"], tag: "Gestão" },
-  { id: "config", label: "Configurações", d: "M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M14 4v4M8 10v4M16 16v4", color: tone.slate, roles: ["admin"], tag: "Admin" },
+  { id: "painel", label: "Resumo", d: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z", group: "" },
+  { id: "novos", label: "Ligar", d: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2", roles: ["sales", "team_lead"], group: "" },
+  { id: "agenda", label: "Agenda", d: "M4 5h16v15H4zM4 10h16M8 3v4M16 3v4", group: "" },
+  { id: "oportunidades", label: "Oportunidades", d: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8M12 12h.01", group: "" },
+  { id: "carteira", label: "Carteira", d: "M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18", group: "" },
+  { id: "empresas", label: "Empresas", d: "M4 21V4h9v17M13 9h7v12M2 21h20M7 8h3M7 12h3M7 16h3M16 13h1M16 17h1", group: "Clientes" },
+  { id: "clientesnovos", label: "Novos clientes", d: "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M3 21v-1a7 7 0 0 1 11-5.7M19 14v6M16 17h6", group: "Clientes" },
+  { id: "atuais", label: "Clientes atuais", d: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21v-1a7 7 0 0 1 14 0v1M16 3.5a4 4 0 0 1 0 7.5M22 21v-1a7 7 0 0 0-4-6.3", group: "Clientes" },
+  { id: "pendencias", label: "Pendências", d: "M12 3l10 18H2zM12 10v4M12 17h.01", group: "Acompanhamento" },
+  { id: "tickets", label: "Solicitações", d: "M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM14 7v12", group: "Acompanhamento" },
+  { id: "vendas", label: "Vendas e ativações", d: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h6M9 16h6", group: "Acompanhamento" },
+  { id: "equipa", label: "Equipa", d: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-1a6 6 0 0 1 16 0v1", roles: ["admin", "team_lead"], group: "Equipa" },
+  { id: "objetivos", label: "Objetivos", d: "M5 21V4M5 4h12l-2 4 2 4H5", group: "Equipa" },
+  { id: "relatorios", label: "Relatórios", d: "M4 20V10M10 20V4M16 20v-7M2 20h20", roles: ["admin", "team_lead"], group: "Equipa" },
+  { id: "config", label: "Configurações", d: "M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z", roles: ["admin"], group: "Configurações" },
 ];
 
-const Icon = ({ d }: { d: string }) => (
-  <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style={{ flex: "0 0 18px", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round" }}><path d={d} /></svg>
+export const Icon = ({ d, size = 18 }: { d: string; size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" style={{ flex: `0 0 ${size}px`, fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round" }}><path d={d} /></svg>
 );
 
 function readOpen() { try { return localStorage.getItem("bc_nav") !== "0"; } catch { return true; } }
+
 
 export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser, children }: { user: User; page: PageId; onNavigate: (p: PageId) => void; onLogout: () => void; onOpenCompany: (id: string) => void; onUser?: (u: User) => void; children: ReactNode }) {
   const [looks, setLooks] = useState(false);
   const due = useDueTasks(user.id);
   const [open, setOpen] = useState(readOpen);
   const [phoneOpen, setPhoneOpen] = useState(false);
+  const [menu, setMenu] = useState(false);
   const toggle = () => { const v = !open; setOpen(v); try { localStorage.setItem("bc_nav", v ? "1" : "0"); } catch { /* sem armazenamento */ } };
   const items = NAV.filter((n) => !n.roles || n.roles.includes(user.role));
-  // Números no menu (desenho 14): Agenda, Ligar (não atendidas, a laranja) e Oportunidades. Atualiza a cada 30 s.
+  // Números no menu: Agenda, Ligar (não atendidas) e Oportunidades. Atualiza a cada 30 s.
   const [badges, setBadges] = useState<Partial<Record<PageId, number>>>({});
   useEffect(() => {
     const load = () => api.badges().then((b) => setBadges(b as Partial<Record<PageId, number>>)).catch(() => undefined);
     load(); const t = setInterval(load, 30_000);
     return () => clearInterval(t);
   }, [page]);
+  // Estado de trabalho (para o cartão do rodapé).
+  const [state, setState] = useState<string | null>(null);
+  useEffect(() => {
+    if (user.role === "admin") return;
+    const load = () => api.today().then((d) => setState(d.state)).catch(() => undefined);
+    load(); const t = setInterval(load, 15_000); window.addEventListener(WORK_EVENT, load);
+    return () => { clearInterval(t); window.removeEventListener(WORK_EVENT, load); };
+  }, [user.id]);
+  const groups = ["", "Clientes", "Acompanhamento", "Equipa", "Configurações"] as const;
 
   return (
     <div style={{ display: "flex", height: "100vh", background: c.surface, color: c.ink, fontFamily: font }}>
-      <nav aria-label="Navegação principal" style={{ flex: "0 0 auto", width: open ? 256 : 64, background: c.nav, borderRight: `1px solid ${c.line}`, padding: "16px 12px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 2, overflow: "hidden" }}>
-        <div style={{ display: "flex", flexDirection: open ? "row" : "column", alignItems: "center", justifyContent: open ? "space-between" : "center", gap: open ? 0 : 10, padding: open ? "4px 0 16px 10px" : "4px 0 12px" }}>
-          {!open && <img src={simbolo} alt="BASECOM" style={{ width: 26, height: "auto" }} />}
-          {open ? <><img className="only-light" src={logo} alt="BASECOM" style={{ width: 132, height: "auto" }} /><img className="only-dark" src={logoNeg} alt="BASECOM" style={{ width: 132, height: "auto" }} /></> : null}
-          <button onClick={toggle} aria-label={open ? "Fechar menu" : "Abrir menu"} title={open ? "Fechar menu" : "Abrir menu"} style={{ border: 0, background: "transparent", cursor: "pointer", color: c.muted, width: 32, height: 32, borderRadius: 8 }}>
-            <Icon d={open ? "M15 18l-6-6 6-6" : "M9 18l6-6-6-6"} />
-          </button>
-        </div>
-        <Bell open={open} onOpenCompany={onOpenCompany} />
-        {open && <SearchBox onOpen={onOpenCompany} />}
-        {items.map((n) => {
-          const on = n.id === page || (n.id === "novos" && page === "recebidas");
-          return (
-            <button key={n.id} onClick={() => onNavigate(n.id)} title={n.label} aria-current={on ? "page" : undefined}
-              style={{ display: "flex", alignItems: "center", gap: 10, height: 34, padding: "0 12px", borderRadius: 10, border: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 14, textAlign: "left", color: c.ink, background: on ? tint(n.color ?? c.brand, 0.09) : "transparent", fontWeight: on ? 600 : 400, boxShadow: on ? `inset 3px 0 0 ${n.color ?? c.brand}` : "none" }}>
-              <span style={{ width: 26, height: 26, borderRadius: 8, flex: "0 0 26px", display: "inline-flex", alignItems: "center", justifyContent: "center", background: tint(n.color ?? c.muted, 0.13), color: n.color ?? c.muted, position: "relative" }}>
-                <Icon d={n.d} />
-                {!open && !!badges[n.id] && <span style={{ position: "absolute", top: -4, right: -4, width: 8, height: 8, borderRadius: 999, background: n.id === "novos" ? c.brand : "#8E8E93" }} />}
-              </span>
-              {open && <span style={{ flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{n.label}</span>}
-              {open && !!badges[n.id] && (
-                <span role={n.id === "novos" ? "link" : undefined} title={n.id === "novos" ? "Chamadas não atendidas" : undefined}
-                  onClick={n.id === "novos" ? (e) => { e.stopPropagation(); onNavigate("recebidas"); } : undefined}
-                  style={{ minWidth: 20, height: 20, padding: "0 6px", boxSizing: "border-box", borderRadius: 999, background: n.id === "novos" ? c.brand : "#8E8E93", color: "#FFFFFF", fontSize: 11, fontWeight: 800, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>{badges[n.id]! > 99 ? "99+" : badges[n.id]}</span>
-              )}
-              {open && n.tag && <span style={{ fontSize: 10, fontWeight: 700, padding: "2px 6px", borderRadius: 5, background: n.tag === "Admin" ? "#222222" : c.surface, color: n.tag === "Admin" ? "#FFFFFF" : c.muted }}>{n.tag}</span>}
+      <nav aria-label="Navegação principal" style={{ flex: "0 0 auto", width: open ? 248 : 64, background: c.nav, borderRight: `1px solid ${c.line}`, padding: "14px 12px 12px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 1, overflow: "auto" }}>
+        {open ? (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0 14px 8px" }}>
+            <img className="only-light" src={logo} alt="BASECOM" style={{ width: 120, height: "auto" }} /><img className="only-dark" src={logoNeg} alt="BASECOM" style={{ width: 120, height: "auto" }} />
+            <button onClick={toggle} aria-label="Recolher menu (mostra «O meu dia»)" title="Recolher menu (mostra «O meu dia»)" style={{ border: 0, background: "transparent", cursor: "pointer", color: c.faint, width: 28, height: 28, borderRadius: 8 }}>
+              <Icon d="M15 18l-6-6 6-6" size={16} />
             </button>
+          </div>
+        ) : (
+          // Menu recolhido (desenho «O meu dia», 30 nov): botão para abrir o menu num quadrado cinzento.
+          <button onClick={toggle} aria-label="Abrir menu" title="Abrir menu" style={{ alignSelf: "center", border: 0, background: c.fill, cursor: "pointer", color: c.ink, width: 40, height: 40, borderRadius: 12, marginBottom: 14, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+            <Icon d="M15 18l-6-6 6-6" size={16} />
+          </button>
+        )}
+        {open && <SearchBox onOpen={onOpenCompany} />}
+        {groups.map((g) => {
+          const list = items.filter((n) => n.group === g);
+          if (!list.length) return null;
+          return (
+            <div key={g || "main"} role="group" aria-label={g || "Principal"} style={{ display: "flex", flexDirection: "column", gap: open ? 1 : 4, marginTop: g ? (open ? 14 : 8) : 0, paddingTop: g && !open ? 8 : 0, borderTop: g && !open ? `1px solid ${c.line}` : "none" }}>
+              {g && open && <span style={{ fontSize: 12, fontWeight: 600, color: c.faint, padding: "0 10px 4px" }}>{g}</span>}
+              {list.map((n) => {
+                const on = n.id === page || (n.id === "novos" && page === "recebidas");
+                const b = badges[n.id];
+                return (
+                  <button key={n.id} onClick={() => onNavigate(n.id)} title={n.label} aria-current={on ? "page" : undefined}
+                    style={{ display: "flex", alignItems: "center", gap: 10, height: open ? 32 : 40, padding: open ? "0 10px" : 0, borderRadius: open ? 8 : 12, border: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 14, textAlign: "left", color: c.ink, background: on ? c.selected : "transparent", fontWeight: on ? 700 : 500, justifyContent: open ? "flex-start" : "center" }}>
+                    <span style={{ color: on ? c.accent : c.muted, display: "inline-flex", position: "relative" }}>
+                      <Icon d={n.d} />
+                      {!open && (!!b || (n.id === "agenda" && due.length > 0)) && <span style={{ position: "absolute", top: -3, right: -5, width: 7, height: 7, borderRadius: 999, background: n.id === "agenda" && due.length > 0 ? c.danger : c.faint }} />}
+                    </span>
+                    {open && <span style={{ flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{n.label}</span>}
+                    {open && !!b && (
+                      <span role={n.id === "novos" ? "link" : undefined} title={n.id === "novos" ? "Chamadas não atendidas" : undefined}
+                        onClick={n.id === "novos" ? (e) => { e.stopPropagation(); onNavigate("recebidas"); } : undefined}
+                        style={{ fontSize: 12.5, fontWeight: 500, color: c.muted, fontVariantNumeric: "tabular-nums" }}>{b > 99 ? "99+" : b}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           );
         })}
-        <LateTasksBox due={due} open={open} onAgenda={() => onNavigate("agenda")} />
-        {user.role !== "admin" && <div style={{ marginTop: due.length ? 0 : "auto" }}><HelpButton open={open} /></div>}
-        <button onClick={onLogout} title="Terminar sessão" aria-label="Terminar sessão"
-          style={{ marginTop: due.length || user.role !== "admin" ? 0 : "auto", marginBottom: 10, height: 32, border: `1px solid ${c.line}`, borderRadius: 8, background: c.card, color: c.ink, cursor: "pointer", fontFamily: "inherit", fontSize: 12, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-          <Icon d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10" />{open && "Terminar sessão"}
-        </button>
-        <div style={{ paddingTop: 14, borderTop: `1px solid ${c.line}`, display: "flex", alignItems: "center", gap: 10 }}>
-          {/* Carregar no nome abre «Aparência»: tema Claro/Escuro/Automático e a foto. */}
-          <button onClick={() => setLooks(true)} title="Aparência e foto" style={{ border: 0, background: "transparent", padding: 0, cursor: "pointer", display: "flex", alignItems: "center", gap: 10, flex: open ? 1 : "0 0 auto", minWidth: 0, textAlign: "left", fontFamily: "inherit", color: c.ink }}>
-            <Avatar name={user.name} photo={user.photo} size={28} />
+        <div style={{ flex: 1, minHeight: 16 }} />
+        {open && <LateTasksBox due={due} open={open} onAgenda={() => onNavigate("agenda")} />}
+        {user.role !== "admin" && <HelpButton open={open} />}
+        {/* Rodapé (guia v2): cartão com a foto, o nome e o estado; abre Aparência, Telemóvel e Terminar sessão. */}
+        <div style={{ position: "relative" }}>
+          <button onClick={() => setMenu(!menu)} aria-expanded={menu} title="A minha conta" style={{ width: "100%", border: 0, background: open ? c.card : "transparent", borderRadius: 14, padding: open ? "9px 10px" : "4px 0", display: "flex", alignItems: "center", gap: 10, cursor: "pointer", fontFamily: "inherit", color: c.ink, textAlign: "left", justifyContent: open ? "flex-start" : "center", boxShadow: open ? "0 1px 2px rgba(0,0,0,.06)" : "none" }}>
+            <span style={{ position: "relative", display: "inline-flex" }}>
+              <Avatar name={user.name} photo={user.photo} size={open ? 32 : 38} />
+              {!open && user.role !== "admin" && <span aria-hidden="true" style={{ position: "absolute", right: -1, bottom: -1, width: 10, height: 10, borderRadius: 999, background: state === "working" ? c.ok : state === "client" ? c.accent : c.faint, boxShadow: `0 0 0 2px ${c.nav}` }} />}
+            </span>
             {open && (
               <span style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0 }}>
-                <span style={{ fontSize: 14, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{user.name}</span>
-                <span style={{ fontSize: 12, color: c.muted }}>{ROLE_LABEL[user.role]} · v{__APP_VERSION__}</span>
+                <span style={{ fontSize: 14, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{user.name}</span>
+                <span style={{ fontSize: 12.5, color: c.muted, display: "flex", alignItems: "center", gap: 5 }}>
+                  {user.role === "admin" ? `${ROLE_LABEL[user.role]} · v${__APP_VERSION__}` : <><span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: 999, background: state === "working" ? c.ok : state === "client" ? c.accent : c.faint }} />{state ? STATE_LABEL[state as keyof typeof STATE_LABEL] ?? state : "Sem estado"}</>}
+                </span>
               </span>
             )}
+            {open && <span style={{ color: c.faint }}><Icon d="M9 18l6-6-6-6" size={14} /></span>}
           </button>
+          {menu && (
+            <div role="menu" onMouseLeave={() => setMenu(false)} style={{ position: "absolute", bottom: "100%", left: 0, marginBottom: 6, width: 236, zIndex: 70, background: c.card, borderRadius: 14, boxShadow: c.shadow, padding: 6, display: "flex", flexDirection: "column" }}>
+              <span style={{ fontSize: 12, color: c.muted, padding: "6px 10px" }}>{ROLE_LABEL[user.role]} · v{__APP_VERSION__}</span>
+              {([["Aparência e foto", () => setLooks(true)], ["Telemóvel (app BASECOM)", () => setPhoneOpen(true)]] as const).map(([t, fn]) => (
+                <button key={t} role="menuitem" onClick={() => { setMenu(false); fn(); }} style={menuItem}>{t}</button>
+              ))}
+              <div style={{ height: 1, background: c.line, margin: "4px 6px" }} />
+              <button role="menuitem" onClick={onLogout} style={{ ...menuItem, color: c.danger }}>Terminar sessão</button>
+            </div>
+          )}
           {looks && <Appearance user={user} onClose={() => setLooks(false)} onUser={(u) => onUser?.(u)} />}
-          <button onClick={() => setPhoneOpen(true)} title="Telemóvel (app BASECOM)" style={{ border: 0, background: "transparent", color: c.muted, cursor: "pointer", padding: 4 }}><Icon d="M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM11 18h2" /></button>
         </div>
       </nav>
       {/* Menu recolhido: o espaço que ficava com os nomes do menu mostra «O meu dia». */}
@@ -113,10 +153,20 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
       {user.role !== "sales" && <HelpAlerts onOpenCompany={onOpenCompany} />}
       <ClientBanner hidden={page === "novos"} onOpenCompany={onOpenCompany} />
       {phoneOpen && <PhoneDialog onClose={() => setPhoneOpen(false)} />}
-      <main style={{ flex: 1, minWidth: 0, padding: "24px 32px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 16, overflow: "auto" }}>{children}</main>
+      <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+        {/* Barra de topo (52 px): seletor de estado e sino, à direita. */}
+        <header style={{ flex: "0 0 52px", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 14, padding: "0 24px", borderBottom: `1px solid ${c.line}`, background: c.surface }}>
+          <div id={TOPBAR_STATES_ID} style={{ display: "contents" }} />
+          {user.role !== "admin" && page !== "novos" && <WorkStates role={user.role} />}
+          <Bell onOpenCompany={onOpenCompany} />
+        </header>
+        <main style={{ flex: 1, minWidth: 0, padding: "26px 40px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 18, overflow: "auto" }}>{children}</main>
+      </div>
     </div>
   );
 }
+
+const menuItem = { border: 0, background: "transparent", textAlign: "left" as const, padding: "8px 10px", borderRadius: 8, cursor: "pointer", fontFamily: "inherit", fontSize: 14, color: c.ink, fontWeight: 500 };
 
 /** Pesquisa global: NIF, telefone, nome, decisor ou email. Enter abre o primeiro resultado. */
 function SearchBox({ onOpen }: { onOpen: (id: string) => void }) {
@@ -136,8 +186,9 @@ function SearchBox({ onOpen }: { onOpen: (id: string) => void }) {
   }, []);
   const open = (id: string) => { onOpen(id); setHits(null); setQ(""); };
   return (
-    <div ref={box} style={{ position: "relative", marginBottom: 10 }}>
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar NIF, nome, telefone…" aria-label="Pesquisar empresas"
+    <div ref={box} style={{ position: "relative", marginBottom: 12 }}>
+      <span aria-hidden="true" style={{ position: "absolute", left: 10, top: 9, color: c.muted }}><Icon d="M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14M20 20l-4-4" size={16} /></span>
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Pesquisar" title="NIF, nome, telefone, decisor ou email" aria-label="Pesquisar empresas"
         onKeyDown={(e) => {
           if (!hits?.length) return;
           if (e.key === "ArrowDown") { e.preventDefault(); setSel((sel + 1) % hits.length); }
@@ -145,13 +196,13 @@ function SearchBox({ onOpen }: { onOpen: (id: string) => void }) {
           if (e.key === "Enter") open(hits[sel]!.id);
           if (e.key === "Escape") setHits(null);
         }}
-        style={{ width: "100%", boxSizing: "border-box", height: 36, border: `1px solid ${c.line}`, borderRadius: 10, padding: "0 10px", fontSize: 13, background: c.surface }} />
+        style={{ width: "100%", boxSizing: "border-box", height: 34, border: 0, borderRadius: 10, padding: "0 10px 0 34px", fontSize: 14, background: c.selected, color: c.ink }} />
       {hits && (
-        <div role="listbox" style={{ position: "absolute", top: 40, left: 0, right: 0, zIndex: 40, background: c.card, border: `1px solid ${c.line}`, borderRadius: 12, boxShadow: "0 1px 2px rgba(0,0,0,0.05), 0 8px 24px rgba(0,0,0,0.10)", padding: 6 }}>
+        <div role="listbox" style={{ position: "absolute", top: 40, left: 0, width: 340, zIndex: 40, background: c.card, borderRadius: 14, boxShadow: c.shadow, padding: 6 }}>
           <div style={{ fontSize: 12, color: c.muted, padding: "4px 8px" }}>{hits.length ? `${hits.length === 8 ? "Primeiros 8" : hits.length} resultado${hits.length === 1 ? "" : "s"}` : "Sem resultados"}</div>
           {hits.map((h, i) => (
             <button key={h.id} role="option" aria-selected={i === sel} onMouseEnter={() => setSel(i)} onClick={() => open(h.id)}
-              style={{ display: "flex", flexDirection: "column", gap: 2, width: "100%", textAlign: "left", border: 0, borderRadius: 8, padding: "8px", cursor: "pointer", background: i === sel ? c.brandSoft : "transparent", color: c.ink }}>
+              style={{ display: "flex", flexDirection: "column", gap: 2, width: "100%", textAlign: "left", border: 0, borderRadius: 8, padding: "8px", cursor: "pointer", background: i === sel ? c.selected : "transparent", color: c.ink, fontFamily: "inherit" }}>
               <span style={{ fontSize: 14, fontWeight: 600 }}>{h.name}</span>
               <span style={{ fontSize: 12, color: c.muted }}>NIF {h.nif} · {h.municipality ?? "—"} · {h.owner ?? "sem carteira"}</span>
             </button>
@@ -162,14 +213,16 @@ function SearchBox({ onOpen }: { onOpen: (id: string) => void }) {
   );
 }
 
-const mins = (s: number) => `${Math.floor(s / 60)}`;
 const hhmm = (iso: string) => {
   const d = new Date(iso);
   const t = d.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
   return d.toDateString() === new Date().toDateString() ? t : `${d.toLocaleDateString("pt-PT", { day: "2-digit", month: "2-digit" })} ${t}`;
 };
 
-/** «O meu dia»: os números de hoje e as próximas tarefas. Atualiza a cada 30 segundos. */
+/**
+ * «O meu dia» (desenho de 30 nov, menu recolhido): pontos do ciclo num anel, números de hoje, saída prevista e saldo,
+ * as próximas tarefas (atrasadas a vermelho, hoje a laranja) e as oportunidades em atraso. Atualiza a cada 30 s.
+ */
 function MyDayPanel({ onAgenda, onOpps, onOpenCompany }: { onAgenda: () => void; onOpps: () => void; onOpenCompany: (id: string) => void }) {
   const [d, setD] = useState<MyDay | null>(null);
   useEffect(() => {
@@ -178,95 +231,123 @@ function MyDayPanel({ onAgenda, onOpps, onOpenCompany }: { onAgenda: () => void;
     const t = setInterval(load, 30_000);
     return () => clearInterval(t);
   }, []);
-  const row = (k: string, v: ReactNode, warn = false) => (
-    <div style={{ display: "flex", justifyContent: "space-between", padding: "7px 0", borderBottom: `1px solid ${c.line}`, fontSize: 13 }}>
-      <span style={{ color: c.muted }}>{k}</span><b style={{ color: warn ? c.danger : c.ink, fontVariantNumeric: "tabular-nums" }}>{v}</b>
-    </div>
-  );
-  const lab = { fontSize: 11, fontWeight: 700, letterSpacing: ".12em", textTransform: "uppercase" as const, color: c.muted };
+  const box = { background: c.card, borderRadius: 18, padding: "16px 18px", boxShadow: "0 1px 2px rgba(0,0,0,.05)", display: "flex", flexDirection: "column" as const, gap: 10 };
+  const lab = { fontSize: 12.5, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase" as const, color: c.muted };
+  const big = { fontSize: 32, lineHeight: "34px", fontWeight: 800, fontVariantNumeric: "tabular-nums" as const, letterSpacing: "-0.5px" };
+  const small = { fontSize: 12.5, color: c.muted };
+  const today = new Date().toDateString();
+  const mins = (s: number) => `${Math.max(0, Math.round(s / 60))} min`;
   return (
-    <aside aria-label="O meu dia" style={{ flex: "0 0 192px", background: c.card, borderRight: `1px solid ${c.line}`, padding: "20px 14px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 4, overflow: "auto" }}>
-      <span style={{ fontSize: 15, fontWeight: 800, marginBottom: 6 }}>O meu dia</span>
-      {!d ? <span style={{ fontSize: 13, color: c.muted }}>A carregar…</span> : <>
-        {/* Pontos do ciclo (17 nov): confirmados (Arranque B) + previsão das propostas abertas, com barra até ao escalão. */}
+    <aside aria-label="O meu dia" style={{ flex: "0 0 300px", background: c.nav, borderRight: `1px solid ${c.line}`, padding: "22px 16px 16px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 12, overflow: "auto" }}>
+      <div style={{ padding: "0 4px 4px" }}>
+        <h2 style={{ margin: 0, fontSize: 26, fontWeight: 800, letterSpacing: "-0.6px" }}>O meu dia</h2>
+        <span style={{ fontSize: 14, color: c.muted }}>{(() => { const t = new Date().toLocaleDateString("pt-PT", { weekday: "long", day: "numeric", month: "long" }); return t.charAt(0).toUpperCase() + t.slice(1); })()}</span>
+      </div>
+      {!d ? <span style={{ fontSize: 13, color: c.muted, padding: "0 4px" }}>A carregar…</span> : <>
+        {/* Pontos do ciclo: anel laranja (confirmados) e laranja claro (propostas abertas, previsão). */}
         {(() => {
-          const p = d.points, total = p.confirmed + p.forecast, goal = p.next?.points ?? total;
-          const pct = (x: number) => `${Math.min(100, goal ? (x / goal) * 100 : 100)}%`;
+          const p = d.points, goal = p.next?.points ?? Math.max(1, p.confirmed + p.forecast);
+          const R = 30, L = 2 * Math.PI * R, f1 = Math.min(1, p.confirmed / goal), f2 = Math.min(1 - f1, p.forecast / goal);
           return (
-            <div style={{ border: `1px solid ${c.line}`, borderRadius: 12, padding: "10px 10px 8px", marginBottom: 8, display: "flex", flexDirection: "column", gap: 6 }}>
-              <span style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}><b>Pontos do ciclo</b><span style={{ color: c.muted }}>{p.cycle}</span></span>
-              <b style={{ fontSize: 20, fontVariantNumeric: "tabular-nums" }}>{total.toLocaleString("pt-PT")}{p.next && <span style={{ fontSize: 12, color: c.muted, fontWeight: 600 }}> / {p.next.points.toLocaleString("pt-PT")}</span>}</b>
-              <div style={{ position: "relative", height: 8, borderRadius: 999, background: c.line, overflow: "hidden" }}>
-                <div style={{ position: "absolute", left: 0, top: 0, height: 8, width: pct(p.confirmed), background: c.ink }} />
-                <div style={{ position: "absolute", left: pct(p.confirmed), top: 0, height: 8, width: pct(p.forecast), background: c.brand }} />
+            <div style={{ ...box, flexDirection: "row", alignItems: "center", gap: 16 }}>
+              <svg width="76" height="76" viewBox="0 0 76 76" role="img" aria-label={`${p.confirmed} pontos${p.next ? ` de ${p.next.points}` : ""}`} style={{ flex: "0 0 76px", transform: "rotate(-90deg)" }}>
+                <circle cx="38" cy="38" r={R} fill="none" stroke={c.fill} strokeWidth="9" />
+                {f2 > 0 && <circle cx="38" cy="38" r={R} fill="none" stroke={c.accent} strokeOpacity="0.3" strokeWidth="9" strokeDasharray={`${(f1 + f2) * L} ${L}`} />}
+                <circle cx="38" cy="38" r={R} fill="none" stroke={c.accent} strokeWidth="9" strokeLinecap={f1 > 0 ? "round" : "butt"} strokeDasharray={`${f1 * L} ${L}`} />
+              </svg>
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                <span style={{ ...lab, color: c.accent }}>Pontos · {p.cycle}</span>
+                <span style={{ ...big, fontSize: 28 }}>{fmtInt(p.confirmed)}</span>
+                {p.next && <span style={small}>de {fmtInt(p.next.points)}</span>}
+                {p.forecast > 0 && <span style={small}><b style={{ color: c.accent }}>+{fmtInt(p.forecast)}</b> em propostas</span>}
               </div>
-              <span style={{ fontSize: 11, color: c.muted }}>Laranja: propostas abertas (previsão)</span>
             </div>
           );
         })()}
-        {/* Painel do dia (desenho 18): cada número na sua caixa com um tom suave. */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 6, marginBottom: 6 }}>
-          {([["Chamadas", d.calls, tone.sage], ["Atendidas", d.effective, tone.blue], ["Recusas", d.refusals ?? 0, tone.rose], ["Propostas", d.proposals, tone.plum], ["Vendas", d.sales, tone.teal]] as const).map(([k, v, col]) => (
-            <div key={k} style={{ borderRadius: 10, padding: "8px 9px", background: tint(col, 0.1), border: `1px solid ${tint(col, 0.25)}` }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: col }}>{k}</div>
-              <div style={{ fontSize: 20, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{v}</div>
-            </div>
-          ))}
+        <div style={box}>
+          <span style={lab}>Hoje</span>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+            {([["chamadas", d.calls], ["propostas", d.proposals], ["vendas", d.sales]] as const).map(([k, v]) => (
+              <span key={k} style={{ display: "flex", flexDirection: "column" }}><span style={big}>{v}</span><span style={{ fontSize: 13, color: c.muted }}>{k}</span></span>
+            ))}
+          </div>
+          <span style={{ fontSize: 12.5, color: c.faint }}>{d.effective} atendida{d.effective === 1 ? "" : "s"} · {d.refusals ?? 0} recusa{d.refusals === 1 ? "" : "s"} · {d.incoming.received} recebida{d.incoming.received === 1 ? "" : "s"}{d.incoming.toReturn > 0 ? ` · ${d.incoming.toReturn} por retribuir` : ""}</span>
         </div>
-        {row("Recebidas", d.incoming.received)}
-        {d.incoming.toReturn > 0 && row("Por retribuir", d.incoming.toReturn, true)}
-        {row("Tempo de login", fmtHours(d.loggedIn))}
-        {row("Saldo do dia", fmtBalance(d.ponto.balanceSeconds), d.ponto.balanceSeconds < 0 && !d.ponto.expectedExit)}
-        {d.ponto.expectedExit && row("Saída prevista", new Date(d.ponto.expectedExit).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }))}
-        {row("Intervalo", `${fmtHours(d.breakUsed)} / ${fmtHours(d.breakLimit)}`, d.breakUsed > d.breakLimit)}
-        {d.clientSeconds > 0 && row("Em cliente", fmtHours(d.clientSeconds))}
-        {d.officeSeconds > 0 && row("Office", `${fmtHours(d.officeSeconds)} / ${fmtHours(d.officeLimit)}`)}
-        {d.supportSeconds > 0 && row("Apoio", fmtHours(d.supportSeconds))}
+        <div style={box}>
+          <span style={lab}>{d.ponto.expectedExit ? "Saída prevista" : "Tempo de login"}</span>
+          <span style={{ ...big, fontSize: 40, lineHeight: "44px" }}>{d.ponto.expectedExit ? new Date(d.ponto.expectedExit).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) : fmtHours(d.loggedIn)}</span>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+            <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span style={small}>Saldo</span><b style={{ fontSize: 16, color: d.ponto.balanceSeconds < 0 ? c.danger : c.ink, fontVariantNumeric: "tabular-nums" }}>{fmtBalance(d.ponto.balanceSeconds)}</b></span>
+            <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span style={small}>Intervalo</span><b style={{ fontSize: 16, color: d.breakUsed > d.breakLimit ? c.danger : c.ink, fontVariantNumeric: "tabular-nums" }}>{Math.round(d.breakUsed / 60)}/{Math.round(d.breakLimit / 60)} min</b>
+              <span aria-hidden="true" style={{ height: 3, borderRadius: 999, background: c.fill, overflow: "hidden" }}><span style={{ display: "block", height: 3, width: `${Math.min(100, (d.breakUsed / Math.max(1, d.breakLimit)) * 100)}%`, background: d.breakUsed > d.breakLimit ? c.danger : c.accent }} /></span></span>
+            <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span style={small}>{d.supportSeconds > 0 ? "Apoio" : "Em cliente"}</span><b style={{ fontSize: 16, fontVariantNumeric: "tabular-nums" }}>{mins(d.supportSeconds > 0 ? d.supportSeconds : d.clientSeconds)}</b></span>
+          </div>
+        </div>
+        <div style={box}>
+          <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
+            <span style={lab}>A seguir</span>
+            {d.late > 0 && <button onClick={onAgenda} style={{ border: 0, background: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700, color: c.danger }}>{d.late} atrasada{d.late === 1 ? "" : "s"}</button>}
+          </span>
+          {d.next.length === 0 && <span style={{ fontSize: 13, color: c.muted }}>Sem tarefas.</span>}
+          {d.next.map((t) => {
+            const at = new Date(t.dueAt), lateT = at < new Date(), isToday = at.toDateString() === today;
+            const bar = lateT ? c.danger : isToday ? c.accent : c.faint;
+            return (
+              <button key={t.id} onClick={() => onOpenCompany(t.companyId)} style={{ border: 0, background: "transparent", padding: "2px 0 2px 12px", cursor: "pointer", textAlign: "left", fontFamily: "inherit", color: c.ink, boxShadow: `inset 3px 0 0 ${bar}`, display: "flex", flexDirection: "column", gap: 1 }}>
+                <b style={{ fontSize: 14 }}>{t.company}</b>
+                <span style={{ fontSize: 12.5, color: lateT ? c.danger : c.muted }}>{t.type} · {isToday ? "hoje, " : ""}{hhmm(t.dueAt)}</span>
+              </button>
+            );
+          })}
+          <button onClick={onAgenda} style={{ border: 0, background: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700, color: c.accent, textAlign: "left" }}>Abrir a Agenda</button>
+        </div>
         {(d.oppsLate > 0 || d.oppsWarn > 0) && (
-          <button onClick={onOpps} style={{ border: 0, marginTop: 10, background: d.oppsLate ? c.dangerSoft : c.warnSoft, color: d.oppsLate ? c.danger : c.warn, borderRadius: 8, padding: "6px 8px", fontSize: 12, fontWeight: 700, cursor: "pointer", textAlign: "left", fontFamily: "inherit" }}>
-            Oportunidades: {d.oppsLate > 0 ? `${d.oppsLate} atrasada${d.oppsLate === 1 ? "" : "s"}` : ""}{d.oppsLate > 0 && d.oppsWarn > 0 ? " · " : ""}{d.oppsWarn > 0 ? `${d.oppsWarn} em alerta` : ""} →
+          <button onClick={onOpps} style={{ ...box, flexDirection: "row", alignItems: "center", gap: 12, border: 0, cursor: "pointer", fontFamily: "inherit", color: c.ink, textAlign: "left" }}>
+            <span aria-hidden="true" style={{ width: 40, height: 40, flex: "0 0 40px", borderRadius: 12, background: d.oppsLate ? c.danger : c.warn, color: "#FFFFFF", display: "inline-flex", alignItems: "center", justifyContent: "center" }}><Icon d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8M12 12h.01" size={20} /></span>
+            <span style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+              <b style={{ fontSize: 15 }}>{d.oppsLate + d.oppsWarn} oportunidade{d.oppsLate + d.oppsWarn === 1 ? "" : "s"}</b>
+              <span style={{ fontSize: 12.5, color: c.muted }}>{d.oppsLate > 0 ? `${d.oppsLate} em atraso` : ""}{d.oppsLate > 0 && d.oppsWarn > 0 ? " · " : ""}{d.oppsWarn > 0 ? `${d.oppsWarn} em alerta` : ""} · sem atividade</span>
+            </span>
+            <span style={{ color: c.faint }}><Icon d="M9 18l6-6-6-6" size={14} /></span>
           </button>
         )}
-        <span style={{ ...lab, marginTop: 14 }}>Agenda</span>
-        {d.late > 0 && <button onClick={onAgenda} style={{ border: 0, background: c.dangerSoft, color: c.danger, borderRadius: 8, padding: "6px 8px", fontSize: 12, fontWeight: 700, cursor: "pointer", textAlign: "left", fontFamily: "inherit" }}>{d.late} atrasada{d.late === 1 ? "" : "s"} →</button>}
-        {d.next.length === 0 && <span style={{ fontSize: 13, color: c.muted }}>Sem tarefas.</span>}
-        {d.next.map((t) => (
-          <button key={t.id} onClick={() => onOpenCompany(t.companyId)} style={{ border: 0, background: "transparent", padding: "5px 0", cursor: "pointer", textAlign: "left", fontFamily: "inherit", fontSize: 12, color: c.ink, borderBottom: `1px solid ${c.line}` }}>
-            <b style={{ color: new Date(t.dueAt) < new Date() ? c.danger : c.ink }}>{hhmm(t.dueAt)}</b> {t.type}<br /><span style={{ color: c.muted }}>{t.company}</span>
-          </button>
-        ))}
-        <button onClick={onAgenda} style={{ border: 0, background: "transparent", padding: "8px 0", cursor: "pointer", textAlign: "left", fontFamily: "inherit", fontSize: 12, color: c.muted, textDecoration: "underline" }}>Abrir a Agenda</button>
       </>}
     </aside>
   );
 }
 
-/** Avisos (resultado fora do prazo, intervalo acima do limite…): sino com o número por ler. Atualiza a cada minuto. */
-function Bell({ open, onOpenCompany }: { open: boolean; onOpenCompany: (id: string) => void }) {
+/** Avisos (sino na barra de topo, guia v2): ponto laranja quando há avisos por ler; popover com a lista. */
+function Bell({ onOpenCompany }: { onOpenCompany: (id: string) => void }) {
   const [data, setData] = useState<Awaited<ReturnType<typeof api.notifications>> | null>(null);
   const [show, setShow] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const load = () => api.notifications().then(setData).catch(() => undefined);
     load();
     const t = setInterval(load, 60_000);
     return () => clearInterval(t);
   }, []);
-  if (!data || (data.items.length === 0)) return null;
-  const toggle = () => { setShow(!show); if (!show && data.unread) api.readNotifications().then(() => setData({ ...data, unread: 0 })).catch(() => undefined); };
+  useEffect(() => {
+    if (!show) return;
+    const out = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setShow(false); };
+    document.addEventListener("mousedown", out);
+    return () => document.removeEventListener("mousedown", out);
+  }, [show]);
+  const toggle = () => { setShow(!show); if (!show && data?.unread) api.readNotifications().then(() => setData({ ...data, unread: 0 })).catch(() => undefined); };
   return (
-    <div style={{ position: "relative", marginBottom: 8 }}>
-      <button onClick={toggle} title="Avisos" style={{ display: "flex", alignItems: "center", gap: 10, height: 34, width: "100%", padding: "0 12px", borderRadius: 10, border: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 14, background: data.unread ? c.dangerSoft : "transparent", color: data.unread ? c.danger : c.ink, fontWeight: data.unread ? 700 : 400 }}>
-        <Icon d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" />
-        {open && <span style={{ flex: 1, textAlign: "left" }}>Avisos</span>}
-        {data.unread > 0 && <span style={{ fontSize: 11, fontWeight: 800, minWidth: 18, height: 18, borderRadius: 9, background: "#D70015", color: "#FFF", display: "inline-flex", alignItems: "center", justifyContent: "center", padding: "0 5px" }}>{data.unread}</span>}
+    <div ref={box} style={{ position: "relative" }}>
+      <button onClick={toggle} title="Avisos" aria-label={data?.unread ? `Avisos · ${data.unread} por ler` : "Avisos"} style={{ position: "relative", width: 34, height: 34, borderRadius: 999, border: 0, background: show ? c.fill : "transparent", color: c.muted, cursor: "pointer", display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+        <Icon d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9M13.7 21a2 2 0 0 1-3.4 0" size={19} />
+        {!!data?.unread && <span aria-hidden="true" style={{ position: "absolute", top: 6, right: 7, width: 8, height: 8, borderRadius: 999, background: c.accent, boxShadow: `0 0 0 2px ${c.surface}` }} />}
       </button>
       {show && (
-        <div style={{ position: "fixed", left: open ? 264 : 72, top: 60, width: 380, maxHeight: 480, overflow: "auto", background: c.card, border: `1px solid ${c.line}`, borderRadius: 14, boxShadow: "0 12px 40px rgba(0,0,0,.14)", zIndex: 40, padding: 8 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", padding: "6px 8px 10px" }}><b>Avisos</b><button onClick={() => setShow(false)} style={{ border: 0, background: "none", cursor: "pointer", color: c.muted }}>Fechar</button></div>
-          {data.items.map((n) => (
-            <div key={n.id} onClick={() => { if (n.companyId) { onOpenCompany(n.companyId); setShow(false); } }} style={{ padding: "8px", borderTop: `1px solid ${c.line}`, fontSize: 13, cursor: n.companyId ? "pointer" : "default", background: n.read ? "transparent" : c.brandSoft, borderRadius: 8 }}>
-              <div>{n.text}</div>
-              <div style={{ fontSize: 11, color: c.muted, marginTop: 2 }}>{new Date(n.createdAt).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" })}</div>
+        <div role="dialog" aria-label="Avisos" style={{ position: "absolute", right: 0, top: 42, width: 380, maxHeight: 480, overflow: "auto", background: c.card, borderRadius: 16, boxShadow: c.shadow, zIndex: 80, padding: 8 }}>
+          <div style={{ padding: "8px 10px 10px", fontSize: 15, fontWeight: 800 }}>Avisos</div>
+          {!data?.items.length && <div style={{ padding: "4px 10px 12px", fontSize: 13, color: c.muted }}>Sem avisos.</div>}
+          {data?.items.map((n) => (
+            <div key={n.id} onClick={() => { if (n.companyId) { onOpenCompany(n.companyId); setShow(false); } }} style={{ padding: "10px", borderTop: `1px solid ${c.line}`, fontSize: 13.5, cursor: n.companyId ? "pointer" : "default", display: "flex", gap: 10 }}>
+              <span aria-hidden="true" style={{ marginTop: 6, width: 7, height: 7, flex: "0 0 7px", borderRadius: 999, background: n.read ? "transparent" : c.accent }} />
+              <span><span style={{ display: "block" }}>{n.text}</span><span style={{ fontSize: 12, color: c.faint }}>{new Date(n.createdAt).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" })}</span></span>
             </div>
           ))}
         </div>

@@ -41,15 +41,22 @@ export function HelpButton({ open }: { open: boolean }) {
   return (
     <div style={{ position: "relative", marginBottom: 8 }}>
       {req && open && (acked
-        ? <div role="status" style={{ marginBottom: 6, borderRadius: 10, background: c.okSoft, color: c.ok, padding: "8px 10px", fontSize: 13, fontWeight: 700 }}>{acked.replace(/ vem aí$/, "")} vem aí</div>
-        : <div role="status" style={{ marginBottom: 6, borderRadius: 10, background: "#FFF4ED", color: "#9A3412", padding: "8px 10px", fontSize: 12, fontWeight: 600 }}>À espera do CE… {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")} · <button onClick={() => setReq(null)} style={{ border: 0, background: "none", padding: 0, color: "inherit", textDecoration: "underline", cursor: "pointer", font: "inherit" }}>Cancelar</button></div>)}
+        ? <div role="status" style={{ marginBottom: 6, borderRadius: 10, background: c.fill, color: c.ok, padding: "8px 10px", fontSize: 13, fontWeight: 700 }}>{acked.replace(/ vem aí$/, "")} vem aí</div>
+        : <div role="status" style={{ marginBottom: 6, borderRadius: 10, background: c.fill, color: c.warn, padding: "8px 10px", fontSize: 12.5, fontWeight: 600 }}>À espera do CE… {Math.floor(secs / 60)}:{String(secs % 60).padStart(2, "0")} · <button onClick={() => setReq(null)} style={{ border: 0, background: "none", padding: 0, color: "inherit", textDecoration: "underline", cursor: "pointer", font: "inherit" }}>Cancelar</button></div>)}
+      {/* Design v2: «Pedir ajuda» discreto no rodapé (ícone «?» no menu recolhido); abre um popover com o motivo. */}
       <button type="button" onClick={() => setAsking(!asking)} title="Pedir ajuda ao Chefe de Equipa" aria-label="Pedir ajuda"
-        style={{ width: "100%", height: open ? 40 : 34, borderRadius: 12, border: "2px solid #C2410C", background: "#FFF4ED", color: "#9A3412", fontFamily: "inherit", fontSize: 13, fontWeight: 800, cursor: "pointer" }}>{open ? "Pedir ajuda" : "?"}</button>
+        style={{ width: open ? "100%" : 40, height: open ? 34 : 40, margin: open ? 0 : "0 auto", display: "flex", alignItems: "center", justifyContent: open ? "flex-start" : "center", gap: 10, padding: open ? "0 10px" : 0, borderRadius: open ? 8 : 999, border: 0, background: asking ? c.selected : "transparent", color: c.muted, fontFamily: "inherit", fontSize: 14, fontWeight: 500, cursor: "pointer" }}>
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.6, strokeLinecap: "round", strokeLinejoin: "round" }}><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4V14M12 17h.01" /></svg>
+        {open && <span style={{ color: c.ink }}>Pedir ajuda</span>}
+      </button>
       {asking && (
-        <div style={{ position: "absolute", bottom: "100%", left: 0, marginBottom: 6, zIndex: 70, width: 260, background: c.card, border: `1px solid ${c.line}`, borderRadius: 12, boxShadow: "0 12px 32px rgba(0,0,0,.18)", padding: 10, display: "flex", flexDirection: "column", gap: 6 }}>
-          <b style={{ fontSize: 13 }}>Pedir ajuda · motivo (opcional)</b>
-          {REASONS.map((r) => <button key={r} style={{ ...btn, height: 34, fontSize: 12, textAlign: "left" }} onClick={() => send(r)}>{r}</button>)}
-          <button style={{ ...btnDark, height: 36, fontSize: 13, background: "#C2410C", borderColor: "#C2410C" }} onClick={() => send()}>Enviar já</button>
+        <div style={{ position: "absolute", bottom: "100%", left: 0, marginBottom: 8, zIndex: 70, width: 330, background: c.card, borderRadius: 16, boxShadow: c.shadow, padding: 16, display: "flex", flexDirection: "column", gap: 10 }}>
+          <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <span aria-hidden="true" style={{ width: 34, height: 34, borderRadius: 999, background: c.brandSoft, color: c.accent, display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 800 }}>?</span>
+            <span style={{ display: "flex", flexDirection: "column" }}><b style={{ fontSize: 15 }}>Pedir ajuda</b><span style={{ fontSize: 12.5, color: c.muted }}>O Chefe de Equipa recebe logo. Motivo opcional.</span></span>
+          </span>
+          <span style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{REASONS.map((r) => <button key={r} style={{ ...btn, height: 32, fontSize: 13, fontWeight: 500 }} onClick={() => send(r)}>{r}</button>)}</span>
+          <button style={{ ...btnDark, height: 36, fontSize: 14 }} onClick={() => send()}>Enviar já</button>
         </div>
       )}
     </div>

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, WORK_EVENT, type DaySummary, type Role, type WorkState } from "../api";
-import { c, Dot, tone } from "../ui";
+import { c, tone } from "../ui";
 import { StartClientDialog } from "./ClientWork";
 
 export const STATE_LABEL: Record<WorkState, string> = {
@@ -42,33 +42,34 @@ export function WorkStates({ role, onChange, disabled }: { role: Role; onChange?
   const lead = LEADS.includes(role);
   const inClient = d.state === "client";
   const set = (s: WorkState) => api.setWorkState(s).then(apply).catch(() => undefined);
+  // Design v2 (guia, secção 4): controlo segmentado na barra de topo; o selecionado fica branco com sombra leve.
+  const wrap = { display: "inline-flex", alignItems: "center", gap: 2, padding: 3, borderRadius: 11, background: c.fill } as const;
+  const seg = (on: boolean, warn = false) => ({ height: 30, padding: "0 14px", borderRadius: 8, border: 0, background: on ? c.card : "transparent", boxShadow: on ? "0 1px 3px rgba(0,0,0,.12)" : "none", color: warn ? c.danger : c.ink, fontWeight: on ? 700 : 500, fontSize: 13.5, fontFamily: "inherit", fontVariantNumeric: "tabular-nums" as const, display: "inline-flex", alignItems: "center", gap: 6, whiteSpace: "nowrap" as const });
   // Formação marcada pelo responsável: o comercial não sai sozinho (o responsável termina em Equipa comercial).
   if (!lead && d.state === "training") return (
-    <div role="group" aria-label="Estado" style={{ display: "flex", gap: 6, alignItems: "center" }}>
-      <span style={{ height: 32, display: "inline-flex", alignItems: "center", gap: 6, padding: "0 12px", borderRadius: 999, border: `1px solid ${c.ink}`, background: c.ink, color: c.onInk, fontSize: 13, fontWeight: 700 }}><Dot color={STATE_DOT.training} />Em formação</span>
-      <span style={{ fontSize: 12, color: c.muted }}>O responsável termina a formação.</span>
+    <div role="group" aria-label="Estado" style={{ display: "flex", gap: 10, alignItems: "center" }}>
+      <span style={{ fontSize: 12.5, color: c.muted }}>O responsável termina a formação.</span>
+      <span style={wrap}><span style={seg(true)}>Em formação</span></span>
     </div>
   );
   const chip = (s: WorkState, text: string, warn = false, off = false) => {
     const on = d.state === s;
     return (
-      <button key={s} disabled={(disabled && !on) || inClient || off} onClick={() => !on && set(s)} aria-pressed={on}
-        style={{ height: 32, padding: "0 12px", borderRadius: 999, border: `1px solid ${on ? c.ink : c.line}`, background: on ? c.ink : c.card, color: on ? c.onInk : warn ? "#D70015" : off ? c.muted : c.ink, fontWeight: on ? 700 : 500, fontSize: 13, cursor: on ? "default" : "pointer", fontVariantNumeric: "tabular-nums", display: "inline-flex", alignItems: "center", gap: 6 }}>
-        <Dot color={STATE_DOT[s]} />{text}
-      </button>
+      <button key={s} disabled={(disabled && !on) || inClient || off} onClick={() => !on && set(s)} aria-pressed={on} title={text}
+        style={{ ...seg(on, warn), cursor: on ? "default" : "pointer", opacity: off ? 0.45 : 1 }}>{text}</button>
     );
   };
   return (
-    <div role="group" aria-label="Estado" style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+    <div role="group" aria-label="Estado" style={wrap}>
       {chip("working", "A trabalhar")}
       {lead ? <>
-        {chip("support", `Apoio · ${mmss(d.seconds.support + live("support"))}`)}
+        {chip("support", d.state === "support" ? `Apoio · ${mmss(d.seconds.support + live("support"))}` : "Apoio")}
         {chip("training", "Formação")}
-      </> : chip("office", `Office · ${mmss(Math.max(0, officeLeft))}`, false, officeLeft <= 0 && d.state !== "office")}
-      {chip("break", breakLeft < 0 ? `Intervalo · +${mmss(-breakLeft)} a mais` : `Intervalo · ${mmss(breakLeft)}`, breakLeft < 0)}
+      </> : chip("office", d.state === "office" ? `Office · ${mmss(Math.max(0, officeLeft))}` : "Office", false, officeLeft <= 0 && d.state !== "office")}
+      {chip("break", breakLeft < 0 ? `Intervalo · +${mmss(-breakLeft)}` : d.state === "break" ? `Intervalo · ${mmss(breakLeft)}` : "Intervalo", breakLeft < 0)}
       {inClient
-        ? <span style={{ height: 32, display: "inline-flex", alignItems: "center", gap: 6, padding: "0 12px", borderRadius: 999, border: `1px solid ${c.ink}`, background: c.ink, color: c.onInk, fontSize: 13, fontWeight: 700 }}><Dot color={STATE_DOT.client} />Em cliente · {d.client?.kind === "sale" ? "Venda" : "Proposta"}</span>
-        : <button disabled={disabled} onClick={() => setStarting(true)} style={{ height: 32, padding: "0 12px", borderRadius: 999, border: `1px solid ${c.ink}`, background: c.card, color: c.ink, fontWeight: 600, fontSize: 13, cursor: "pointer" }}>+ Em cliente</button>}
+        ? <span style={seg(true)}><span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: 999, background: c.accent }} />Em cliente</span>
+        : <button disabled={disabled} onClick={() => setStarting(true)} style={{ ...seg(false), cursor: "pointer" }}>Em cliente</button>}
       {starting && <StartClientDialog onClose={() => setStarting(false)} onStarted={(x) => { setStarting(false); apply(x); }} />}
     </div>
   );
