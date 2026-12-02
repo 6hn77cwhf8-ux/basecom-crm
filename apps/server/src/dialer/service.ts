@@ -1,11 +1,12 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { DEFAULT_SCRIPTS, followUpLabel, type FollowUp, NSNR, callbackLimit, proposalValue, saleTypesError, type SaleTypes, lisbonDay, nboHead, nextContactFor, operatorRefusalNote, recentLoyalty, renderScript, spokenName, nextWorkingDayStart, nextWorkingMoment, type Outcome, type Reason } from "@basecom/shared";
+import { orderPhones, DEFAULT_SCRIPTS, followUpLabel, type FollowUp, NSNR, callbackLimit, proposalValue, saleTypesError, type SaleTypes, lisbonDay, nboHead, nextContactFor, operatorRefusalNote, recentLoyalty, renderScript, spokenName, nextWorkingDayStart, nextWorkingMoment, type Outcome, type Reason } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { auditLog, calls, campaignEntries, campaignMembers, campaigns, companies, companyContacts, companyNotes, opportunities, tasks, users, walletChanges } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
 import { markFormerClient } from "../companies/status.js";
 import { callableNow, cancelPendingWork } from "../companies/cancel.js";
+import { mobileFirst } from "../companies/phones.js";
 import { AFTER_PROPOSAL, applyL2B, checkL2B, isNN, type L2BInput } from "../companies/l2b.js";
 import { currentState, OP_CODE, setState, startClient, type WorkKind } from "../time/service.js";
 import { notifyLeadOrAdmin } from "../notifications/service.js";
@@ -94,7 +95,8 @@ export async function companyScriptView(db: Db, user: PublicUser, companyId: str
 
 async function buildView(db: Db, user: PublicUser, co: typeof companies.$inferSelect, e: typeof campaignEntries.$inferSelect | null, k: typeof campaigns.$inferSelect | null) {
   const contacts = await db.select().from(companyContacts).where(eq(companyContacts.companyId, co.id)).orderBy(desc(companyContacts.isPrimary), companyContacts.createdAt);
-  const phones = contacts.filter((x) => x.kind === "phone" && x.status === "valid");
+  // 02 dez: telemóveis primeiro (os fixos só quando não houver telemóvel válido), se a regra estiver ligada.
+  const phones = orderPhones(contacts.filter((x) => x.kind === "phone" && x.status === "valid"), await mobileFirst(db));
   // Decisor principal: o indicado na chamada (contacto «pessoa» principal) vem primeiro.
   const people = contacts.filter((x) => x.personName && x.status !== "incorrect").sort((a, b) => Number(b.kind === "person" && b.isPrimary) - Number(a.kind === "person" && a.isPrimary));
   const owner = co.ownerId ? (await db.query.users.findFirst({ where: eq(users.id, co.ownerId) }))?.name ?? null : null;

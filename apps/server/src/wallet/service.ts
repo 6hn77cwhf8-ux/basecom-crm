@@ -3,6 +3,7 @@ import type { Db } from "../db/client.js";
 import { companies, companyContacts } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { startCall } from "../dialer/service.js";
+import { phonesToDial } from "../companies/phones.js";
 import { visibleUserIds } from "../teams/service.js";
 
 /**
@@ -38,8 +39,7 @@ export async function callFromWallet(db: Db, user: PublicUser, companyId: string
   const co = await db.query.companies.findFirst({ where: eq(companies.id, companyId) });
   if (!co) throw new AuthError(404, "Empresa não encontrada.");
   if (user.role !== "admin" && co.ownerId !== user.id) throw new AuthError(403, "Esta empresa não é da sua carteira.");
-  const [phone] = await db.select().from(companyContacts).where(and(eq(companyContacts.companyId, co.id), eq(companyContacts.kind, "phone"), eq(companyContacts.status, "valid")))
-    .orderBy(sql`${companyContacts.isPrimary} desc`, asc(companyContacts.createdAt)).limit(1);
+  const [phone] = await phonesToDial(db, co.id);
   if (!phone) throw new AuthError(409, "A empresa não tem telefone válido.");
   const c = await startCall(db, user, { companyId: co.id, contactId: phone.id, entryId: null, source: "wallet" });
   return { callId: c.id, phone: { id: phone.id, value: phone.value, type: phone.phoneType } };

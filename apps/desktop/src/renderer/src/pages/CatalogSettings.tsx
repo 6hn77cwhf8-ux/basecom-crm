@@ -5,7 +5,7 @@ import { btn, btnDark, c, card, ErrorText, input } from "../ui";
 
 type Cat = {
   outcomes: Outcome[]; reasons: Reason[]; taskTypes: string[];
-  attempts: { noAnswerRetryMinutes: number; busyRetryMinutes: number; maxAttemptsPerDay: number; maxAttemptsTotal: number; maxVoicemailsPerNumber: number };
+  attempts: { noAnswerRetryMinutes: number; busyRetryMinutes: number; maxAttemptsPerDay: number; maxAttemptsTotal: number; maxVoicemailsPerNumber: number; mobileFirst?: boolean };
   opportunities: { warnDays: number; lateDays: number; lostReopenDays: number; docsTaskDays?: number; channels?: string[] };
 };
 
@@ -14,7 +14,7 @@ const EFFECT: Record<Reason["effect"], string> = {
   cooldown: "Volta às campanhas após X dias", loyalty_end: "Outro operador: fidelizado (data do cliente)", new_contract: "Outro operador: renovou (data do cliente)",
   followup_task: "Tarefa de seguimento após X dias", company_closed: "Empresa encerrada (sai de tudo)", dissatisfied: "Insatisfeito NOS (sai de tudo durante X meses)", recent_nos: "Fidelizado recentemente (contacto X meses depois do início do contrato)", other: "Outro (descrição obrigatória)",
 };
-const ATTEMPTS: [keyof Cat["attempts"], string, string][] = [
+const ATTEMPTS: [Exclude<keyof Cat["attempts"], "mobileFirst">, string, string][] = [
   ["noAnswerRetryMinutes", "Não atendeu: nova tentativa após", "min"], ["busyRetryMinutes", "Ocupado: nova tentativa após", "min"],
   ["maxAttemptsPerDay", "Máximo de tentativas por dia", "vezes"], ["maxAttemptsTotal", "Tentativas até ir para o fim da fila", "vezes"],
   ["maxVoicemailsPerNumber", "Sem resposta (não atende ou voicemail) até o número ficar em quarentena", "vezes"],
@@ -92,6 +92,11 @@ export function CatalogSettings() {
         <section style={box}>
           <h2 style={h}>Tentativas</h2>
           {ATTEMPTS.map(([k, l, u]) => <div key={k} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, gap: 10 }}><span>{l}</span><span style={{ display: "flex", gap: 6, alignItems: "center" }}>{num(cat.attempts[k], (n) => set({ attempts: { ...cat.attempts, [k]: n } }))}<span style={{ color: c.muted, width: 40 }}>{u}</span></span></div>)}
+          {/* 02 dez: telemóveis primeiro — os fixos só quando nenhum telemóvel estiver válido. */}
+          <label style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, gap: 10, cursor: "pointer" }}>
+            <span>Ligar primeiro para os telemóveis (os fixos só depois de os telemóveis estarem incorretos ou em «Não atende permanentemente»)</span>
+            <input type="checkbox" checked={cat.attempts.mobileFirst !== false} onChange={(e) => set({ attempts: { ...cat.attempts, mobileFirst: e.target.checked } })} style={{ width: 20, height: 20, accentColor: "var(--green)" }} />
+          </label>
         </section>
         <section style={box}>
           <h2 style={h}>Oportunidades</h2>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cycleForDate, OPPORTUNITY_STAGES, operatorRefusalNote } from "@basecom/shared";
 import { type L2BInput, type Note, type PipelineAgg, type PipelineStats, api, type Catalogs, type Opportunity, type Reason, type User } from "../api";
-import { formatPhone } from "@basecom/shared";
+import { formatPhone, orderPhones } from "@basecom/shared";
 import { useCallEnd } from "./Phone";
 import { Avatar, btn, btnDark, btnLink, c, card, Chip, CopyButton, dialOnComputer, ErrorText, Field, fmtDate, fmtEur, fmtInt, input, nameCase, PageHeader, sectionLabel, segItem, segWrap, TOPBAR_PAGE_ID } from "../ui";
 import { Modal } from "./Wallet";
@@ -241,7 +241,10 @@ function OppCall({ o, actions, onDone }: { o: Opportunity; actions: CardActions;
     (async () => {
       try {
         const co = await api.company(o.companyId);
-        const ph = co.contacts.find((x) => x.kind === "phone" && x.status === "valid" && x.isPrimary) ?? co.contacts.find((x) => x.kind === "phone" && x.status === "valid");
+        const valid = co.contacts.filter((x) => x.kind === "phone" && x.status === "valid").sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary));
+        // 02 dez: telemóveis primeiro (regra configurável).
+        const mf = await api.catalogs().then((x) => x.catalogs.attempts.mobileFirst !== false).catch(() => true);
+        const ph = orderPhones(valid.map((x) => ({ ...x, phoneType: x.phoneType })), mf)[0];
         if (!ph) { setErr("Esta empresa não tem telefone válido."); return; }
         const r = await api.startCall({ companyId: o.companyId, contactId: ph.id, source: "oportunidade" });
         if (!r.viaPhone) dialOnComputer(ph.value);

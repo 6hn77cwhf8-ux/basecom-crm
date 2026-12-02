@@ -76,6 +76,7 @@ export const SETTINGS = {
       attempts: z.object({
         noAnswerRetryMinutes: z.number().int().min(1).max(1440), busyRetryMinutes: z.number().int().min(1).max(1440),
         maxAttemptsPerDay: z.number().int().min(1).max(20), maxAttemptsTotal: z.number().int().min(1).max(50), maxVoicemailsPerNumber: z.number().int().min(1).max(20),
+        mobileFirst: z.boolean().default(true),
       }),
       reasons: z.array(z.object({
         id: z.string().min(1), label: z.string().min(1).max(120), active: z.boolean(),

@@ -8,6 +8,13 @@ Cada linha só sai daqui depois de feita, testada e publicada com a autorizaçã
 - **0.16.1 (12:44):** chamada a entrar com uma só caixa, «Atender e abrir script» atende no telemóvel e abre o script grande da empresa certa. App Android 0.16.21.
 - **0.16.2 (12:58):** SMS «Tentámos ligar» com dois modelos (Novos clientes e Clientes atuais), editáveis em Configurações › Mensagens; comercial «A trabalhar» parado fora do Ligar volta sozinho ao Ligar ao fim de 3 min (Configurações › Limites de tempo; 0 desliga). **Por confirmar em uso real:** o regresso automático (o ensaio local não chegou a ficar com a comercial no estado «A trabalhar»).
 
+## Publicado a 02/12/2026 · 0.17.2
+
+- **Oportunidades › Ligar:** liga sem resultado de campanha; ao desligar abre a nota de feedback com Ganha e Perdida.
+- **Agenda e ficha:** no fim da chamada, feedback de contacto (nota, próximo contacto que reagenda a tarefa, Ganha/Perdida); «Outro resultado» abre os resultados de campanha. A chamada da ficha é uma barra em baixo e a ficha continua a dar para consultar.
+- **Telemóveis primeiro** (Configurações › Tentativas, ligado por omissão): liga sempre primeiro para os telemóveis válidos, mesmo com um fixo principal; o fixo só quando os telemóveis estiverem incorretos ou em «Não atende permanentemente».
+- Corrigido: a chamada da Agenda falhava com «Consultei a NOS» em empresas de campanhas de clientes atuais.
+
 ## Publicado a 02/12/2026 · 0.17.0
 
 - **0.16.3 — chamadas a entrar (relato de 27/11, telemóvel TCL 20R 5G, app 0.16.21):**

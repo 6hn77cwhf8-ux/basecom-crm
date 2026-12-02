@@ -46,8 +46,23 @@ export const DEFAULT_OUTCOMES: Outcome[] = [
 /** Tentativas (2.1 a 2.3). */
 export type AttemptRules = {
   noAnswerRetryMinutes: number; busyRetryMinutes: number; maxAttemptsPerDay: number; maxAttemptsTotal: number; maxVoicemailsPerNumber: number;
+  /** 02 dez: liga primeiro para os telemóveis; os fixos só quando não houver telemóvel válido (incorreto ou «Não atende permanentemente»). */
+  mobileFirst?: boolean;
 };
-export const DEFAULT_ATTEMPT_RULES: AttemptRules = { noAnswerRetryMinutes: 120, busyRetryMinutes: 30, maxAttemptsPerDay: 3, maxAttemptsTotal: 6, maxVoicemailsPerNumber: 4 };
+export const DEFAULT_ATTEMPT_RULES: AttemptRules = { noAnswerRetryMinutes: 120, busyRetryMinutes: 30, maxAttemptsPerDay: 3, maxAttemptsTotal: 6, maxVoicemailsPerNumber: 4, mobileFirst: true };
+
+/** Telemóvel português: tipo «mobile» ou número de 9 algarismos começado por 9. */
+export const isMobileNumber = (p: { value: string; phoneType?: string | null }) => p.phoneType === "mobile" || /^9\d{8}$/.test(p.value.replace(/\D/g, "").slice(-9));
+
+/**
+ * Ordem dos números a marcar (02 dez): com «telemóveis primeiro», todos os telemóveis vêm antes dos fixos, mesmo que um
+ * fixo seja o principal; dentro de cada grupo mantém-se a ordem recebida (principal primeiro, depois o mais antigo).
+ * A lista recebida já só tem números válidos — um telemóvel incorreto ou em «Não atende permanentemente» não entra.
+ */
+export function orderPhones<T extends { value: string; phoneType?: string | null }>(phones: T[], mobileFirst = true): T[] {
+  if (!mobileFirst) return [...phones];
+  return [...phones.filter((p) => isMobileNumber(p)), ...phones.filter((p) => !isMobileNumber(p))];
+}
 
 /**
  * Motivos de recusa e de perda (3.4): o mesmo catálogo serve os dois contextos.

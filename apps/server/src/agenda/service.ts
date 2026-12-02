@@ -1,5 +1,6 @@
 import { callStats } from "../time/service.js";
 import { missedCount } from "../phone/service.js";
+import { phonesToDial } from "../companies/phones.js";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { auditLog, campaignEntries, campaigns, companies, companyContacts, companyNotes, tasks, users } from "../db/schema.js";
@@ -75,8 +76,7 @@ export async function closeTask(db: Db, user: PublicUser, id: string, status: "d
  */
 export async function callFromTask(db: Db, user: PublicUser, id: string) {
   const t = await loadTask(db, user, id);
-  const [phone] = await db.select().from(companyContacts).where(and(eq(companyContacts.companyId, t.companyId), eq(companyContacts.kind, "phone"), eq(companyContacts.status, "valid")))
-    .orderBy(sql`${companyContacts.isPrimary} desc`, asc(companyContacts.createdAt)).limit(1);
+  const [phone] = await phonesToDial(db, t.companyId);
   const [entry] = await db.select({ id: campaignEntries.id }).from(campaignEntries).innerJoin(campaigns, eq(campaigns.id, campaignEntries.campaignId))
     .where(and(eq(campaignEntries.companyId, t.companyId), eq(campaignEntries.status, "pending"), eq(campaigns.status, "active"),
       sql`(${campaignEntries.assignedTo} is null or ${campaignEntries.assignedTo} = ${user.id}::uuid)`)).limit(1);

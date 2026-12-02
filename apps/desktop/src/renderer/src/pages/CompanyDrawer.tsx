@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { formatPhone } from "@basecom/shared";
+import { formatPhone, orderPhones } from "@basecom/shared";
 import { api, type CompanyDetail, type Contact, type User } from "../api";
 import { btn, btnDark, btnLink, c, card, Chip, ContactAction, CopyButton, ErrorText, fmtDate, fmtDateTime, fmtEur, input, nameCase, RowMenu, sectionLabel, segItem, segWrap } from "../ui";
 import { StatusChips } from "./Companies";
@@ -50,6 +50,8 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
   // Ligar pela app BASECOM do telemóvel (botão «Ligar» e números da ficha).
   const [oppsKey, setOppsKey] = useState(0);
   const [calling, setCalling] = useState<{ id: string; value: string } | null>(null);
+  const [mobileFirstOn, setMobileFirstOn] = useState(true);
+  useEffect(() => { api.catalogs().then((x) => setMobileFirstOn(x.catalogs.attempts.mobileFirst !== false)).catch(() => undefined); }, []);
   // 02 dez: com uma chamada aberta (barra em baixo), a ficha não fecha — senão perdia-se o registo da chamada.
   const callingRef = useRef(calling); callingRef.current = calling;
   const safeClose = () => { if (!callingRef.current) onClose(); };
@@ -67,7 +69,8 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
   // Contacto principal: só contactos válidos (um incorreto sai logo e entra o seguinte).
   const phones = d?.contacts.filter((x) => x.kind === "phone" && x.status === "valid") ?? [];
   const emails = d?.contacts.filter((x) => x.kind === "email" && x.status === "valid") ?? [];
-  const main = phones.find((p) => p.isPrimary) ?? phones[0];
+  // 02 dez: «Ligar» usa o primeiro telemóvel válido (regra «telemóveis primeiro»); sem telemóvel, o principal.
+  const main = (mobileFirstOn ? orderPhones([...phones].sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary)), true)[0] : undefined) ?? phones.find((p) => p.isPrimary) ?? phones[0];
   const mainEmail = emails.find((p) => p.isPrimary) ?? emails[0];
   // Decisor principal: o indicado numa chamada («Mudar de decisor») tem prioridade sobre o da importação.
   const decisor = d?.contacts.find((x) => x.kind === "person" && x.isPrimary) ?? d?.contacts.find((x) => x.isPrimary && x.personName && x.status === "valid") ?? d?.contacts.find((x) => x.personName && x.status === "valid");
