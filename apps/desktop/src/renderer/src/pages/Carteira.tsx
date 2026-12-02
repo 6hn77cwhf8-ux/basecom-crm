@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { DEFAULT_SCRIPTS, formatPhone, renderScript } from "@basecom/shared";
 import { api, type Catalogs, type ResultInput, type User, type WalletRow } from "../api";
-import { btn, btnDark, c, card, Chip, ErrorText, fmtDate, input, PageHeader, td, th } from "../ui";
+import { btn, btnDark, c, card, Chip, ErrorText, fmtDate, input, nameCase, PageHeader, td, th } from "../ui";
 import { NewTask } from "./Agenda";
 import { ResultPanel, type Group } from "./ResultPanel";
 import { useCallEnd } from "./Phone";
@@ -49,7 +49,7 @@ export function Carteira({ me, onOpenCompany }: { me: User; onOpenCompany: (id: 
     const script = renderScript(DEFAULT_SCRIPTS.opening, { comercial: me.name, empresa: r.name, decisor: r.decisor ?? "" });
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 12, height: "100%", minHeight: 0 }}>
-        <PageHeader eyebrow="C2C / Carteira · chamada" title={r.name} actions={<button style={btn} onClick={() => onOpenCompany(r.id)}>Abrir ficha</button>} />
+        <PageHeader eyebrow="C2C / Carteira · chamada" title={nameCase(r.name)} actions={<button style={btn} onClick={() => onOpenCompany(r.id)}>Abrir ficha</button>} />
         {calling.ended === null ? (
           <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 340px", gap: 12 }}>
             <section style={{ ...card, padding: "24px 32px" }}>
@@ -98,7 +98,7 @@ export function Carteira({ me, onOpenCompany }: { me: User; onOpenCompany: (id: 
                 const late = r.nextAction && new Date(r.nextAction.dueAt) < new Date();
                 return (
                   <tr key={r.id}>
-                    <td style={td}><button onClick={() => onOpenCompany(r.id)} style={{ border: 0, background: "none", padding: 0, cursor: "pointer", fontWeight: 700, fontSize: 13, textAlign: "left", color: c.ink, fontFamily: "inherit" }}>{r.name}</button> <Chip tone={r.walletKind === "FC" ? "warn" : "neutral"}>{r.walletKind}</Chip></td>
+                    <td style={td}><button onClick={() => onOpenCompany(r.id)} style={{ border: 0, background: "none", padding: 0, cursor: "pointer", fontWeight: 700, fontSize: 13, textAlign: "left", color: c.ink, fontFamily: "inherit" }}>{nameCase(r.name)}</button> <Chip tone={r.walletKind === "FC" ? "warn" : "neutral"}>{r.walletKind}</Chip></td>
                     <td style={td}>{r.decisor ?? <span style={{ color: c.muted }}>—</span>}</td>
                     <td style={{ ...td, whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{r.phone ? formatPhone(r.phone) : <span style={{ color: c.muted }}>Sem telefone</span>}</td>
                     <td style={td}><button style={{ ...btnDark, height: 30, fontSize: 12, padding: "0 12px" }} disabled={!r.phone || (!isAdmin && false)} onClick={() => call(r)}>Ligar</button></td>

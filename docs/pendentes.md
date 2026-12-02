@@ -8,13 +8,15 @@ Cada linha só sai daqui depois de feita, testada e publicada com a autorizaçã
 - **0.16.1 (12:44):** chamada a entrar com uma só caixa, «Atender e abrir script» atende no telemóvel e abre o script grande da empresa certa. App Android 0.16.21.
 - **0.16.2 (12:58):** SMS «Tentámos ligar» com dois modelos (Novos clientes e Clientes atuais), editáveis em Configurações › Mensagens; comercial «A trabalhar» parado fora do Ligar volta sozinho ao Ligar ao fim de 3 min (Configurações › Limites de tempo; 0 desliga). **Por confirmar em uso real:** o regresso automático (o ensaio local não chegou a ficar com a comercial no estado «A trabalhar»).
 
-## Pronta, por publicar (ramo v0163) — à espera da ordem do Leonardo
+## Publicado a 02/12/2026 · 0.17.0
 
 - **0.16.3 — chamadas a entrar (relato de 27/11, telemóvel TCL 20R 5G, app 0.16.21):**
   - «Empresa errada»: ao atender, a contagem para a seguinte retomava e o Ligar carregava (e podia marcar) a empresa seguinte da fila por cima da que estava a ligar. Corrigido.
   - «Continua a tocar»: a app tenta atender da forma normal e, se ao fim de 1,5 s ainda tocar, como o botão de uns auriculares. Diz ao CRM se conseguiu; se não, aparece no CRM o aviso vermelho «Atenda no telemóvel: …» com o motivo, que também fica na auditoria («telemovel_nao_atendeu»).
   - **NN sem L2B (pedido de 30/11):** numa proposta NN, ou numa empresa que ainda não é cliente NOS, «Cliente desistiu», Perdida e recusa depois de proposta já não pedem a mensalidade L2B nem os meses que faltam. Clientes NOS continuam a pedir.
-  - Depois de publicar: atualizar a app Android nos telemóveis e repetir o teste no TCL 20R 5G.
+- **Design v2 (estilo Apple, pedido de 30/11):** todos os ecrãs com as cores, botões, cartões e menu do guia (docs/design-v2/guia.md), em claro e escuro. Ecrãs com maqueta: Resumo, Ligar, resultados, Em cliente, Agenda, Oportunidades (quadro, menu «⋯», painel), Ficha, O meu dia. Novos clientes e Clientes atuais = lista de Empresas filtrada por tipo de conta. Nomes das empresas mostrados em capitalização normal.
+- **Por confirmar em uso real:** «Atender» no TCL 20R 5G (atualizar a app Android); regresso automático ao Ligar.
+- **Por fazer:** Pendências, Solicitações, Vendas, Objetivos e Relatórios continuam «Em construção» (Arranque B); a caixa «Com quem está a falar» e algumas janelas antigas só receberam as cores novas.
 
 ## Exportação do ponto (Excel) — pedido de 16/11/2026, fase de testes
 

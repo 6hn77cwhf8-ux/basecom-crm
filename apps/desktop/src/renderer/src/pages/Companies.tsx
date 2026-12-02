@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type CompanyFilters, type CompanyKpis, type CompanyRow, type FilterOptions, type User } from "../api";
-import { btn, btnDark, c, card, Chip, ErrorText, fmtEur, fmtInt, input, Kpi, PageHeader, td, th } from "../ui";
+import { btn, btnDark, c, card, Chip, ErrorText, fmtEur, fmtInt, input, Kpi, nameCase, PageHeader, td, th } from "../ui";
 import { NewCompanyDialog } from "./NewCompany";
 import { DeleteDialog, ScheduledDialog, TransferDialog } from "./Wallet";
 
@@ -134,7 +134,7 @@ export function Companies({ me, onOpen, onImport, preset }: { me: User; onOpen: 
                 <tr key={r.id} style={{ background: picked.has(r.id) ? c.brandSoft : undefined }}>
                   {isAdmin && <td style={td}><input type="checkbox" aria-label={`Selecionar ${r.name}`} checked={picked.has(r.id)} onChange={() => togglePick(r.id)} /></td>}
                   <td style={{ ...td, fontVariantNumeric: "tabular-nums", color: c.muted }}>{r.nif}</td>
-                  <td style={td}><button onClick={() => onOpen(r.id)} style={{ border: 0, background: "none", padding: 0, cursor: "pointer", fontWeight: 600, fontSize: 13, textAlign: "left", color: c.ink }}>{r.name}</button></td>
+                  <td style={td}><button onClick={() => onOpen(r.id)} style={{ border: 0, background: "none", padding: 0, cursor: "pointer", fontWeight: 600, fontSize: 13, textAlign: "left", color: c.ink }}>{nameCase(r.name)}</button></td>
                   <td style={td}>{r.accountType === "client" ? "Cliente" : "NN"}</td>
                   <td style={td}>{r.district ?? "—"}</td>
                   <td style={td}>{r.municipality ?? "—"}</td>
