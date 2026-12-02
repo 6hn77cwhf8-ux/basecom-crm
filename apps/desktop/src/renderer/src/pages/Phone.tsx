@@ -128,7 +128,7 @@ export function IncomingBanner({ onOpenCompany, bigScript = true }: { onOpenComp
   if (!inc || inc.id === dismissed) return null;
   return (
     <div role="alert" style={{ position: "fixed", right: 24, top: 20, zIndex: 60, width: 380, background: c.card, border: `2px solid ${c.brand}`, borderRadius: 14, boxShadow: "0 12px 40px rgba(0,0,0,.18)", padding: 14, display: "flex", flexDirection: "column", gap: 6 }}>
-      <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".12em", textTransform: "uppercase", color: c.brand }}>Chamada a entrar</span>
+      <span style={{ fontSize: 13, fontWeight: 700, color: c.brand }}>Chamada a entrar</span>
       <b style={{ fontSize: 16 }}>{inc.companies.length > 1 ? `${inc.companies.length} empresas com este número` : inc.company ?? "Número desconhecido"}</b>
       <span style={{ fontSize: 14, fontVariantNumeric: "tabular-nums" }}>{/^\d{9}$/.test(inc.number) ? formatPhone(inc.number) : inc.number}{inc.owner ? ` · carteira de ${inc.owner}` : ""}{inc.companyId ? ` · ${inc.openTasks} tarefa(s) aberta(s)` : ""}</span>
       <span style={{ fontSize: 12, color: c.muted }}>Ao atender no telemóvel, abre a janela da chamada.</span>

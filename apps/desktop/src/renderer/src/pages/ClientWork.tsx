@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { formatPhone, DEFAULT_PROPOSAL_CHANNELS, FOLLOW_UPS, type FollowUp, proposalPoints, saleTypesError, SALE_KINDS, type SaleKind } from "@basecom/shared";
 import { api, WORK_EVENT, type ClientWork, type DaySummary, type SearchHit, type User, type WorkKind } from "../api";
-import { btn, btnDark, c, card, CopyButton, dialOnComputer, ErrorText, Field, input } from "../ui";
+import { btn, btnDark, c, card, CopyButton, dialOnComputer, ErrorText, Field, input, nameCase } from "../ui";
 import { DatePicker } from "./DatePicker";
 import { Modal } from "./Wallet";
 import { MessageDialog } from "./MessageDialog";
@@ -20,7 +20,7 @@ const clock = (secs: number) => {
   const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
   return `${h ? `${h}:` : ""}${String(m).padStart(h ? 2 : 2, "0")}:${String(s).padStart(2, "0")}`;
 };
-const eyebrow = { fontSize: 11, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase" as const, color: c.muted };
+const eyebrow = { fontSize: 13, fontWeight: 700, color: c.muted };
 
 /** Campo da OP: só algarismos, 7. */
 export function OpField({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
@@ -30,8 +30,8 @@ export function OpField({ value, onChange, autoFocus }: { value: string; onChang
       Código da oportunidade (OP) · obrigatório
       <input aria-label="OP" inputMode="numeric" maxLength={7} autoFocus={autoFocus} value={value} placeholder="0000000"
         onChange={(e) => onChange(e.target.value.replace(/\D/g, "").slice(0, 7))}
-        style={{ ...input, height: 48, width: 220, fontSize: 22, fontWeight: 800, letterSpacing: ".12em", fontVariantNumeric: "tabular-nums", borderColor: bad ? "#D70015" : c.ink }} />
-      <span style={{ fontSize: 12, fontWeight: 400, color: bad ? "#D70015" : c.muted }}>{bad ? "A OP tem 7 algarismos." : "7 algarismos, como no programa da NOS."}</span>
+        style={{ ...input, height: 48, width: 220, fontSize: 22, fontWeight: 800, letterSpacing: ".12em", fontVariantNumeric: "tabular-nums", borderColor: bad ? "var(--red)" : c.ink }} />
+      <span style={{ fontSize: 12, fontWeight: 400, color: bad ? "var(--red)" : c.muted }}>{bad ? "A OP tem 7 algarismos." : "7 algarismos, como no programa da NOS."}</span>
     </label>
   );
 }
@@ -104,59 +104,58 @@ export function ClientWorkCard({ me, work, onEnded, onChanged, onOpenCompany }: 
   const since = new Date(work.since).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
   const big = { margin: 0, fontSize: 22, fontWeight: 800, fontVariantNumeric: "tabular-nums" as const };
   const other: WorkKind = work.kind === "sale" ? "proposal" : "sale";
+  // Design v2 (maqueta «Em cliente»): estado em ponto laranja, cronómetro de 96 px, empresa, NIF/OP/Tipo e ações.
+  const lab = { fontSize: 14, fontWeight: 700, color: c.muted };
+  const ghost = { ...btn, height: 44, background: "transparent", fontSize: 15, display: "inline-flex", alignItems: "center", gap: 8 };
   return (
-    <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "stretch" }}>
-      <section style={{ ...card, flex: "999 1 560px", minWidth: 0, padding: 32, display: "flex", flexDirection: "column", gap: 24 }}>
-        <div style={{ display: "flex", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-          <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <span style={eyebrow}>Em cliente · {KIND_LABEL[work.kind]}</span>
-            <span style={{ fontSize: 16, fontWeight: 600 }}>{me.name}</span>
-          </div>
-          <div role="timer" style={{ textAlign: "right" }}>
-            <div style={{ fontSize: 12, color: c.muted }}>Tempo neste cliente</div>
-            <div style={{ fontSize: 56, lineHeight: "60px", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{clock(secs)}</div>
-            <div style={{ fontSize: 12, color: c.muted }}>sem limite</div>
-          </div>
-        </div>
-        <dl style={{ margin: 0, display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16, borderTop: `1px solid ${c.line}`, paddingTop: 20 }}>
-          <div><dt style={eyebrow}>NIF</dt><dd style={{ ...big, display: "flex", gap: 8, alignItems: "center" }}>{work.nif ?? "—"}{work.nif && <CopyButton text={work.nif} />}</dd></div>
-          <div><dt style={eyebrow}>OP</dt><dd style={{ ...big, letterSpacing: ".08em", display: "flex", gap: 8, alignItems: "center" }}>{work.opCode ?? "—"}{work.opCode && <CopyButton text={work.opCode} />}</dd></div>
-          <div><dt style={eyebrow}>Começou</dt><dd style={big}>{since}</dd></div>
+    <div style={{ display: "flex", gap: 24, flexWrap: "wrap", alignItems: "flex-start" }}>
+      <section style={{ ...card, flex: "999 1 560px", minWidth: 0, padding: "36px 40px", display: "flex", flexDirection: "column", gap: 10 }}>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontSize: 15, fontWeight: 700, color: c.accent }}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, background: c.accent }} />Em cliente · {KIND_LABEL[work.kind]}</span>
+        <div role="timer" aria-label="Tempo neste cliente" style={{ fontSize: 96, lineHeight: "100px", fontWeight: 800, letterSpacing: "-4px", fontVariantNumeric: "tabular-nums" }}>{clock(secs)}</div>
+        <span style={{ fontSize: 15, color: c.muted }}>sem limite · começou às {since} · {me.name}</span>
+        <b style={{ marginTop: 22, fontSize: 24, letterSpacing: "-0.4px", paddingBottom: 18, borderBottom: `1px solid ${c.line}` }}>{nameCase(work.company)}</b>
+        <dl style={{ margin: "8px 0 0", display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 16 }}>
+          <div><dt style={lab}>NIF</dt><dd style={{ ...big, fontSize: 26, display: "flex", gap: 8, alignItems: "center", margin: "4px 0 0" }}>{work.nif ?? "—"}{work.nif && <CopyButton text={work.nif} />}</dd></div>
+          <div><dt style={lab}>OP</dt><dd style={{ ...big, fontSize: 26, display: "flex", gap: 8, alignItems: "center", margin: "4px 0 0" }}>{work.opCode ?? "—"}{work.opCode && <CopyButton text={work.opCode} />}</dd></div>
+          <div><dt style={lab}>Tipo</dt><dd style={{ ...big, fontSize: 26, margin: "4px 0 0" }}>{KIND_LABEL[work.kind]}</dd></div>
         </dl>
-        <span style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <span style={{ fontSize: 16, fontWeight: 600 }}>{work.company}</span>
-          {work.companyId && <button style={{ ...btn, height: 28, padding: "0 10px", fontSize: 12 }} onClick={() => onOpenCompany(work.companyId!)}>Abrir ficha ↗</button>}
-        </span>
         <ErrorText>{err}</ErrorText>
-        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: "auto" }}>
-          <button style={{ ...btnDark, height: 52, padding: "0 28px", fontSize: 15 }} disabled={busy} onClick={() => setClosing(true)}>Guardar e fechar</button>
-          {work.companyId && <button style={{ ...btn, height: 52 }} onClick={() => onOpenCompany(work.companyId!)}>Abrir ficha</button>}
-          {work.companyId && <button style={{ ...btn, height: 52 }} onClick={() => setMsg(true)}>Mensagem</button>}
-          {work.companyId && work.opCode && <button style={{ ...btn, height: 52 }} disabled={busy} onClick={() => api.startClient({ companyId: work.companyId!, kind: other, opCode: work.opCode! }).then(onChanged).catch((e) => setErr(e.message))}>Mudar para {KIND_LABEL[other]}</button>}
-          {work.companyId && work.opCode && <button style={{ ...btn, height: 52, color: c.danger }} disabled={busy} onClick={() => setGivingUp(true)}>Cliente desistiu</button>}
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: 18 }}>
+          <button style={{ ...btnDark, height: 44, padding: "0 22px", fontSize: 15 }} disabled={busy} onClick={() => setClosing(true)}>Guardar e fechar</button>
+          {work.companyId && work.opCode && <button style={ghost} disabled={busy} onClick={() => api.startClient({ companyId: work.companyId!, kind: other, opCode: work.opCode! }).then(onChanged).catch((e) => setErr(e.message))}>Mudar para {KIND_LABEL[other].toLowerCase()}</button>}
           {work.companyId && <CallClient companyId={work.companyId} onError={setErr} />}
+          {work.companyId && <button style={ghost} onClick={() => setMsg(true)}>Mensagem</button>}
+        </div>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          {work.companyId ? <button style={ghost} onClick={() => onOpenCompany(work.companyId!)}>Ver ficha</button> : <span />}
+          {work.companyId && work.opCode && <button style={{ ...ghost, color: c.danger, fontWeight: 700 }} disabled={busy} onClick={() => setGivingUp(true)}>Cliente desistiu</button>}
         </div>
         {closing && <CloseClientDialog work={work} onClose={() => setClosing(false)} onDone={(d) => { setClosing(false); onEnded(d); }} />}
         {givingUp && <GiveUpDialog work={work} onClose={() => setGivingUp(false)} onDone={(d) => { setGivingUp(false); onEnded(d); }} />}
         {msg && work.companyId && <MessageDialog companyId={work.companyId} me={me} initialTemplate={work.kind === "sale" ? "docs" : "proposal"} onClose={() => setMsg(false)} />}
       </section>
-      <aside style={{ flex: "1 1 300px", display: "flex", flexDirection: "column", gap: 12 }}>
-        <section style={{ ...card, padding: 20, display: "flex", flexDirection: "column", gap: 10, fontSize: 14, lineHeight: "20px" }}>
-          <b style={{ fontSize: 16, fontWeight: 600 }}>Enquanto está em cliente</b>
-          <span>Não é marcada nenhuma chamada. No fim, carregue em «Guardar e fechar» e preencha os dados{work.kind === "sale" ? " da venda (valor ao cêntimo)" : " da proposta"}; depois volta ao Ligar. Se o cliente desistir, carregue em «Cliente desistiu».</span>
-          <span>Mudar entre Proposta e Venda não recomeça o tempo.</span>
-          <span>O tempo conta como trabalho no ponto, nunca como tempo morto.</span>
-        </section>
+      <aside style={{ ...card, flex: "1 1 300px", padding: "26px 28px", display: "flex", flexDirection: "column", gap: 12, fontSize: 15, lineHeight: "22px" }}>
+        <b style={{ fontSize: 17 }}>Enquanto está em cliente</b>
+        <ul style={{ margin: 0, paddingLeft: 18, color: c.muted, display: "flex", flexDirection: "column", gap: 10 }}>
+          <li>Não entram chamadas.</li>
+          <li>No fim, «Guardar e fechar» pede os dados {work.kind === "sale" ? "da venda (valor ao cêntimo)" : "da proposta"} e volta ao Ligar.</li>
+          <li>Se o cliente desistir, carregue em «Cliente desistiu».</li>
+          <li>Mudar entre Proposta e Venda não recomeça o tempo.</li>
+          <li>Conta como trabalho no ponto, nunca como tempo morto.</li>
+        </ul>
       </aside>
     </div>
   );
 }
+
+const menuItem = { border: 0, background: "transparent", textAlign: "left" as const, padding: "8px 10px", borderRadius: 8, cursor: "pointer", fontFamily: "inherit", fontSize: 14, color: c.ink };
 
 /** Faixa no topo, fora do ecrã Ligar: lembra que está em cliente e permite terminar. */
 export function ClientBanner({ hidden, onOpenCompany }: { hidden: boolean; onOpenCompany: (id: string) => void }) {
   const [d, setD] = useState<DaySummary | null>(null);
   const [closing, setClosing] = useState(false);
   const [givingUp, setGivingUp] = useState(false);
+  const [more, setMore] = useState(false);
   const [, tick] = useState(0);
   useEffect(() => {
     const load = () => api.today().then(setD).catch(() => undefined);
@@ -168,13 +167,23 @@ export function ClientBanner({ hidden, onOpenCompany }: { hidden: boolean; onOpe
   if (hidden || !w) return null;
   const secs = Math.max(0, Math.floor((Date.now() - new Date(w.since).getTime()) / 1000));
   return (
-    <div role="status" style={{ position: "fixed", top: 12, left: "50%", transform: "translateX(-50%)", zIndex: 55, background: c.card, border: `1px solid ${c.brand}`, borderRadius: 14, boxShadow: "0 1px 2px rgba(0,0,0,.05), 0 4px 16px rgba(0,0,0,.08)", padding: "8px 10px 8px 16px", display: "flex", gap: 12, alignItems: "center", fontSize: 13 }}>
+    // Guia v2: pílula discreta ao centro da barra de topo, visível em todos os ecrãs.
+    <div role="status" style={{ position: "fixed", top: 9, left: "50%", transform: "translateX(-50%)", zIndex: 55, background: c.fill, borderRadius: 999, padding: "3px 4px 3px 14px", display: "flex", gap: 10, alignItems: "center", fontSize: 13.5 }}>
+      <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, background: c.accent }} />
       <b style={{ fontWeight: 700 }}>Em cliente · {KIND_LABEL[w.kind]}</b>
       <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 700 }}>{clock(secs)}</span>
-      <span style={{ color: c.muted }}>NIF {w.nif} · OP {w.opCode}</span>
-      {w.companyId && <button style={{ ...btn, height: 30, fontSize: 12 }} onClick={() => onOpenCompany(w.companyId!)}>Ficha</button>}
-      <button style={{ ...btnDark, height: 30, fontSize: 12 }} onClick={() => setClosing(true)}>Guardar e fechar</button>
-      <button style={{ ...btn, height: 30, fontSize: 12, color: c.danger }} onClick={() => setGivingUp(true)}>Cliente desistiu</button>
+      <span style={{ color: c.muted }}>OP {w.opCode}</span>
+      <button style={{ ...btnDark, height: 28, fontSize: 12.5, padding: "0 12px" }} onClick={() => setClosing(true)}>Guardar e fechar</button>
+      <span style={{ position: "relative" }}>
+        <button aria-label="Mais ações" title="Mais ações" style={{ ...btn, height: 28, width: 32, padding: 0, background: c.card, fontWeight: 800 }} onClick={() => setMore(!more)}>⋯</button>
+        {more && (
+          <div role="menu" onMouseLeave={() => setMore(false)} style={{ position: "absolute", right: 0, top: 34, width: 200, background: c.card, borderRadius: 14, boxShadow: c.shadow, padding: 6, display: "flex", flexDirection: "column" }}>
+            {w.companyId && <button role="menuitem" style={menuItem} onClick={() => { setMore(false); onOpenCompany(w.companyId!); }}>Ver ficha</button>}
+            <div style={{ height: 1, background: c.line, margin: "4px 6px" }} />
+            <button role="menuitem" style={{ ...menuItem, color: c.danger }} onClick={() => { setMore(false); setGivingUp(true); }}>Cliente desistiu</button>
+          </div>
+        )}
+      </span>
       {closing && <CloseClientDialog work={w} onClose={() => setClosing(false)} onDone={(x) => { setClosing(false); setD(x); }} />}
       {givingUp && <GiveUpDialog work={w} onClose={() => setGivingUp(false)} onDone={(x) => { setGivingUp(false); setD(x); }} />}
     </div>
@@ -197,7 +206,7 @@ export function SaleTypesPicker({ types, setTypes, walletKind = "NC", weighted }
         const blocked = !on && (chosen.length >= 2 || (k === "NN" && chosen.length > 0) || chosen.includes("NN") || (k === "XSell" && chosen.includes("Upsell")) || (k === "Upsell" && chosen.includes("XSell")) || (chosen.length === 1 && k !== "FID" && chosen[0] !== "FID"));
         const hint = k === "NN" ? "Cliente novo · sozinho" : k === "FID" ? "Renovação · mensalidade (€/mês)" : "Só o aumento da mensalidade (€/mês)";
         return (
-          <div key={k} style={{ display: "grid", gridTemplateColumns: "110px 1fr 120px", gap: 10, alignItems: "center", padding: "5px 10px", borderRadius: 10, border: `1px solid ${on ? c.ink : c.line}`, background: on ? c.surface : c.card }}>
+          <div key={k} style={{ display: "grid", gridTemplateColumns: "110px 1fr 120px", gap: 10, alignItems: "center", padding: "5px 10px", borderRadius: 12, border: `1px solid ${on ? c.ink : "transparent"}`, background: on ? c.card : c.fill }}>
             <label style={{ display: "flex", gap: 8, alignItems: "center", fontWeight: 700, color: blocked ? c.muted : c.ink }}>
               <input type="checkbox" checked={on} disabled={blocked} onChange={(e) => setTypes((t) => { const n = { ...t }; if (e.target.checked) n[k] = ""; else delete n[k]; return n; })} /> {k}
             </label>
@@ -314,13 +323,13 @@ function CallClient({ companyId, onError }: { companyId: string; onError: (m: st
     } catch (e) { onError((e as Error).message); }
   }
   const finish = (withNote: boolean) => { if (!call) return; api.callNoResult(call.id, withNote ? note : undefined).then(() => setCall(null)).catch((e) => onError(e.message)); };
-  if (!call) return <button style={{ ...btn, height: 52 }} onClick={start}>Ligar ao cliente</button>;
-  if (!ended) return <button style={{ ...btnDark, height: 52, background: "#D70015", borderColor: "#D70015" }} onClick={() => api.endCall(call.id).then(() => setEnded(true)).catch((e) => onError(e.message))}>Desligar · {formatPhone(call.phone)}</button>;
+  if (!call) return <button style={{ ...btn, height: 44, background: "transparent", fontSize: 15 }} onClick={start}>Ligar ao cliente</button>;
+  if (!ended) return <button style={{ ...btnDark, height: 44, background: c.danger, color: "#FFFFFF" }} onClick={() => api.endCall(call.id).then(() => setEnded(true)).catch((e) => onError(e.message))}>Desligar · {formatPhone(call.phone)}</button>;
   return (
     <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
       <input style={{ ...input, height: 52, width: 260 }} autoFocus placeholder="Nota (opcional): ex. já lhe enviei" value={note} onChange={(e) => setNote(e.target.value)} />
-      <button style={{ ...btnDark, height: 52 }} onClick={() => finish(true)}>Guardar nota</button>
-      <button style={{ ...btn, height: 52 }} onClick={() => finish(false)}>Fechar</button>
+      <button style={{ ...btnDark, height: 44 }} onClick={() => finish(true)}>Guardar nota</button>
+      <button style={{ ...btn, height: 44 }} onClick={() => finish(false)}>Fechar</button>
     </div>
   );
 }

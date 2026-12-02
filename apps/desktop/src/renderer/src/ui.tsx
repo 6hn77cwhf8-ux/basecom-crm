@@ -198,3 +198,28 @@ export function ContactAction({ kind, value, label, onCall, style }: { kind: "ph
     </>
   );
 }
+
+/** «⋯» de uma linha (guia v2): menu com separador antes da ação final, que fica a vermelho. */
+export function RowMenu({ label, items }: { label: string; items: [string, () => void][] }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", out);
+    return () => document.removeEventListener("mousedown", out);
+  }, [open]);
+  return (
+    <span ref={ref} style={{ position: "relative" }}>
+      <button aria-label={`Mais ações · ${label}`} title="Mais ações" onClick={() => setOpen(!open)} style={{ width: 32, height: 32, borderRadius: 999, border: 0, background: open ? c.fill : "transparent", color: c.muted, cursor: "pointer", fontSize: 18, fontWeight: 800, lineHeight: 1 }}>⋯</button>
+      {open && (
+        <div role="menu" style={{ position: "absolute", right: 0, top: 36, zIndex: 50, width: 210, background: c.card, borderRadius: 14, boxShadow: c.shadow, padding: 6, display: "flex", flexDirection: "column" }}>
+          {items.map(([t, fn], i) => t === "-" ? <div key={i} style={{ height: 1, background: c.line, margin: "4px 6px" }} /> : (
+            <button key={t} role="menuitem" onClick={() => { setOpen(false); fn(); }} style={{ border: 0, background: "transparent", textAlign: "left", padding: "8px 10px", borderRadius: 8, cursor: "pointer", fontFamily: "inherit", fontSize: 14, color: i === items.length - 1 && items.some(([x]) => x === "-") ? c.danger : c.ink }}>{t}</button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
+}
+

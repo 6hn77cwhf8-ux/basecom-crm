@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { formatPhone } from "@basecom/shared";
 import { api, type CompanyDetail, type Contact, type User } from "../api";
-import { btn, btnDark, c, card, Chip, ContactAction, CopyButton, ErrorText, fmtDate, fmtDateTime, fmtEur, input } from "../ui";
+import { btn, btnDark, btnLink, c, card, Chip, ContactAction, CopyButton, ErrorText, fmtDate, fmtDateTime, fmtEur, input, nameCase, RowMenu, sectionLabel, segItem, segWrap } from "../ui";
 import { StatusChips } from "./Companies";
 import { QuickCall } from "./QuickCall";
 import { DeleteDialog, KIND_LABEL, Modal, ReasonDialog, StatusChip, TransferDialog } from "./Wallet";
@@ -76,37 +76,46 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
 
   return (
     <div role="dialog" aria-modal="true" aria-label={co?.name ?? "Ficha da empresa"} style={{ position: "fixed", inset: 0, zIndex: 50, display: "flex" }}>
-      <div onClick={onClose} style={{ flex: 1, background: "rgba(11,11,11,0.32)" }} />
-      <aside style={{ width: "min(1040px, 74vw)", background: c.surface, overflow: "auto", padding: "24px 32px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 16 }}>
-        <button onClick={onClose} style={{ alignSelf: "flex-start", border: 0, background: "none", cursor: "pointer", fontSize: 15, color: c.muted, padding: 0 }}>← Voltar</button>
+      <div onClick={onClose} style={{ flex: 1, background: "rgba(0,0,0,0.28)" }} />
+      {/* Design v2 (maqueta «Ficha da empresa»): painel lateral branco que entra pela direita. */}
+      <aside style={{ width: "min(1040px, 74vw)", background: c.card, boxShadow: c.shadow, overflow: "auto", padding: "26px 40px 32px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 18 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <button onClick={onClose} style={{ ...btnLink, fontSize: 15 }}>‹ Voltar</button>
+          <button onClick={onClose} aria-label="Fechar" style={{ width: 32, height: 32, borderRadius: 999, border: 0, background: c.fill, color: c.muted, cursor: "pointer", fontSize: 15 }}>✕</button>
+        </div>
         <ErrorText>{error}</ErrorText>
         {!co ? <p style={{ color: c.muted }}>A carregar…</p> : (
           <>
-            <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 16 }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
-                <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  <Chip>{co.accountType === "client" ? "Cliente" : co.portalStatus?.toUpperCase() === "EX-CLIENTE" ? "Ex-cliente" : "NN"}</Chip>
-                  <StatusChips r={co} />
-                </span>
-                <h1 style={{ margin: 0, fontSize: 28, lineHeight: "34px", fontWeight: 800 }}>{co.name}</h1>
-                <span style={{ fontSize: 14, color: c.muted, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>NIF {co.nif} <CopyButton text={co.nif} /> · {co.municipality ?? co.locality ?? "—"} · Carteira: {co.owner ?? "sem carteira"}</span>
-              </div>
-              <div style={{ display: "flex", gap: 8, flex: "0 0 auto" }}>
-                <button style={btn} disabled title={later}>Nova solicitação</button>
-                <button style={btn} onClick={() => setDialog("message")}>Mensagem</button>
-                <button style={btn} onClick={() => setDialog("opp")}>Nova oportunidade</button>
-                {main ? <button style={btnDark} title="Liga pelo telemóvel BASECOM e regista o resultado" onClick={() => setCalling(main)}>Ligar {formatPhone(main.value)}</button>
-                  : <button style={btnDark} disabled>Ligar</button>}
+            <header style={{ display: "flex", gap: 18, alignItems: "center" }}>
+              <span aria-hidden="true" style={{ width: 64, height: 64, flex: "0 0 64px", borderRadius: 18, background: c.fill, color: c.muted, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+                <svg width="28" height="28" viewBox="0 0 24 24" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" }}><path d="M4 21V4h9v17M13 9h7v12M2 21h20M7 8h3M7 12h3M7 16h3M16 13h1M16 17h1" /></svg>
+              </span>
+              <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+                <h1 style={{ margin: 0, fontSize: 32, lineHeight: "37px", fontWeight: 800, letterSpacing: "-0.8px" }}>{nameCase(co.name)}</h1>
+                <span style={{ fontSize: 15, color: c.muted, display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>NIF {co.nif} <CopyButton text={co.nif} /> · {co.municipality ?? co.locality ?? "—"} · {co.owner ? `carteira de ${co.owner}` : "sem carteira"}</span>
               </div>
             </header>
-            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              {me.role === "admin" && <button style={small} onClick={() => setDialog("transfer")}>Transferir carteira</button>}
-              {co.ownerId && (me.role === "admin" || co.ownerId === me.id) && <button style={small} onClick={() => setDialog("kind")}>Mudar para {co.walletKind === "NC" ? "FC" : "NC"}</button>}
-              {/* 18 nov: a base pode estar desatualizada — qualquer perfil passa um cliente a ex-cliente, com justificação. */}
-              {co.accountType === "client" && <button style={small} onClick={() => setDialog("former")}>Passar a ex-cliente</button>}
-              {!co.doNotContact && <button style={small} onClick={() => setDialog("dnc")}>Marcar «Não contactar»</button>}
-              {co.doNotContact && me.role === "admin" && <button style={small} onClick={() => setDialog("undnc")}>Retirar «Não contactar»</button>}
-              {me.role === "admin" && <button style={{ ...small, color: c.danger }} onClick={() => setDialog("delete")}>Apagar empresa</button>}
+            <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              <Chip>{co.accountType === "client" ? `Cliente NOS${co.walletKind ? ` · ${co.walletKind}` : ""}` : co.portalStatus?.toUpperCase() === "EX-CLIENTE" ? "Ex-cliente NOS" : "NN · Prospeto"}</Chip>
+              <StatusChips r={co} />
+              {co.sector && <Chip>{co.sector}</Chip>}
+              {co.district && <Chip>{co.district}</Chip>}
+            </span>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+              {main ? <button style={{ ...btnDark, height: 40, fontSize: 15 }} title="Liga pelo telemóvel BASECOM e regista o resultado" onClick={() => setCalling(main)}>Ligar {formatPhone(main.value)}</button>
+                : <button style={{ ...btnDark, height: 40 }} disabled>Ligar</button>}
+              <button style={{ ...btn, height: 40, fontSize: 15 }} onClick={() => setDialog("opp")}>+ Nova oportunidade</button>
+              <button style={{ ...btn, height: 40, fontSize: 15 }} onClick={() => setDialog("message")}>Mensagem</button>
+              <button style={{ ...btn, height: 40, fontSize: 15 }} disabled title={later}>Nova solicitação</button>
+              <RowMenu label={co.name} items={[
+                ...(me.role === "admin" ? [["Transferir carteira", () => setDialog("transfer")] as [string, () => void]] : []),
+                ...(co.ownerId && (me.role === "admin" || co.ownerId === me.id) ? [[`Mudar para ${co.walletKind === "NC" ? "FC" : "NC"}`, () => setDialog("kind")] as [string, () => void]] : []),
+                // 18 nov: a base pode estar desatualizada — qualquer perfil passa um cliente a ex-cliente, com justificação.
+                ...(co.accountType === "client" ? [["Passar a ex-cliente", () => setDialog("former")] as [string, () => void]] : []),
+                ...(!co.doNotContact ? [["Marcar «Não contactar»", () => setDialog("dnc")] as [string, () => void]] : []),
+                ...(co.doNotContact && me.role === "admin" ? [["Retirar «Não contactar»", () => setDialog("undnc")] as [string, () => void]] : []),
+                ...(me.role === "admin" ? [["-", () => undefined], ["Apagar empresa", () => setDialog("delete")]] as [string, () => void][] : []),
+              ]} />
             </div>
             {dialog === "address" && <AddressDialog co={co} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
             {dialog === "delete" && <DeleteDialog ids={[co.id]} label={co.name} onClose={() => setDialog(null)} onDone={() => { setDialog(null); onClose(); }} />}
@@ -140,16 +149,16 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
               <Notice tone="bad">Insatisfeito NOS até {fmtDate(co.dissatisfiedUntil)}: fora de todas as campanhas até essa data.{me.role === "admin" && <> <button style={{ ...small, height: 26, marginLeft: 8 }} onClick={() => api.liftDissatisfied(co.id).then(load).catch((e) => setError(e.message))}>Retirar antes do prazo</button></>}</Notice>
             )}
 
-            <nav role="tablist" style={{ display: "flex", gap: 2, padding: 4, background: c.line, borderRadius: 12, alignSelf: "flex-start" }}>
+            <nav role="tablist" style={{ ...segWrap, alignSelf: "flex-start" }}>
               {TABS.map((t) => (
                 <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} title={t.later ? `Chega no ${t.later}` : undefined}
-                  style={{ border: 0, borderRadius: 9, padding: "7px 14px", fontSize: 14, cursor: "pointer", background: tab === t.id ? c.card : "transparent", fontWeight: tab === t.id ? 600 : 400, color: t.later && tab !== t.id ? c.muted : c.ink, boxShadow: tab === t.id ? "0 1px 2px rgba(0,0,0,.08)" : "none" }}>{t.label}</button>
+                  style={{ ...segItem(tab === t.id), cursor: "pointer", color: t.later && tab !== t.id ? c.muted : c.ink }}>{t.label}</button>
               ))}
             </nav>
 
             {tab === "resumo" && (
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                <Card title="Dados da empresa">
+                <Card title="Empresa">
                   <Row k="Tipo de conta" v={co.accountType === "client" ? "Cliente NOS" : "Prospeto (NN)"} />
                   <Row k="Setor" v={co.sector ?? "—"} />
                   <Row k="Dimensão" v={[co.size, co.employeesBand && `${co.employeesBand} colaboradores`].filter(Boolean).join(" · ") || "—"} />
@@ -158,7 +167,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
                   <Row k="Grupo económico" v={co.economicGroup ?? "—"} />
                   {co.lastSourceYear && <Row k="Última atualização da informação" v={String(co.lastSourceYear)} />}
                 </Card>
-                <Card title="Contacto principal" action={canEditContacts ? <button style={{ ...small, height: 26 }} onClick={() => setDialog("address")}>Editar morada</button> : undefined}>
+                <Card title="Contacto principal" action={canEditContacts ? <button style={{ ...btnLink, fontSize: 14 }} onClick={() => setDialog("address")}>Editar</button> : undefined}>
                   <Row k="Decisor" v={decisor?.personName ? `${decisor.salutation ? decisor.salutation + " " : ""}${decisor.personName}` : "—"} />
                   <Row k="Telefone" v={main ? <><ContactAction kind="phone" value={main.value} label={formatPhone(main.value)} onCall={() => setCalling(main)} /> · {main.phoneType === "mobile" ? "Móvel" : "Fixo"}</> : "—"} />
                   <Row k="Email" v={mainEmail ? <ContactAction kind="email" value={mainEmail.value} label={mainEmail.value} /> : "—"} />
@@ -204,20 +213,21 @@ function Notice({ tone, children }: { tone: "warn" | "bad"; children: ReactNode 
 
 function Card({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
   return (
-    <section style={{ ...card, padding: "16px 18px" }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", margin: "0 0 6px" }}>
-        <h2 style={{ margin: 0, fontSize: 11, lineHeight: "14px", fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: c.muted }}>{title}</h2>
+    // Guia v2: rótulo da secção por fora e lista agrupada num cartão cinzento.
+    <section style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0 4px" }}>
+        <h2 style={{ margin: 0, ...sectionLabel, fontSize: 15 }}>{title}</h2>
         {action}
       </div>
-      {children}
+      <div className="glist" style={{ ...card, padding: "4px 22px" }}>{children}</div>
     </section>
   );
 }
 
 function Row({ k, v }: { k: string; v: ReactNode }) {
   return (
-    <div style={{ display: "flex", justifyContent: "space-between", gap: 16, padding: "8px 0", borderBottom: `1px solid ${c.line}`, fontSize: 14 }}>
-      <span style={{ color: c.muted }}>{k}</span><span style={{ textAlign: "right" }}>{v}</span>
+    <div className="grow" style={{ display: "flex", justifyContent: "space-between", gap: 16, padding: "12px 0", fontSize: 14.5 }}>
+      <span style={{ color: c.muted }}>{k}</span><span style={{ textAlign: "right", fontWeight: 600 }}>{v}</span>
     </div>
   );
 }
@@ -273,7 +283,7 @@ function Contacts({ d, canEdit, onChange, onCall }: { d: CompanyDetail; canEdit:
   return (
     <section style={{ ...card, padding: "16px 18px" }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
-        <h2 style={{ margin: 0, fontSize: 11, lineHeight: "14px", fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: c.muted }}>Contactos</h2>
+        <h2 style={{ margin: 0, fontSize: 13, lineHeight: "16px", fontWeight: 700, color: c.muted }}>Contactos</h2>
         {canEdit && !adding && <button style={small} onClick={() => setAdding(true)}>+ Acrescentar contacto</button>}
       </div>
       {d.company.contactsLockedAt && <p style={{ margin: "0 0 6px", fontSize: 12, color: c.muted }}>Contactos confirmados no CRM (editados ou já atendidos): as importações não os alteram.</p>}

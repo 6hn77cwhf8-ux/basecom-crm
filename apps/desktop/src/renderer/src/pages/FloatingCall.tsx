@@ -24,7 +24,7 @@ export function FloatingCall({ company, phone, secs, muted, canMute, onMute, onB
         <b style={{ fontSize: 14 }}>Falta registar o resultado</b>
         <span style={{ fontSize: 12, color: c.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{company} · chamada terminada</span>
       </div>
-      <span style={{ fontSize: 18, fontWeight: 800, color: pending.left < 0 ? "#D70015" : c.brand, fontVariantNumeric: "tabular-nums" }}>{pending.left} s</span>
+      <span style={{ fontSize: 18, fontWeight: 800, color: pending.left < 0 ? "var(--red)" : c.brand, fontVariantNumeric: "tabular-nums" }}>{pending.left} s</span>
       <button onClick={onBack} style={{ height: 38, padding: "0 14px", border: 0, borderRadius: 10, background: c.ink, color: c.onInk, fontFamily: "inherit", fontSize: 13, fontWeight: 800, cursor: "pointer" }}>Registar</button>
     </div>, document.body);
   return createPortal(
@@ -42,7 +42,7 @@ export function FloatingCall({ company, phone, secs, muted, canMute, onMute, onB
       <div style={{ display: "grid", gridTemplateColumns: canMute ? "1fr 1fr 1.2fr" : "1fr 1.2fr", gap: 8 }}>
         {canMute && <button onClick={onMute} aria-pressed={muted} style={{ ...dark, ...(muted ? { background: "#FF5A00", borderColor: "#FF5A00" } : {}) }}>{muted ? "Tirar mute" : "Mute"}</button>}
         <button onClick={onBack} style={dark}>Voltar</button>
-        <button onClick={onHangUp} style={{ ...dark, border: 0, background: "#D70015", fontWeight: 800 }}>Desligar</button>
+        <button onClick={onHangUp} style={{ ...dark, border: 0, background: "var(--red)", fontWeight: 800 }}>Desligar</button>
       </div>
     </div>, document.body);
 }

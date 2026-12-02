@@ -78,3 +78,9 @@ main > * {
 .only-dark { display: none; }
 :root[data-theme="dark"] .only-light { display: none; }
 :root[data-theme="dark"] .only-dark { display: inline; }
+
+/* Design v2: listas agrupadas — linhas separadas por --separator, sem linha antes da primeira. */
+.glist > .grow + .grow { border-top: 1px solid var(--separator); }
+
+/* Colunas com scroll: o conteúdo não encolhe (desce com scroll). */
+.noshrink > * { flex-shrink: 0; }

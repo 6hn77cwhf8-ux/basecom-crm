@@ -425,7 +425,7 @@ function ShellUpdateNote() {
   const [hide, setHide] = useState(() => { try { return sessionStorage.getItem("bc_shell_note") === "1"; } catch { return false; } });
   if (!b || b.overlay || hide) return null;
   return (
-    <div role="status" style={{ position: "fixed", left: "50%", bottom: 16, transform: "translateX(-50%)", zIndex: 110, background: c.card, border: `1px solid ${c.line}`, borderRadius: 12, boxShadow: "0 8px 24px rgba(0,0,0,.15)", padding: "10px 14px", fontSize: 13, display: "flex", gap: 10, alignItems: "center" }}>
+    <div role="status" style={{ position: "fixed", left: "50%", bottom: 16, transform: "translateX(-50%)", zIndex: 110, background: c.fill, border: "1px solid transparent", borderRadius: 12, boxShadow: "0 8px 24px rgba(0,0,0,.15)", padding: "10px 14px", fontSize: 13, display: "flex", gap: 10, alignItems: "center" }}>
       Há uma versão nova do programa BASECOM CRM para o computador (caixas de chamada por cima de tudo e ecrã proporcional). Peça ao Administrador o instalador.
       <button style={{ border: 0, background: "none", cursor: "pointer", fontWeight: 700, color: c.muted }} onClick={() => { setHide(true); try { sessionStorage.setItem("bc_shell_note", "1"); } catch { /* */ } }}>Fechar</button>
     </div>

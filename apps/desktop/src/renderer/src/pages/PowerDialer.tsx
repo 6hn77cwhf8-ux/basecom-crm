@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatPhone, renderScript, spokenName } from "@basecom/shared";
 import { api, INCOMING_DISMISS, INCOMING_EVENT, OPEN_SCRIPT_EVENT, pendingScript, type Campaign, type Catalogs, type ClientWork, type DialerEntry, type ResultInput, type User } from "../api";
-import { btn, btnDark, c, card, Chip, ErrorText, fmtDate, fmtEur, input, dialOnComputer, TOPBAR_STATES_ID } from "../ui";
+import { btn, btnDark, btnLink, c, card, Chip, ErrorText, fmtDate, fmtEur, input, dialOnComputer, nameCase, sectionLabel, TOPBAR_STATES_ID } from "../ui";
 import { GROUPS, ResultPanel, type Group } from "./ResultPanel";
 import { WorkStates } from "./WorkState";
 import { PhoneDialog, useCallEnd, usePhone } from "./Phone";
@@ -288,15 +288,15 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12, height: "100%", minHeight: 0 }}>
       <header style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>Ligar</h1>
+        <h1 style={{ margin: 0, fontSize: 32, lineHeight: "38px", fontWeight: 800, letterSpacing: "-0.8px" }}>Ligar</h1>
         {/* Entra logo na campanha que o Administrador definiu; o comercial pode mudar para outra das suas (conta como «Mudança de campanha»). */}
         <select aria-label="Campanha" value={campaignId} onChange={(e) => { if (cur && phase === "ready") api.dialerRelease(cur.entry.id).catch(() => undefined); if (campaignId) api.setWorkState("switch").catch(() => undefined); setCampaignId(e.target.value); }}
-          disabled={phase === "calling" || phase === "result"} style={{ height: 36, borderRadius: 10, border: `1px solid ${c.line}`, padding: "0 10px", fontSize: 14, fontWeight: 600, background: c.card }}>
+          disabled={phase === "calling" || phase === "result"} style={{ ...input, height: 34, borderRadius: 999, padding: "0 12px", fontSize: 14, fontWeight: 700 }}>
           {!campaignId && <option value="">A carregar…</option>}
           {list.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
         </select>
         {campaign && <span style={{ fontSize: 13, color: c.muted }}>{campaign.dialMode === "preview" ? "Preview" : "Power Dialer"} · {count} feitas nesta sessão · {campaign.ready} prontas de {campaign.pending}</span>}
-        {onReceived && <button onClick={onReceived} style={{ border: 0, background: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 13, color: c.muted, textDecoration: "underline" }}>Chamadas recebidas</button>}
+        {onReceived && <button onClick={onReceived} style={{ ...btnLink, fontSize: 13 }}>Chamadas recebidas</button>}
         <span style={{ flex: 1 }} />
         {/* Design v2: o seletor de estado fica na barra de topo (o Ligar põe lá o seu, ligado à chamada). */}
         {active && topSlot && createPortal(<WorkStates key={wsKey} role={me.role} disabled={phase === "calling" || phase === "result" || phase === "review"} onChange={(d) => { setWorking(d.state === null || d.state === "working" || d.state === "switch"); setClient(d.client); }} />, topSlot)}
@@ -311,7 +311,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
             <b style={{ fontSize: 18 }}>Entrou uma chamada. Com quem está a falar?</b>
             <span style={{ fontSize: 13, color: c.muted }}>O feedback fica no cliente com quem está a falar. Confirme pelo número que vê no telemóvel.</span>
             <button style={{ ...btn, height: "auto", padding: "12px 14px", textAlign: "left", display: "flex", flexDirection: "column", gap: 2 }} onClick={() => { setAskedFor(incoming.id); window.dispatchEvent(new CustomEvent(INCOMING_DISMISS, { detail: incoming.id })); }}>
-              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".1em", textTransform: "uppercase", color: c.muted }}>A chamada que eu fiz (script)</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: c.muted }}>A chamada que eu fiz (script)</span>
               <b style={{ fontSize: 16 }}>{cur.company.name}</b>
               <span style={{ fontSize: 14 }}>{cur.phone ? formatPhone(cur.phone.value) : "—"} · continuar a minha chamada</span>
             </button>
@@ -320,7 +320,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
               if (callId) api.discardCall(callId).catch(() => undefined);
               setCallId(null); setPhase("idle"); setLive(false);
             }}>
-              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: ".1em", textTransform: "uppercase", opacity: 0.8 }}>A chamada que entrou</span>
+              <span style={{ fontSize: 13, fontWeight: 700, opacity: 0.8 }}>A chamada que entrou</span>
               <b style={{ fontSize: 16 }}>{incoming.who ?? "Número desconhecido"}</b>
               <span style={{ fontSize: 14 }}>{incoming.number ? formatPhone(incoming.number) : ""} · cancelar a minha chamada</span>
             </button>
@@ -344,29 +344,34 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
         /* Script e feedback anterior à esquerda; à direita, o cliente com o telefone em baixo (mais espaço para o cliente). */
         <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 360px", gridTemplateRows: "minmax(0, 1fr) minmax(0, 1fr)", gap: 12, flex: 1, minHeight: 0 }}>
           <div style={{ display: "contents" }}>
-            <section style={{ ...card, gridColumn: 1, gridRow: 1, padding: "24px 32px", display: "flex", flexDirection: "column", gap: 14, minHeight: 0, overflow: "auto", ...(cur.callback ? { border: `3px solid ${CB_ORANGE}` } : {}) }}>
-              {cur.callback && <CallbackBanner cb={cur.callback} />}
-              <div style={{ width: "100%", maxWidth: 900, display: "flex", flexDirection: "column", gap: 14 }}>
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: c.muted }}>Script · {step === "opening" ? "1. Abertura" : "2. Apresentação"}</span>
-                {cur.opportunity && <OppBadge o={cur.opportunity} onChanged={() => load(false)} onError={setError} />}
-                {phase === "calling" && <Chip tone="brand">{received ? "Chamada recebida" : "Em chamada"} · {mmss(callSecs)}</Chip>}
-                {phase === "review" && <Chip tone="warn">Chamada terminada · resultado por registar</Chip>}
+            <section style={{ ...card, gridColumn: 1, gridRow: 1, padding: "28px 36px", display: "flex", flexDirection: "column", gap: 18, minHeight: 0, overflow: "auto" }}>
+              <div style={{ width: "100%", maxWidth: 980, display: "flex", flexDirection: "column", gap: 18 }}>
+              {/* Guia v2: «Abertura · passo 1 de 2» à esquerda; à direita o estado em ponto e texto (em chamada, callback). */}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+                <span style={{ fontSize: 15 }}><b>{step === "opening" ? "Abertura" : "Apresentação"}</b><span style={{ color: c.muted }}> · passo {step === "opening" ? 1 : 2} de 2</span></span>
+                <span style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+                  {cur.opportunity && <OppBadge o={cur.opportunity} onChanged={() => load(false)} onError={setError} />}
+                  {cur.callback && <CallbackBanner cb={cur.callback} />}
+                  {phase === "calling" && <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 15, fontWeight: 700, color: c.ok, fontVariantNumeric: "tabular-nums" }}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, background: c.ok }} />{received ? "Chamada recebida" : "Em chamada"} · {mmss(callSecs)}</span>}
+                  {phase === "review" && <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 14, fontWeight: 700, color: c.warn }}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, background: c.warn }} />Chamada terminada · resultado por registar</span>}
+                </span>
               </div>
 {(() => {
                 const d = decisor ?? cur.people[0] ?? null;
                 const spoken = d ? spokenName(d.salutation, d.name) : "";
-                const text = renderScript(step === "opening" ? cur.scripts.opening : cur.scripts.pitch, { ...cur.vars, decisor: spoken });
-                return <p style={{ margin: 0, fontSize: 24, lineHeight: "35px", whiteSpace: "pre-wrap" }}><Highlight text={text} marks={[cur.company.name, spoken]} /></p>;
+                // Design v2: o nome da empresa aparece em capitalização normal também no script.
+                const empresa = nameCase(cur.company.name);
+                const text = renderScript(step === "opening" ? cur.scripts.opening : cur.scripts.pitch, { ...cur.vars, empresa, decisor: spoken });
+                return <p style={{ margin: 0, fontSize: 28, lineHeight: 1.5, letterSpacing: "-0.3px", whiteSpace: "pre-wrap" }}><Highlight text={text} marks={[empresa, spoken]} /></p>;
               })()}
               {step === "opening" && !changing && (
                 <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                  <button style={{ ...btnDark, height: 40 }} onClick={() => { setDecisor(decisor ?? cur.people[0] ?? null); setStep("pitch"); }}>✓ Sim, é o responsável</button>
-                  <button style={{ ...btn, height: 40 }} onClick={() => setChanging(true)}>Mudar de decisor</button>
+                  <button style={{ ...btnDark, height: 42, fontSize: 15, padding: "0 20px" }} onClick={() => { setDecisor(decisor ?? cur.people[0] ?? null); setStep("pitch"); }}>Sim, é o responsável</button>
+                  <button style={{ ...btn, height: 42, fontSize: 15, background: "transparent" }} onClick={() => setChanging(true)}>Mudar de decisor</button>
                 </div>
               )}
               {step === "opening" && changing && (
-                <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, border: `1px solid ${c.line}`, borderRadius: 12 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8, padding: 14, background: c.card, borderRadius: 14 }}>
                   {cur.people.filter((p) => p.name !== (decisor ?? cur.people[0])?.name).length > 0 && (
                     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
                       <span style={{ fontSize: 13, color: c.muted }}>Escolher:</span>
@@ -401,20 +406,19 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
               {step === "pitch" && (
                 <div style={{ display: "flex", gap: 12, alignItems: "center", fontSize: 13, color: c.muted }}>
                   <span>A falar com <b style={{ color: c.ink }}>{decisor ? `${decisor.salutation ? decisor.salutation + " " : ""}${decisor.name}` : "o responsável"}</b></span>
-                  <button style={{ border: 0, background: "none", padding: 0, cursor: "pointer", fontSize: 13, color: c.muted, textDecoration: "underline" }} onClick={() => setStep("opening")}>← Voltar à abertura</button>
+                  <button style={{ ...btnLink, fontSize: 13 }} onClick={() => setStep("opening")}>‹ Voltar à abertura</button>
                 </div>
               )}
               </div>
             </section>
-            <section style={{ ...card, gridColumn: 1, gridRow: 2, padding: "12px 16px", minHeight: 0, overflow: "auto" }}>
-              <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: c.muted }}>Feedback anterior · mais recente primeiro</span>
-              {cur.history.length === 0 && <p style={{ fontSize: 13, color: c.muted }}>Sem histórico.</p>}
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13, marginTop: 6 }}><tbody>
+            <section style={{ ...card, gridColumn: 1, gridRow: 2, padding: "18px 24px", minHeight: 0, overflow: "auto" }}>
+              <span style={sectionLabel}>Histórico</span>
+              {cur.history.length === 0 && <p style={{ fontSize: 14, color: c.muted }}>Sem histórico.</p>}
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14, marginTop: 8 }}><tbody>
                 {cur.history.map((h, i) => (
-                  <tr key={i} style={{ borderBottom: `1px solid ${c.line}` }}>
-                    <td style={{ padding: "6px 8px 6px 0", whiteSpace: "nowrap", color: c.muted, width: 1 }}>{h.imported ? "Importado" : fmtDate(h.at)}</td>
-                    <td style={{ padding: "6px 8px", whiteSpace: "nowrap", width: 1 }}>{h.user ?? "—"}</td>
-                    <td style={{ padding: "6px 0" }}>{h.text}</td>
+                  <tr key={i} style={{ borderTop: i ? `1px solid ${c.line}` : "none" }}>
+                    <td style={{ padding: "10px 16px 10px 0", whiteSpace: "nowrap", color: c.faint, width: 1 }}>{h.imported ? "Importado" : new Date(h.at).toLocaleDateString("pt-PT", { day: "numeric", month: "short" }).replace(".", "")}</td>
+                    <td style={{ padding: "10px 0" }}>{h.text}{h.user && <span style={{ color: c.faint }}> · {h.user}</span>}</td>
                   </tr>
                 ))}
               </tbody></table>
@@ -423,43 +427,42 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
 
           <aside style={{ gridColumn: 2, gridRow: "1 / span 2", display: "flex", flexDirection: "column", gap: 12, minHeight: 0 }}>
             {/* Caixa do cliente (ordem pedida pelo Leonardo): NIF, nome, telefones, tipo, L2B e permanência, localidade, decisores, tentativa, ficha. */}
-            <section style={{ ...card, flex: 1, padding: "18px 20px", display: "flex", flexDirection: "column", gap: 14, minHeight: 0, overflow: "auto" }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <b style={{ fontSize: 17, flex: 1, fontVariantNumeric: "tabular-nums" }}>NIF {cur.company.nif}</b>{copyBtn("nif", cur.company.nif)}
-                </div>
-                <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
-                  <span style={{ fontSize: 17, flex: 1, lineHeight: "22px" }}>{cur.company.name}</span>{copyBtn("name", cur.company.name)}
-                </div>
+            <section className="noshrink" style={{ ...card, flex: 1, padding: "24px 26px", display: "flex", flexDirection: "column", gap: 6, minHeight: 0, overflow: "auto" }}>
+              {/* Guia v2 (maqueta «Ligar»): ícone, nome, NIF e tipo, telefone grande e lista agrupada. */}
+              <span aria-hidden="true" style={{ width: 52, height: 52, borderRadius: 14, background: c.card, color: c.muted, display: "inline-flex", alignItems: "center", justifyContent: "center", marginBottom: 10 }}>
+                <svg width="24" height="24" viewBox="0 0 24 24" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "round", strokeLinejoin: "round" }}><path d="M4 21V4h9v17M13 9h7v12M2 21h20M7 8h3M7 12h3M7 16h3M16 13h1M16 17h1" /></svg>
+              </span>
+              <span style={{ display: "flex", gap: 8, alignItems: "flex-start" }}><b style={{ fontSize: 20, lineHeight: "25px", flex: 1, letterSpacing: "-0.3px" }}>{nameCase(cur.company.name)}</b>{copyBtn("name", cur.company.name)}</span>
+              <span style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13.5, color: c.muted }}>
+                <span style={{ flex: 1, fontVariantNumeric: "tabular-nums" }}>NIF {cur.company.nif} · {cur.company.accountType === "prospect" ? "Empresa nova" : cur.company.owner || cur.company.walletKindConfirmed ? `Cliente ${cur.company.walletKind}` : "Cliente · NC/FC por confirmar"}</span>{copyBtn("nif", cur.company.nif)}
+              </span>
+              <b style={{ marginTop: 14, fontSize: 30, letterSpacing: "-0.5px", fontVariantNumeric: "tabular-nums" }}>{cur.phone ? formatPhone(cur.phone.value) : "Sem telefone"}</b>
+              {cur.otherPhones[0] && <span style={{ fontSize: 15, color: c.muted, fontVariantNumeric: "tabular-nums" }}>{formatPhone(cur.otherPhones[0].value)}</span>}
+              <div style={{ marginTop: 12 }}>
+                {([
+                  ["Decisor", (() => { const p = decisor ?? cur.people[0]; return p ? `${p.salutation ? p.salutation + " " : ""}${p.name}` : "—"; })()],
+                  ...(() => { const main = (decisor ?? cur.people[0])?.name; const p = cur.people.find((x) => x.name !== main); return p ? [["Decisor secundário", `${p.salutation ? p.salutation + " " : ""}${p.name}`]] : []; })(),
+                  ["Localidade", [cur.company.municipality, cur.company.district].filter(Boolean).join(" - ") || "—"],
+                  ["L2B", cur.company.l2bMonthly ? `${fmtEur(cur.company.l2bMonthly)}/mês` : "—"],
+                  ["Fim de permanência", cur.company.loyaltyMonths != null ? `${cur.company.loyaltyMonths} meses` : "—"],
+                  ["Tentativa", `${cur.entry.attempts + 1} de ${cat.catalogs.attempts.maxAttemptsTotal}`],
+                  ...(cur.company.owner ? [["Carteira", cur.company.owner]] : []),
+                ] as [string, string][]).map(([k, v]) => (
+                  <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "11px 0", borderTop: `1px solid ${c.line}`, fontSize: 14 }}>
+                    <span style={{ color: c.muted }}>{k}</span><span style={{ fontWeight: 600, textAlign: "right" }}>{v}</span>
+                  </div>
+                ))}
               </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 2, paddingTop: 12, borderTop: `1px solid ${c.line}` }}>
-                <b style={{ fontSize: 22, fontVariantNumeric: "tabular-nums" }}>{cur.phone ? formatPhone(cur.phone.value) : "Sem telefone"}</b>
-                {cur.otherPhones[0] && <span style={{ fontSize: 16, color: c.muted, fontVariantNumeric: "tabular-nums" }}>{formatPhone(cur.otherPhones[0].value)}</span>}
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 12, borderTop: `1px solid ${c.line}` }}>
-                <div>{cur.company.accountType === "prospect" ? <Chip>NN</Chip> : cur.company.owner || cur.company.walletKindConfirmed ? <Chip tone={cur.company.walletKind === "FC" ? "warn" : "neutral"}>{cur.company.walletKind}</Chip> : <Chip tone="brand">NC/FC</Chip>}</div>
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-                  <div style={{ display: "flex", flexDirection: "column" }}><span style={lab}>L2B</span><b style={{ fontSize: 16 }}>{cur.company.l2bMonthly ? `${fmtEur(cur.company.l2bMonthly)}/mês` : "—"}</b></div>
-                  <div style={{ display: "flex", flexDirection: "column" }}><span style={lab}>Fim permanência</span><b style={{ fontSize: 16 }}>{cur.company.loyaltyMonths != null ? `${cur.company.loyaltyMonths} meses` : "—"}</b></div>
-                </div>
-                <span style={{ fontSize: 14 }}>{[cur.company.municipality, cur.company.district].filter(Boolean).join(" - ") || "—"}</span>
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 12, borderTop: `1px solid ${c.line}` }}>
-                <div style={{ display: "flex", flexDirection: "column" }}><span style={lab}>Decisor</span><span style={{ fontSize: 14, fontWeight: 600 }}>{(() => { const p = decisor ?? cur.people[0]; return p ? `${p.salutation ? p.salutation + " " : ""}${p.name}` : "—"; })()}</span></div>
-                {(() => { const main = (decisor ?? cur.people[0])?.name; const p = cur.people.find((x) => x.name !== main); return p ? <div style={{ display: "flex", flexDirection: "column" }}><span style={lab}>Decisor secundário</span><span style={{ fontSize: 14 }}>{p.salutation ? p.salutation + " " : ""}{p.name}</span></div> : null; })()}
-              </div>
-              <span style={{ fontSize: 12, color: c.muted, fontWeight: 300 }}>{cur.phone?.type === "mobile" ? "Móvel" : "Fixo"} · tentativa {cur.entry.attempts + 1} de {cat.catalogs.attempts.maxAttemptsTotal}{cur.company.owner ? ` · carteira de ${cur.company.owner}` : ""}</span>
-              <button style={{ ...small, alignSelf: "flex-start" }} onClick={() => onOpenCompany(cur.company.id)}>Abrir ficha completa →</button>
+              <button style={{ ...btnLink, alignSelf: "flex-start", marginTop: 8, fontSize: 15 }} onClick={() => onOpenCompany(cur.company.id)}>Ver ficha completa</button>
             </section>
-            <section style={{ ...card, flex: "0 0 auto", padding: 16, display: "flex", flexDirection: "column", gap: 8 }}>
-              <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: c.muted }}>Telefone</span>
+            <section style={{ flex: "0 0 auto", display: "flex", flexDirection: "column", gap: 8 }}>
               {phase === "review"
-                ? <button style={{ ...btnDark, height: 48, fontSize: 16, background: c.brand, borderColor: c.brand }} onClick={() => setPhase("result")}>Voltar ao resultado →</button>
+                ? <button style={{ ...bigBtn, background: c.button, color: c.onInk }} onClick={() => setPhase("result")}>Voltar ao resultado ›</button>
                 : phase !== "calling"
                 ? <>
                   {cur.campaign.dialMode === "preview" && (
                     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, fontWeight: 600 }}><input type="checkbox" checked={consulted} onChange={(e) => { setConsulted(e.target.checked); consultedRef.current = e.target.checked; }} /> Consultei a NOS</label>
+                      <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, fontWeight: 600, accentColor: "var(--accent)" }}><input type="checkbox" checked={consulted} onChange={(e) => { setConsulted(e.target.checked); consultedRef.current = e.target.checked; }} /> Consultei a NOS</label>
                       {!skipping ? <button style={{ ...btn, height: 34, fontSize: 13 }} onClick={() => setSkipping(true)}>Saltar com motivo</button> : (
                         <div style={{ display: "flex", gap: 6 }}>
                           <input style={{ ...input, height: 34, flex: 1 }} autoFocus placeholder="Motivo" value={skipReason} onChange={(e) => setSkipReason(e.target.value)} />
@@ -469,14 +472,14 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
                     </div>
                   )}
                   {cur.opportunity && cur.entry.id && <OppActions entryId={cur.entry.id} onDone={() => load(false)} onError={setError} />}
-                  <button style={{ ...btnDark, height: 48, fontSize: 16 }} disabled={!cur.phone || phase === "loading" || !working || locked || (cur.campaign.dialMode === "preview" && !consulted)} onClick={() => !locked && start().catch((e) => setError(e.message))}>{!working ? "Em pausa" : locked ? "Aguarde…" : "Iniciar chamada"}</button></>
+                  <button style={{ ...bigBtn, background: c.accent }} disabled={!cur.phone || phase === "loading" || !working || locked || (cur.campaign.dialMode === "preview" && !consulted)} onClick={() => !locked && start().catch((e) => setError(e.message))}>{PHONE_ICON}{!working ? "Em pausa" : locked ? "Aguarde…" : "Iniciar chamada"}</button></>
                 : <div style={{ display: "flex", gap: 8 }}>
                     {viaPhone && <MuteButton muted={muted} onClick={toggleMute} />}
-                    <button style={{ ...btnDark, flex: 1, height: 48, fontSize: 16, background: "#D70015", borderColor: "#D70015" }} onClick={() => hangUp()}>Desligar · {mmss(callSecs)}</button>
+                    <button style={{ ...bigBtn, flex: 1, background: c.danger }} onClick={() => hangUp()}><span style={{ display: "inline-flex", transform: "rotate(135deg)" }}>{PHONE_ICON}</span>Desligar · {mmss(callSecs)}</button>
                   </div>}
               {phone.device?.online
-                ? <span style={{ fontSize: 12, color: c.ok }}>{phase === "calling" && received ? "Chamada recebida em curso no telemóvel. Quando acabar, o resultado abre sozinho." : phase === "calling" && viaPhone ? "O telemóvel está a marcar. Quando a chamada acabar, o resultado abre sozinho." : "Telemóvel ligado: «Iniciar chamada» marca no telemóvel."} <button onClick={() => setPhoneDialog(true)} style={{ border: 0, background: "none", padding: 0, color: c.muted, textDecoration: "underline", cursor: "pointer", fontSize: 12 }}>Telemóvel</button></span>
-                : <span style={{ fontSize: 12, color: c.muted }}>Marque o número no telemóvel e carregue em «Iniciar chamada». No fim, carregue no resultado (ou em «Desligar»). <button onClick={() => setPhoneDialog(true)} style={{ border: 0, background: "none", padding: 0, color: c.brand, textDecoration: "underline", cursor: "pointer", fontSize: 12, fontWeight: 600 }}>{phone.device ? "Telemóvel sem sinal" : "Emparelhar telemóvel"}</button></span>}
+                ? <span style={{ fontSize: 12, color: c.muted }}>{phase === "calling" && received ? "Chamada recebida em curso no telemóvel. Quando acabar, o resultado abre sozinho." : phase === "calling" && viaPhone ? "O telemóvel está a marcar. Quando a chamada acabar, o resultado abre sozinho." : "Telemóvel ligado: «Iniciar chamada» marca no telemóvel."} <button onClick={() => setPhoneDialog(true)} style={{ border: 0, background: "none", padding: 0, color: c.muted, textDecoration: "underline", cursor: "pointer", fontSize: 12 }}>Telemóvel</button></span>
+                : <span style={{ fontSize: 12, color: c.muted }}>Marque o número no telemóvel e carregue em «Iniciar chamada». No fim, carregue no resultado (ou em «Desligar»). <button onClick={() => setPhoneDialog(true)} style={{ ...btnLink, fontSize: 12 }}>{phone.device ? "Telemóvel sem sinal" : "Emparelhar telemóvel"}</button></span>}
             </section>
           </aside>
         </div>
@@ -496,7 +499,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
         <section style={{ ...card, padding: 32, textAlign: "center", display: "flex", flexDirection: "column", gap: 10, alignItems: "center" }}>
           <span style={{ fontSize: 14, color: c.muted }}>Resultado guardado: {lastSummary}</span>
           {working ? <>
-            <span style={{ fontSize: 40, fontWeight: 800 }}>{left}</span>
+            <span style={{ fontSize: 64, fontWeight: 800, letterSpacing: "-2px", fontVariantNumeric: "tabular-nums" }}>{left}</span>
             <span style={{ fontSize: 14 }}>{left === 0 && pauseReason ? `Em pausa: ${pauseReason}` : `Próxima empresa em ${left} s`}</span>
             <button style={btnDark} disabled={locked} onClick={() => !locked && load(true)}>{locked ? "Aguarde…" : "Ligar já"}</button>
           </> : <span style={{ fontSize: 16, fontWeight: 600 }}>Em pausa: a próxima empresa é marcada quando voltar a «A trabalhar».</span>}
@@ -504,12 +507,17 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
       )}
 
       {!client && cur && (phase === "calling") && (
-        <footer style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 8 }}>
-          {GROUPS.map((g) => (
-            <button key={g.id} onClick={() => openResult(g.id)} style={{ ...btn, height: 56, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 2, fontSize: 15, ...(g.id === "sale" ? { background: c.ink, color: c.onInk, borderColor: c.ink } : {}) }}>
-              {g.label}<span style={{ fontSize: 11, opacity: 0.6 }}>tecla {g.key}</span>
-            </button>
-          ))}
+        // Guia v2: resultado da chamada num controlo segmentado, com a tecla de atalho ao lado.
+        <footer style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 360px", gap: 12 }}>
+          <div role="group" aria-label="Resultado da chamada" style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 2, padding: 4, borderRadius: 16, background: c.fill }}>
+            {GROUPS.map((g) => (
+              <button key={g.id} onClick={() => openResult(g.id)} style={{ height: 48, border: 0, borderRadius: 12, background: "transparent", color: c.ink, cursor: "pointer", fontFamily: "inherit", fontSize: 15.5, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}
+                onMouseEnter={(e) => { e.currentTarget.style.background = "var(--bc-card)"; }} onMouseLeave={(e) => { e.currentTarget.style.background = "transparent"; }}>
+                {g.label}<kbd style={{ fontFamily: "inherit", fontSize: 11.5, fontWeight: 600, color: c.muted, border: `1px solid ${c.faint}`, borderRadius: 5, padding: "0 5px", lineHeight: "17px" }}>{g.key}</kbd>
+              </button>
+            ))}
+          </div>
+          <span />
         </footer>
       )}
       {phoneDialog && <PhoneDialog onClose={() => { setPhoneDialog(false); phone.reload(); }} />}
@@ -518,7 +526,10 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
 }
 
 const small = { ...btn, height: 28, fontSize: 12, padding: "0 10px" };
-const lab = { fontSize: 11, fontWeight: 600, letterSpacing: ".08em", textTransform: "uppercase" as const, color: c.muted };
+/** Botão grande do telefone (guia v2): «Iniciar chamada» laranja, «Desligar» vermelho. */
+const bigBtn = { ...btnDark, width: "100%", height: 58, borderRadius: 16, fontSize: 18, fontWeight: 800, color: "#FFFFFF", display: "inline-flex", alignItems: "center", justifyContent: "center", gap: 12 };
+const PHONE_ICON = <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round" }}><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /></svg>;
+const lab = { fontSize: 13, fontWeight: 700, color: c.muted };
 
 /** Script com o nome da empresa e do responsável a negrito. */
 function Highlight({ text, marks }: { text: string; marks: string[] }) {
@@ -529,7 +540,7 @@ function Highlight({ text, marks }: { text: string; marks: string[] }) {
   return <>{parts.map((p, i) => (m.includes(p) ? <b key={i} style={{ fontWeight: 800 }}>{p}</b> : <span key={i}>{p}</span>))}</>;
 }
 function Empty({ text, action }: { text: string; action?: React.ReactNode }) {
-  return <section style={{ ...card, padding: 40, textAlign: "center", color: c.muted, display: "flex", flexDirection: "column", gap: 12, alignItems: "center" }}>{text}{action}</section>;
+  return <section style={{ ...card, padding: 48, fontSize: 15, textAlign: "center", color: c.muted, display: "flex", flexDirection: "column", gap: 12, alignItems: "center" }}>{text}{action}</section>;
 }
 
 const CB_ORANGE = "#EA580C";
@@ -540,9 +551,11 @@ const NEEDS_OP = ["proposal", "negotiation", "documents"];
 function CallbackBanner({ cb }: { cb: NonNullable<DialerEntry["callback"]> }) {
   const at = cb.at ? new Date(cb.at).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) : null;
   return (
-    <div role="status" style={{ background: CB_ORANGE, color: "#FFFFFF", borderRadius: 12, padding: "12px 16px", fontSize: 18, fontWeight: 800, letterSpacing: ".02em" }}>
-      {cb.kind === "followup" ? "FOLLOW-UP" : "CALLBACK"}{cb.campaign ? ` · campanha ${cb.campaign}` : ""}{cb.by ? ` · marcado por ${cb.by}` : ""}{at ? ` para as ${at}` : ""}
-    </div>
+    // Design v2 (maqueta «Ligar»): ponto laranja e texto, sem faixa.
+    <span role="status" style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 15, color: c.muted }}>
+      <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, background: c.accent }} />
+      <span><b style={{ color: c.ink }}>{cb.kind === "followup" ? "Follow-up" : "Callback"}{at ? ` às ${at}` : ""}</b>{cb.campaign ? ` · ${cb.campaign}` : ""}{cb.by ? ` · marcado por ${cb.by}` : ""}</span>
+    </span>
   );
 }
 
@@ -552,7 +565,7 @@ function OppBadge({ o, onChanged, onError }: { o: NonNullable<DialerEntry["oppor
   const [op, setOp] = useState("");
   const askOp = NEEDS_OP.includes(stage) && !o.nosOp && stage !== o.stage;
   return (
-    <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap", fontSize: 12, fontWeight: 700, background: c.brandSoft, borderRadius: 999, padding: "4px 6px 4px 12px" }}>
+    <span style={{ display: "inline-flex", gap: 6, alignItems: "center", flexWrap: "wrap", fontSize: 12.5, fontWeight: 700, background: c.card, borderRadius: 999, padding: "4px 6px 4px 12px" }}>
       Em oportunidade{o.nosOp ? ` · OP ${o.nosOp}` : ""} ·
       <select aria-label="Etapa da oportunidade" value={stage} onChange={(e) => setStage(e.target.value)} style={{ ...input, height: 28, fontSize: 12, padding: "0 6px" }}>
         {Object.entries(STAGE_PT).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
@@ -572,7 +585,7 @@ function OppActions({ entryId, onDone, onError }: { entryId: string; onDone: () 
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <div style={{ display: "flex", gap: 6 }}>
         <button type="button" style={{ ...btn, flex: 1, height: 38 }} onClick={() => api.dialerSkip(entryId, "Em oportunidade").then(onDone).catch((e) => onError(e.message))}>Saltar</button>
-        <button type="button" style={{ ...btn, flex: 1, height: 38, borderColor: CB_ORANGE, color: CB_ORANGE }} onClick={() => setFu(!fu)}>Follow-up</button>
+        <button type="button" style={{ ...btn, flex: 1, height: 38 }} onClick={() => setFu(!fu)}>Follow-up</button>
       </div>
       {fu && <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
         <DatePicker withTime workdaysOnly value={at} onChange={setAt} width={220} ariaLabel="Follow-up: data e hora" min={new Date().toISOString().slice(0, 10)} />

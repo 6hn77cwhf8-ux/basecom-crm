@@ -1,7 +1,7 @@
 import { callbackLimit, FOLLOW_UPS, type FollowUp, operatorRefusalNote, quickCallbackAt, renderMessage, saleTypesError, type QuickCallback } from "@basecom/shared";
 import { useEffect, useMemo, useState } from "react";
 import { api, type Catalogs, type Outcome, type Reason, type ResultInput } from "../api";
-import { btn, btnDark, c, card, ErrorText, Field, input } from "../ui";
+import { btn, btnDark, btnLink, c, card, ErrorText, Field, input, nameCase, segItem, segWrap } from "../ui";
 import { OpField, opValid, SaleTypesPicker, typesToNumbers, type TypesDraft } from "./ClientWork";
 import { DatePicker } from "./DatePicker";
 import { emptyL2B, L2BFields, l2bReady, l2bValue, type L2BDraft } from "./L2BFields";
@@ -119,38 +119,44 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
     return () => window.removeEventListener("keydown", k);
   });
 
-  const pill = (on: boolean) => ({ ...btn, height: 34, fontSize: 13, background: on ? c.ink : c.card, color: on ? c.onInk : c.ink, borderColor: on ? c.ink : c.line });
+  // Guia v2: pílulas de escolha (a selecionada fica preta); resultado e grupo em controlo segmentado.
+  const pill = (on: boolean) => ({ ...btn, height: 36, fontSize: 14, fontWeight: on ? 700 : 500, background: on ? c.button : c.fill, color: on ? c.onInk : c.ink });
+  const over = secs > limit;
   return (
-    <section style={{ ...card, padding: 20, display: hidden ? "none" : "flex", flexDirection: "column", gap: 14, flex: 1, minHeight: 0, overflow: "auto" }}>
+    <section style={{ padding: "2px 0 0", display: hidden ? "none" : "flex", flexDirection: "column", gap: 18, flex: 1, minHeight: 0, overflow: "auto" }}>
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 }}>
-        <div>
-          <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: live ? c.ok : c.muted }}>{live ? "Em chamada" : "Chamada terminada"}</span>
-          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-            <h2 style={{ margin: "2px 0", fontSize: 20 }}>{company.name}</h2>
-            {onOpenCompany && <button type="button" onClick={onOpenCompany} style={{ ...btn, height: 28, padding: "0 10px", fontSize: 12 }}>Abrir ficha ↗</button>}
-          </div>
-          <span style={{ fontSize: 13, color: c.muted }}>NIF {company.nif}{company.phone ? ` · ${company.phone}` : ""}{company.decisor ? ` · ${company.decisor}` : ""}</span>
+        <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+          <span style={{ fontSize: 15, fontWeight: 700, color: live ? c.ok : c.muted }}>{live ? "Em chamada" : "Chamada terminada"}</span>
+          <h2 style={{ margin: 0, fontSize: 32, lineHeight: "38px", fontWeight: 800, letterSpacing: "-0.8px" }}>{nameCase(company.name)}</h2>
+          <span style={{ fontSize: 15, color: c.muted }}>NIF {company.nif}{company.phone ? ` · ${company.phone}` : ""}{company.decisor ? ` · ${company.decisor}` : ""}
+            {onOpenCompany && <button type="button" onClick={onOpenCompany} style={{ ...btnLink, fontSize: 15, marginLeft: 8 }}>Ver ficha</button>}</span>
         </div>
         {live ? (
-          <div style={{ textAlign: "right", display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-end" }}>
-            <span style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: c.ok }}>{String(Math.floor(live.secs / 60)).padStart(2, "0")}:{String(live.secs % 60).padStart(2, "0")}</span>
-          </div>
+          <span style={{ fontSize: 28, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: c.ok, display: "inline-flex", alignItems: "center", gap: 8 }}><span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 999, background: c.ok }} />{String(Math.floor(live.secs / 60)).padStart(2, "0")}:{String(live.secs % 60).padStart(2, "0")}</span>
         ) : (
-          <div role="timer" style={{ textAlign: "right" }}>
-            <div style={{ fontSize: 12, color: c.muted }}>Tempo para registar (desde que desligou)</div>
-            <div style={{ fontSize: 22, fontWeight: 800, fontVariantNumeric: "tabular-nums", color: secs > limit ? "#D70015" : c.ink }}>{secs} / {limit} s</div>
+          // Contador dos 15 s: anel laranja que passa a vermelho quando excede.
+          <div role="timer" style={{ display: "flex", alignItems: "center", gap: 14 }}>
+            <span style={{ display: "flex", flexDirection: "column", alignItems: "flex-end" }}>
+              <span style={{ fontSize: 13, color: c.muted }}>Tempo para registar</span>
+              <span style={{ fontVariantNumeric: "tabular-nums" }}><b style={{ fontSize: 26, color: over ? c.danger : c.ink }}>{secs}</b><span style={{ fontSize: 14, color: c.muted }}> / {limit} s</span></span>
+            </span>
+            <svg width="48" height="48" viewBox="0 0 48 48" aria-hidden="true" style={{ transform: "rotate(-90deg)" }}>
+              <circle cx="24" cy="24" r="19" fill="none" stroke={c.fill} strokeWidth="5" />
+              <circle cx="24" cy="24" r="19" fill="none" stroke={over ? c.danger : c.accent} strokeWidth="5" strokeLinecap="round" strokeDasharray={`${Math.min(1, secs / Math.max(1, limit)) * 119.4} 119.4`} />
+            </svg>
           </div>
         )}
       </header>
 
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {GROUPS.map((g) => <button key={g.id} style={pill(g.id === group)} onClick={() => onGroup(g.id)}>{g.label}</button>)}
+      <div role="group" aria-label="Resultado da chamada" style={{ display: "grid", gridTemplateColumns: `repeat(${GROUPS.length}, 1fr)`, gap: 2, padding: 4, borderRadius: 16, background: c.fill }}>
+        {GROUPS.map((g) => <button key={g.id} style={{ ...segItem(g.id === group), height: 44, borderRadius: 12, fontSize: 15.5 }} onClick={() => onGroup(g.id)}>{g.label}</button>)}
       </div>
 
       {options.length > 1 && (
-        <Field label="Resultado">
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{options.map((o) => <button key={o.id} style={pill(outcome?.id === o.id)} onClick={() => setOutcome(o)}>{o.label}</button>)}</div>
-        </Field>
+        <div style={{ display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+          <span style={{ fontSize: 15, fontWeight: 700, color: c.muted }}>Resultado</span>
+          <div style={segWrap}>{options.map((o) => <button key={o.id} style={segItem(outcome?.id === o.id)} onClick={() => setOutcome(o)}>{o.label}</button>)}</div>
+        </div>
       )}
 
       {eff === "not_interested" && (
@@ -159,16 +165,16 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
         </Field>
       )}
       {byOperator && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: 12, border: `1px solid ${c.line}`, borderRadius: 12 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: 16, background: c.fill, borderRadius: 18 }}>
           <Field label="Operadora atual (obrigatório)"><div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>{OPERATORS.map((o) => <button key={o} style={{ ...pill(comp.operator === o), height: 30, fontSize: 12 }} onClick={() => setComp({ ...comp, operator: o })}>{o}</button>)}</div></Field>
           <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
             <Field label="Fim de fidelização (obrigatório)"><DatePicker value={date === "NS/NR" ? "" : date} onChange={setDate} disabled={date === "NS/NR"} width={200} ariaLabel="Fim de fidelização" min={tomorrow()} /></Field>
             <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 13, fontWeight: 600, alignSelf: "flex-end", height: 40 }}><input type="checkbox" checked={date === "NS/NR"} onChange={(e) => setDate(e.target.checked ? "NS/NR" : "")} /> Cliente não refere (NS/NR)</label>
           </div>
-          {comp.operator && date && <div style={{ fontSize: 13, padding: "8px 12px", background: c.brandSoft, borderRadius: 10 }}>{operatorRefusalNote(comp.operator, date, reason?.monthsBefore ?? 4, reason?.unknownMonths ?? 6)}</div>}
+          {comp.operator && date && <div style={{ fontSize: 14, color: c.muted }}>{operatorRefusalNote(comp.operator, date, reason?.monthsBefore ?? 4, reason?.unknownMonths ?? 6)}</div>}
         </div>
       )}
-      {nextContact && <div style={{ fontSize: 13, padding: "8px 12px", background: c.brandSoft, borderRadius: 10 }}><b>Próximo contacto (automático):</b> {nextContact}</div>}
+      {nextContact && <div style={{ fontSize: 14, color: c.muted }}><b style={{ color: c.ink }}>Próximo contacto (automático):</b> {nextContact}</div>}
       {askL2B && <L2BFields value={l2b} onChange={setL2b} need={{ contract: recentNos, left: true }} recent={recentNos} contactAfterMonths={reason?.contactAfterMonths ?? 8}
         title={recentNos ? "Fidelizado recentemente: informação do cliente" : "Recusa depois de proposta: informação do cliente"} />}
 
@@ -181,12 +187,12 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
           </Field>}
           {/* Callback (17 nov): atalhos e calendário só até ao limite (1 mês, configurável). */}
           {eff === "call_later" && (
-            <div role="group" aria-label="Atalhos" style={{ display: "flex", gap: 6, flexBasis: "100%" }}>
+            <div role="group" aria-label="Atalhos" style={{ display: "grid", gridTemplateColumns: `repeat(${QUICK.length}, minmax(0, 1fr))`, gap: 10, flexBasis: "100%" }}>
               {QUICK.map(([k, l]) => {
                 const v = toLocal(quickCallbackAt(k, new Date()));
                 const on = at === v;
-                return <button key={k} type="button" onClick={() => setAt(v)} style={{ ...btn, height: 48, minWidth: 110, flexDirection: "column", display: "flex", alignItems: "center", justifyContent: "center", gap: 0, border: on ? `2px solid ${c.brand}` : `1px solid ${c.line}`, background: on ? c.brandSoft : c.card }}>
-                  <b style={{ fontSize: 14 }}>{l}</b><span style={{ fontSize: 11, color: c.muted, fontWeight: 500 }}>{v.slice(8, 10)}/{v.slice(5, 7)} · {v.slice(11)}</span>
+                return <button key={k} type="button" onClick={() => setAt(v)} style={{ height: 62, borderRadius: 16, padding: "0 16px", cursor: "pointer", fontFamily: "inherit", color: c.ink, textAlign: "left", flexDirection: "column", display: "flex", alignItems: "flex-start", justifyContent: "center", gap: 2, border: on ? `2px solid ${c.accent}` : "2px solid transparent", background: on ? c.brandSoft : c.fill }}>
+                  <b style={{ fontSize: 15 }}>{l}</b><span style={{ fontSize: 13, color: c.muted, fontWeight: 500 }}>{v.slice(8, 10)}/{v.slice(5, 7)} · {v.slice(11)}</span>
                 </button>;
               })}
             </div>
@@ -201,17 +207,17 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
       {eff === "negotiating" && <Field label="Serviços propostos"><input style={input} value={services} onChange={(e) => setServices(e.target.value)} placeholder="Ex.: 4 linhas móveis + internet fixa" /></Field>}
       {withTypes && <SaleTypesPicker types={types} setTypes={setTypes} walletKind={kind === "NN" ? "NC" : kind ?? walletKind ?? "NC"} />}
       {workKind && (
-        <div style={{ border: `2px solid ${c.brand}`, background: c.brandSoft, borderRadius: 14, padding: "14px 16px", display: "flex", gap: 20, alignItems: "center", flexWrap: "wrap" }}>
+        <div style={{ background: c.fill, borderRadius: 18, padding: "16px 18px", display: "flex", gap: 20, alignItems: "center", flexWrap: "wrap" }}>
           <OpField value={op} onChange={setOp} />
           <span style={{ flex: "1 1 260px", fontSize: 14, lineHeight: "21px" }}>Só precisa da OP agora. Fica logo em pausa («Em cliente»); os tipos, o valor{workKind === "proposal" ? ", o canal e a próxima ação" : ""} preenchem-se no fim, em «Guardar e fechar».</span>
         </div>
       )}
-      {eff === "sale" && <p style={{ margin: 0, fontSize: 13, padding: "8px 12px", background: c.okSoft, borderRadius: 10 }}>A empresa passa para a sua carteira (se ainda não tiver responsável).</p>}
+      {eff === "sale" && <p style={{ margin: 0, fontSize: 14, color: c.muted }}>A empresa passa para a sua carteira (se ainda não tiver responsável).</p>}
 
       {showSms && (
-        <div style={{ border: `1px solid ${c.line}`, borderRadius: 14, padding: 14, display: "flex", flexDirection: "column", gap: 8, background: c.sunken }}>
+        <div style={{ borderRadius: 18, padding: 16, display: "flex", flexDirection: "column", gap: 8, background: c.fill }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}><b style={{ fontSize: 14 }}>SMS «Tentámos ligar» · 1.º não atende desta empresa</b><span style={{ fontSize: 12, color: c.muted }}>Para {triedSms!.to} · pelo telemóvel BASECOM</span></div>
-          <textarea aria-label="Texto da SMS" style={{ ...input, height: 110, padding: 10, resize: "vertical", lineHeight: "20px" }} value={smsText} onChange={(e) => setSmsText(e.target.value)} />
+          <textarea aria-label="Texto da SMS" style={{ ...input, background: c.card, height: 110, padding: 10, resize: "vertical", lineHeight: "20px" }} value={smsText} onChange={(e) => setSmsText(e.target.value)} />
           <span style={{ fontSize: 12, color: c.muted }}>Pode alterar o texto. O modelo muda-se em Configurações → Mensagens rápidas.</span>
         </div>
       )}
@@ -220,7 +226,7 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
       </Field>}
 
       {askKind && (
-        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "10px 12px", background: c.warnSoft, borderRadius: 10 }}>
+        <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap", padding: "12px 16px", background: c.fill, borderRadius: 16 }}>
           <b style={{ fontSize: 13 }}>Cliente NOS sem NC/FC: identifique (obrigatório)</b>
           {(["NC", "FC", "NN"] as const).map((k) => <button key={k} style={pill(kind === k)} onClick={() => setKind(k)}>{k}</button>)}
           {kind === "NN" && <span style={{ fontSize: 12, color: c.muted }}>Já não é cliente NOS: passa a ex-cliente (sai da base de clientes atuais).</span>}
@@ -228,7 +234,7 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
       )}
 
       {!byOperator && !workKind && <details>
-        <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 600 }}>Feedback de outra operadora</summary>
+        <summary style={{ cursor: "pointer", fontSize: 14, fontWeight: 700, color: c.muted }}>Feedback de outra operadora</summary>
         <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap", marginTop: 8 }}>
           <Field label="Operadora atual"><div style={{ display: "flex", gap: 4 }}>{OPERATORS.map((o) => <button key={o} style={{ ...pill(comp.operator === o), height: 30, fontSize: 12 }} onClick={() => setComp({ ...comp, operator: comp.operator === o ? undefined : o })}>{o}</button>)}</div></Field>
           <Field label="Fim de fidelização"><DatePicker value={date} onChange={setDate} width={180} ariaLabel="Fim de fidelização" min={tomorrow()} /></Field>
@@ -239,11 +245,11 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
 
       <ErrorText>{error}</ErrorText>
       <footer style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "auto" }}>
-        <button style={btn} onClick={onBack}>← {backLabel ?? "Voltar ao script"}</button>
+        <button style={{ ...btn, background: "transparent", color: c.muted, fontSize: 15 }} onClick={onBack}>‹ {backLabel ?? "Voltar ao script"}</button>
         <span style={{ display: "flex", gap: 12, alignItems: "center" }}>
-          {live && <button style={{ ...btnDark, height: 44, background: "#D70015", borderColor: "#D70015" }} onClick={live.onHangUp}>Desligar</button>}
+          {live && <button style={{ ...btnDark, height: 44, background: c.danger, color: "#FFFFFF" }} onClick={live.onHangUp}>Desligar</button>}
           {showSms && !live && <button style={{ ...btn, height: 44 }} disabled={!ready || busy} onClick={() => save(false)}>Guardar sem SMS</button>}
-          <button style={{ ...btnDark, height: 44, padding: "0 22px" }} disabled={!ready || busy} onClick={() => save(showSms && !!smsText.trim())}>{busy ? "A guardar…" : showSms && smsText.trim() ? `${live ? "Desligar · " : ""}Não atende + SMS ⏎` : live ? "Desligar e guardar ⏎" : workKind ? `Começar ${workKind === "sale" ? "venda" : "proposta"} · fica em pausa ⏎` : "Guardar resultado ⏎"}</button>
+          <button style={{ ...btnDark, height: 44, padding: "0 22px", fontSize: 15 }} disabled={!ready || busy} onClick={() => save(showSms && !!smsText.trim())}>{busy ? "A guardar…" : showSms && smsText.trim() ? `${live ? "Desligar · " : ""}Não atende + SMS ⏎` : live ? "Desligar e guardar ⏎" : workKind ? `Começar ${workKind === "sale" ? "venda" : "proposta"} · fica em pausa ⏎` : "Guardar resultado ⏎"}</button>
         </span>
       </footer>
     </section>

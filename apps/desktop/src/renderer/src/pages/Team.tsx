@@ -139,7 +139,7 @@ function Ponto({ canExport }: { canExport: boolean }) {
   const load = () => api.teamTime().then(setRows).catch((e) => setError(e.message));
   useEffect(() => { load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, []);
   const hm = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) : "—");
-  const red = (on: boolean) => (on ? { color: "#D70015", fontWeight: 700 } : {});
+  const red = (on: boolean) => (on ? { color: "var(--red)", fontWeight: 700 } : {});
   return (
     <section style={{ ...card, overflow: "hidden" }}>
       <div style={{ padding: "14px 16px", borderBottom: `1px solid ${c.line}`, display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>

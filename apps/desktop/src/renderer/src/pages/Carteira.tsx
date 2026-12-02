@@ -53,13 +53,13 @@ export function Carteira({ me, onOpenCompany }: { me: User; onOpenCompany: (id: 
         {calling.ended === null ? (
           <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 340px", gap: 12 }}>
             <section style={{ ...card, padding: "24px 32px" }}>
-              <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: c.muted }}>Script</span>
+              <span style={{ fontSize: 13, fontWeight: 700, color: c.muted }}>Script</span>
               <p style={{ fontSize: 22, lineHeight: "32px", margin: "10px 0 0" }}>{script}</p>
             </section>
             <section style={{ ...card, padding: 18, display: "flex", flexDirection: "column", gap: 10 }}>
               <b style={{ fontSize: 22, fontVariantNumeric: "tabular-nums" }}><a href={`tel:+351${calling.phone}`} style={{ color: c.ink }}>{formatPhone(calling.phone)}</a></b>
               <span style={{ fontSize: 13, color: c.muted }}>{r.decisor ?? "Sem decisor"} · {r.lines} RGU</span>
-              <button style={{ ...btnDark, height: 48, background: "#D70015", borderColor: "#D70015" }} onClick={async () => { await api.endCall(calling.callId).catch(() => undefined); setCalling({ ...calling, ended: Date.now() }); }}>Desligar</button>
+              <button style={{ ...btnDark, height: 48, background: "var(--red)", borderColor: "var(--red)" }} onClick={async () => { await api.endCall(calling.callId).catch(() => undefined); setCalling({ ...calling, ended: Date.now() }); }}>Desligar</button>
             </section>
           </div>
         ) : (

@@ -7,8 +7,12 @@ import { DeleteDialog, ScheduledDialog, TransferDialog } from "./Wallet";
 const PAGE = 50;
 
 /** Ecrã Empresas (maqueta «Empresas»): números, filtros, lista; o nome abre a ficha. */
-export function Companies({ me, onOpen, onImport }: { me: User; onOpen: (id: string) => void; onImport: () => void }) {
-  const [f, setF] = useState<CompanyFilters>({});
+/**
+ * Design v2 (30 nov): «Novos clientes» e «Clientes atuais» no menu são esta mesma lista, já filtrada pelo tipo de conta
+ * (prospeto ou cliente NOS). Os outros filtros continuam disponíveis.
+ */
+export function Companies({ me, onOpen, onImport, preset }: { me: User; onOpen: (id: string) => void; onImport: () => void; preset?: { accountType: "client" | "prospect"; title: string; subtitle: string } }) {
+  const [f, setF] = useState<CompanyFilters>(preset ? { accountType: preset.accountType } : {});
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
   const [data, setData] = useState<{ total: number; rows: CompanyRow[] } | null>(null);
@@ -39,15 +43,15 @@ export function Companies({ me, onOpen, onImport }: { me: User; onOpen: (id: str
 
   const set = (k: keyof CompanyFilters, v: string) => { setF((o) => ({ ...o, [k]: v || undefined })); setPage(0); };
   const active = useMemo(() => Object.entries(f).filter(([k, v]) => v && k !== "sort" && k !== "dir").length, [f]);
-  const clear = () => { setF({}); setQ(""); setPage(0); };
+  const clear = () => { setF(preset ? { accountType: preset.accountType } : {}); setQ(""); setPage(0); };
   const sel = { ...input, height: 36, minWidth: 0 };
 
   return (
     <>
-      <PageHeader eyebrow="Base de dados" title="Empresas"
+      <PageHeader eyebrow={preset ? preset.subtitle : "Base de dados"} title={preset?.title ?? "Empresas"}
         actions={<>
-          {isAdmin && <button style={btn} onClick={() => setDialog("scheduled")}>Transferências agendadas</button>}
-          {isAdmin && <button style={btn} onClick={onImport} title="Só o Administrador">Importar ficheiro</button>}
+          {isAdmin && !preset && <button style={btn} onClick={() => setDialog("scheduled")}>Transferências agendadas</button>}
+          {isAdmin && !preset && <button style={btn} onClick={onImport} title="Só o Administrador">Importar ficheiro</button>}
           <button style={btnDark} onClick={() => setDialog("new")}>Nova empresa</button>
         </>} />
       {notice && <p role="status" style={{ margin: 0, padding: "10px 14px", borderRadius: 10, background: c.okSoft, color: c.ok, fontSize: 14, fontWeight: 600 }}>{notice}</p>}

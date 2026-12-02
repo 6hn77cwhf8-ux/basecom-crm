@@ -78,7 +78,7 @@ export function QuickCall({ company, contact, needsKind, onClose, onSaved, recei
           <section style={{ ...card, padding: 24, display: "flex", flexDirection: "column", gap: 16, boxShadow: "0 8px 32px rgba(0,0,0,.18)" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16 }}>
               <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: c.muted }}>{received ? "Chamada recebida" : "Chamada"} · {company.name}</span>
+                <span style={{ fontSize: 13, fontWeight: 700, color: c.muted }}>{received ? "Chamada recebida" : "Chamada"} · {company.name}</span>
                 <span style={{ fontSize: 30, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{formatPhone(contact.value)}</span>
                 <span style={{ fontSize: 13, color: call?.viaPhone ? c.ok : c.muted }}>
                   {!call ? "A preparar…" : received ? "Atendida no telemóvel. Pode registar o resultado sem desligar." : call.viaPhone ? "O telemóvel está a marcar. Pode abrir o resultado sem desligar." : "Telemóvel BASECOM sem ligação: marque o número no telemóvel."}
@@ -88,7 +88,7 @@ export function QuickCall({ company, contact, needsKind, onClose, onSaved, recei
                 {!call && error && <button style={btn} onClick={onClose}>Fechar</button>}
                 {call && !received && answered !== true && <button style={btn} title="Marcada por engano ou não atendeu: fecha sem registar resultado (não conta no dia)" onClick={() => api.discardCall(call.id).then(onClose).catch((e) => setError((e as Error).message))}>Fechar sem registar</button>}
                 {call && call.viaPhone && live && <MuteButton muted={muted} onClick={() => api.phoneMute(!muted).then((r) => setMuted(r.on)).catch((e) => setError((e as Error).message))} />}
-                {call && <button style={{ ...btnDark, height: 48, padding: "0 24px", background: "#D70015", borderColor: "#D70015" }} onClick={hangUp}>Desligar · {mmss(secs)}</button>}
+                {call && <button style={{ ...btnDark, height: 48, padding: "0 24px", background: "var(--red)", borderColor: "var(--red)" }} onClick={hangUp}>Desligar · {mmss(secs)}</button>}
               </div>
             </div>
             {call && (

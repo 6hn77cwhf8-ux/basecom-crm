@@ -46,12 +46,12 @@ export function Received({ me, onOpenCompany }: { me: User; onOpenCompany: (id: 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 12, flexWrap: "wrap" }}>
-        <div><span style={{ fontSize: 11, fontWeight: 600, letterSpacing: ".12em", textTransform: "uppercase", color: c.muted }}>Ligar</span><h1 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>Chamadas recebidas</h1></div>
+        <div><span style={{ fontSize: 13, fontWeight: 700, color: c.muted }}>Ligar</span><h1 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>Chamadas recebidas</h1></div>
         <div role="tablist" style={{ display: "flex", gap: 4, padding: 3, borderRadius: 12, background: c.sunken }}>{tabBtn("missed", "Não atendidas", missed.length)}{tabBtn("all", "Últimos 7 dias")}</div>
       </header>
       <ErrorText>{err}</ErrorText>
       <section style={{ ...card, padding: 0, overflow: "hidden" }}>
-        <div style={{ ...grid, padding: "12px 16px", fontSize: 11, fontWeight: 700, letterSpacing: ".08em", textTransform: "uppercase", color: c.muted }}><span>Hora</span><span>Número</span><span>Empresa</span><span>Estado</span><span /></div>
+        <div style={{ ...grid, padding: "12px 16px", fontSize: 13, fontWeight: 700, color: c.muted }}><span>Hora</span><span>Número</span><span>Empresa</span><span>Estado</span><span /></div>
         {rows === null && <p style={{ padding: "0 16px 16px", color: c.muted }}>A carregar…</p>}
         {rows && list.length === 0 && <p style={{ padding: "0 16px 16px", color: c.muted }}>{tab === "missed" ? "Sem chamadas por devolver." : "Sem chamadas recebidas nos últimos 7 dias."}</p>}
         {list.map((r) => {
