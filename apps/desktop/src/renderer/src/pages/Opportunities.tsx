@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { cycleForDate, OPPORTUNITY_STAGES, operatorRefusalNote } from "@basecom/shared";
-import { type L2BInput, type Note, type PipelineAgg, type PipelineStats, api, openScript, type Catalogs, type Opportunity, type Reason, type User } from "../api";
-import { Avatar, btn, btnDark, btnLink, c, card, Chip, CopyButton, ErrorText, Field, fmtDate, fmtEur, fmtInt, input, nameCase, PageHeader, sectionLabel, segItem, segWrap, TOPBAR_PAGE_ID } from "../ui";
+import { type L2BInput, type Note, type PipelineAgg, type PipelineStats, api, type Catalogs, type Opportunity, type Reason, type User } from "../api";
+import { formatPhone } from "@basecom/shared";
+import { useCallEnd } from "./Phone";
+import { Avatar, btn, btnDark, btnLink, c, card, Chip, CopyButton, dialOnComputer, ErrorText, Field, fmtDate, fmtEur, fmtInt, input, nameCase, PageHeader, sectionLabel, segItem, segWrap, TOPBAR_PAGE_ID } from "../ui";
 import { Modal } from "./Wallet";
 import { DatePicker } from "./DatePicker";
 import { SaleTypesPicker, typesToNumbers, type TypesDraft } from "./ClientWork";
@@ -59,11 +61,10 @@ export function Opportunities({ me, onOpenCompany }: { me: User; onOpenCompany: 
     setRows((r) => r?.map((x) => (x.id === o.id ? { ...x, stage, stageLabel: label } : x)) ?? r);
     api.moveOpportunity(o.id, stage).then(load).catch((err) => { setError(err.message); load(); });
   };
-  // Ligar: o comercial abre o script grande da empresa e marca o número; o Administrador abre a ficha.
-  const call = (o: Opportunity) => {
-    if (me.role === "admin") { onOpenCompany(o.companyId); return; }
-    api.companyScriptView(o.companyId).then((v) => { if (v.phone) openScript({ companyId: o.companyId, number: v.phone.value, contactId: v.phone.id }); else onOpenCompany(o.companyId); }).catch((e) => setError(e.message));
-  };
+  // 02 dez: Ligar a partir da oportunidade abre o painel e liga logo, sem resultado de campanha. Ao desligar aparece a
+  // caixa da nota de feedback, com Ganha e Perdida (antes abria o Ligar e obrigava a dar um resultado).
+  const [autoCall, setAutoCall] = useState<string | null>(null);
+  const call = (o: Opportunity) => { setOpenId(o.id); setAutoCall(o.id); };
   const actions = (o: Opportunity): CardActions => ({
     activity: () => setDialog({ kind: "activity", o }), client: () => setDialog({ kind: "client", o }), move: (st) => move(o, st),
     call: () => call(o), sheet: () => onOpenCompany(o.companyId), win: () => setDialog({ kind: "win", o }), lose: () => setDialog({ kind: "lose", o }),
@@ -130,7 +131,7 @@ export function Opportunities({ me, onOpenCompany }: { me: User; onOpenCompany: 
           </div>
         </div>
       )}
-      {opened && <OppPanel o={opened} photo={opened.ownerPhoto ?? photoOf(opened.ownerId)} actions={actions(opened)} onClose={() => setOpenId(null)} />}
+      {opened && <OppPanel o={opened} photo={opened.ownerPhoto ?? photoOf(opened.ownerId)} actions={actions(opened)} autoCall={autoCall === opened.id} onCalled={() => { setAutoCall(null); load(); }} onClose={() => { setOpenId(null); setAutoCall(null); }} />}
       {dialog?.kind === "activity" && <Activity o={dialog.o} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
       {dialog?.kind === "client" && <ToClient o={dialog.o} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
       {dialog?.kind === "win" && <Win o={dialog.o} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setOpenId(null); load(); }} />}
@@ -219,11 +220,81 @@ function OppCard({ o, photo, showOwner, onOpen, actions, onDrag, dragging }: { o
   );
 }
 
+/**
+ * Chamada a partir da oportunidade (02 dez): liga pelo telemóvel BASECOM (ou pelo computador), sem script nem resultado
+ * de campanha. Ao desligar — ou quando o telemóvel avisa que acabou — abre logo a caixa da nota de feedback, com
+ * «Guardar nota», «Ganha» e «Perdida». A nota fica no histórico e recomeça a contagem dos sete dias.
+ */
+function OppCall({ o, actions, onDone }: { o: Opportunity; actions: CardActions; onDone: () => void }) {
+  const [call, setCall] = useState<{ id: string; phone: string } | null>(null);
+  const [ended, setEnded] = useState(false);
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const started = useRef(false);
+  const [, tick] = useState(0);
+  const [at] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(t); }, []);
+  useCallEnd(call?.id ?? null, !!call && !ended, () => setEnded(true));
+  useEffect(() => {
+    if (started.current) return; started.current = true;
+    (async () => {
+      try {
+        const co = await api.company(o.companyId);
+        const ph = co.contacts.find((x) => x.kind === "phone" && x.status === "valid" && x.isPrimary) ?? co.contacts.find((x) => x.kind === "phone" && x.status === "valid");
+        if (!ph) { setErr("Esta empresa não tem telefone válido."); return; }
+        const r = await api.startCall({ companyId: o.companyId, contactId: ph.id, source: "oportunidade" });
+        if (!r.viaPhone) dialOnComputer(ph.value);
+        setCall({ id: r.id, phone: ph.value });
+      } catch (e) { setErr((e as Error).message); }
+    })();
+  }, []);
+  const secs = Math.floor((Date.now() - at) / 1000);
+  const close = async (then?: () => void) => {
+    if (!call) { onDone(); then?.(); return; }
+    setBusy(true); setErr("");
+    try { await api.callNoResult(call.id, note.trim() || undefined, o.id); onDone(); then?.(); } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  };
+  const box = { ...card, padding: "16px 18px", display: "flex", flexDirection: "column" as const, gap: 12 };
+  if (!ended) return (
+    <section aria-label="Chamada" style={{ ...box, flexDirection: "row", alignItems: "center" }}>
+      <span aria-hidden="true" style={{ width: 9, height: 9, borderRadius: 999, background: c.ok }} />
+      <span style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+        <b style={{ fontSize: 15 }}>{call ? `Em chamada · ${formatPhone(call.phone)}` : err ? "Não foi possível ligar" : "A ligar…"}</b>
+        <span style={{ fontSize: 13, color: err ? c.danger : c.muted }}>{err || `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")} · sem resultado de campanha`}</span>
+      </span>
+      {call ? <button style={{ ...btnDark, height: 40, background: c.danger, color: "#FFFFFF" }} onClick={() => api.endCall(call.id).catch(() => undefined).finally(() => setEnded(true))}>Desligar</button>
+        : <button style={{ ...btn, height: 40 }} onClick={onDone}>Fechar</button>}
+    </section>
+  );
+  return (
+    <section aria-label="Nota de feedback" style={box}>
+      <b style={{ fontSize: 16 }}>Chamada terminada · nota de feedback</b>
+      <textarea autoFocus aria-label="Nota de feedback" placeholder="Ex.: cliente vai analisar a proposta com o sócio; ligar na sexta" value={note} onChange={(e) => setNote(e.target.value)}
+        style={{ ...input, background: c.card, height: 84, padding: 12, resize: "vertical", lineHeight: "20px" }} />
+      <span style={{ fontSize: 12.5, color: c.muted }}>Opcional. Fica no histórico e recomeça a contagem dos sete dias.</span>
+      {err && <span style={{ fontSize: 13, color: c.danger }}>{err}</span>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <button style={{ ...btnDark, height: 40 }} disabled={busy} onClick={() => close()}>{note.trim() ? "Guardar nota" : "Fechar sem nota"}</button>
+        <span style={{ flex: 1 }} />
+        <button style={{ ...btn, height: 40, background: c.card, color: c.ok, fontWeight: 700 }} disabled={busy} onClick={() => close(actions.win)}>Ganha</button>
+        <button style={{ ...btn, height: 40, background: c.card, color: c.danger, fontWeight: 700 }} disabled={busy} onClick={() => close(actions.lose)}>Perdida</button>
+      </div>
+    </section>
+  );
+}
+
 /** Oportunidade aberta (maqueta «Oportunidade aberta»): painel lateral com o valor, as etapas, as ações, os detalhes e o histórico. */
-function OppPanel({ o, photo, actions, onClose }: { o: Opportunity; photo: string | null; actions: CardActions; onClose: () => void }) {
+function OppPanel({ o, photo, actions, onClose, autoCall, onCalled }: { o: Opportunity; photo: string | null; actions: CardActions; onClose: () => void; autoCall?: boolean; onCalled: () => void }) {
   const [notes, setNotes] = useState<Note[] | null>(null);
-  useEffect(() => { api.company(o.companyId).then((d) => setNotes(d.notes.slice(0, 8))).catch(() => setNotes([])); }, [o.companyId, o.stage]);
-  useEffect(() => { const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); }; window.addEventListener("keydown", esc); return () => window.removeEventListener("keydown", esc); }, []);
+  const [rev, setRev] = useState(0);
+  const [calling, setCalling] = useState(!!autoCall);
+  useEffect(() => { if (autoCall) setCalling(true); }, [autoCall]);
+  useEffect(() => { api.company(o.companyId).then((d) => setNotes(d.notes.slice(0, 8))).catch(() => setNotes([])); }, [o.companyId, o.stage, rev]);
+  // Durante a chamada (e na nota de feedback) o painel não fecha com Escape nem com um clique fora.
+  const callingRef = useRef(calling); callingRef.current = calling;
+  const safeClose = () => { if (!callingRef.current) onClose(); };
+  useEffect(() => { const esc = (e: KeyboardEvent) => { if (e.key === "Escape") safeClose(); }; window.addEventListener("keydown", esc); return () => window.removeEventListener("keydown", esc); }, []);
   const idx = OPEN.findIndex((s) => s.id === o.stage);
   const row = (k: string, v: ReactNode, i: number) => (
     <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "12px 0", borderTop: i ? `1px solid ${c.line}` : "none", fontSize: 14 }}>
@@ -235,11 +306,11 @@ function OppPanel({ o, photo, actions, onClose }: { o: Opportunity; photo: strin
     <button onClick={fn} style={{ ...(primary ? btnDark : btn), display: "inline-flex", alignItems: "center", gap: 8 }}><Ico d={ICON[key]} />{label}</button>
   );
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={`Oportunidade · ${o.company}`} onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 65, background: "rgba(0,0,0,0.28)", display: "flex", justifyContent: "flex-end" }}>
+    <div role="dialog" aria-modal="true" aria-label={`Oportunidade · ${o.company}`} onClick={safeClose} style={{ position: "fixed", inset: 0, zIndex: 65, background: "rgba(0,0,0,0.28)", display: "flex", justifyContent: "flex-end" }}>
       <aside onClick={(e) => e.stopPropagation()} style={{ width: 640, maxWidth: "94vw", height: "100%", background: c.card, boxShadow: c.shadow, padding: "22px 30px 24px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 18, overflow: "auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <button onClick={onClose} style={{ ...btnLink, fontSize: 15, display: "inline-flex", alignItems: "center", gap: 6 }}>‹ Oportunidades</button>
-          <button onClick={onClose} aria-label="Fechar" style={{ width: 32, height: 32, borderRadius: 999, border: 0, background: c.fill, color: c.muted, cursor: "pointer", fontSize: 16 }}>✕</button>
+          <button onClick={safeClose} disabled={calling} style={{ ...btnLink, fontSize: 15, display: "inline-flex", alignItems: "center", gap: 6 }}>‹ Oportunidades</button>
+          <button onClick={safeClose} disabled={calling} aria-label="Fechar" style={{ width: 32, height: 32, borderRadius: 999, border: 0, background: c.fill, color: c.muted, cursor: "pointer", fontSize: 16 }}>✕</button>
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           <span style={{ fontSize: 14, color: c.muted, fontWeight: 600, display: "flex", alignItems: "center", gap: 8 }}>Oportunidade{o.nosOp ? <> · OP {o.nosOp} <CopyButton text={o.nosOp} /></> : " · sem OP"}</span>
@@ -258,9 +329,10 @@ function OppPanel({ o, photo, actions, onClose }: { o: Opportunity; photo: strin
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {pillBtn("activity", "Registar atividade", actions.activity, true)}
           {pillBtn("client", "Em cliente", actions.client)}
-          {pillBtn("call", "Ligar", actions.call)}
+          {!calling && pillBtn("call", "Ligar", () => setCalling(true))}
           {pillBtn("sheet", "Ver ficha", actions.sheet)}
         </div>
+        {calling && <OppCall o={o} actions={actions} onDone={() => { setCalling(false); setRev((x) => x + 1); onCalled(); }} />}
         <div style={{ display: "grid", gridTemplateColumns: types.length ? "1fr 1fr" : "1fr", gap: 16 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
             <span style={sectionLabel}>Detalhes</span>

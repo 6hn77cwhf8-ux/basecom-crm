@@ -220,7 +220,7 @@ export async function followUpEntry(db: Db, user: PublicUser, entryId: string, a
  * Chamada sem resultado (24 nov): ligar ao cliente durante a proposta (Em cliente). Não conta como chamada de campanha;
  * fica no histórico com a duração (ou «não atendeu») e uma nota opcional.
  */
-export async function closeCallWithoutResult(db: Db, user: PublicUser, callId: string, note?: string) {
+export async function closeCallWithoutResult(db: Db, user: PublicUser, callId: string, note?: string, opportunityId?: string) {
   const c = await db.query.calls.findFirst({ where: eq(calls.id, callId) });
   if (!c || c.userId !== user.id) throw new AuthError(404, "Chamada não encontrada.");
   if (c.savedAt) return;
@@ -228,8 +228,18 @@ export async function closeCallWithoutResult(db: Db, user: PublicUser, callId: s
   const ended = c.endedAt ?? new Date();
   const secs = Math.max(0, Math.round((ended.getTime() - c.startedAt.getTime()) / 1000));
   await db.update(calls).set({ endedAt: ended, savedAt: new Date(), effect: "client_work" }).where(eq(calls.id, callId));
-  const cur = (await db.execute(sql`select op_code as "op" from time_entries where user_id = ${user.id}::uuid and ended_at is null and state = 'client' limit 1`)).rows[0] as { op?: string } | undefined;
   const dur = c.answered === false ? "não atendeu" : `${Math.floor(secs / 60)} min ${String(secs % 60).padStart(2, "0")} s`;
+  // 02 dez: chamada feita a partir de uma oportunidade (Oportunidades › Ligar): sem resultado de campanha; a nota de
+  // feedback, se houver, conta como atividade da oportunidade (recomeça a contagem dos sete dias).
+  if (opportunityId) {
+    const o = await db.query.opportunities.findFirst({ where: eq(opportunities.id, opportunityId) });
+    if (!o || o.companyId !== c.companyId) throw new AuthError(404, "Oportunidade não encontrada.");
+    const text = note?.trim() ?? "";
+    if (text.length >= 3) await db.update(opportunities).set({ lastActivityAt: new Date() }).where(eq(opportunities.id, o.id));
+    await db.insert(companyNotes).values({ companyId: c.companyId, kind: "note", userId: user.id, text: `Chamada da oportunidade${o.nosOp ? ` · OP ${o.nosOp}` : ""} · ${dur}${text ? ` · ${text}` : ""}` });
+    return;
+  }
+  const cur = (await db.execute(sql`select op_code as "op" from time_entries where user_id = ${user.id}::uuid and ended_at is null and state = 'client' limit 1`)).rows[0] as { op?: string } | undefined;
   await db.insert(companyNotes).values({ companyId: c.companyId, kind: "note", userId: user.id, text: `Chamada durante a proposta${cur?.op ? ` · OP ${cur.op}` : ""} · ${dur}${note?.trim() ? ` · ${note.trim()}` : ""}` });
 }
 
