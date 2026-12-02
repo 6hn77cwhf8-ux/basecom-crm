@@ -499,7 +499,7 @@ function ToClient({ o, onClose, onDone }: { o: Opportunity; onClose: () => void;
 }
 
 /** Ganha (23 nov): OP e valor da venda ao cêntimo (vem da proposta; o comercial confirma ou corrige). */
-function Win({ o, onClose, onDone }: { o: Opportunity; onClose: () => void; onDone: () => void }) {
+export function Win({ o, onClose, onDone }: { o: Opportunity; onClose: () => void; onDone: () => void }) {
   const fmt = (n: number) => n.toFixed(2).replace(".", ",");
   const [types, setTypes] = useState<TypesDraft>(() => Object.fromEntries(Object.entries(o.saleTypes ?? {}).map(([k, v]) => [k, fmt(Number(v))])) as TypesDraft);
   const [op, setOp] = useState("");

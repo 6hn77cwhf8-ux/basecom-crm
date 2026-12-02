@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { formatPhone } from "@basecom/shared";
 import { api, type Catalogs, type ResultInput } from "../api";
-import { btn, btnDark, c, card, ErrorText, dialOnComputer } from "../ui";
+import { btn, btnDark, c, ErrorText, dialOnComputer, nameCase } from "../ui";
+import { CallFeedback } from "./CallFeedback";
 import { GROUPS, ResultPanel, type Group } from "./ResultPanel";
 import { useCallEnd } from "./Phone";
 import { MuteButton } from "./FloatingCall";
@@ -25,6 +26,8 @@ export function QuickCall({ company, contact, needsKind, onClose, onSaved, recei
   const [call, setCall] = useState<{ id: string; startedAt: number; viaPhone: boolean } | null>(null);
   const [endedAt, setEndedAt] = useState<number | null>(null);
   const [resultOpen, setResultOpen] = useState(false);
+  // «Outro resultado»: o resultado de campanha completo (no fim, o normal é o feedback de contacto).
+  const [full, setFull] = useState(false);
   const [group, setGroup] = useState<Group>("noanswer");
   const [queued, setQueued] = useState(false);
   const pending = useRef<ResultInput | null>(null);
@@ -71,29 +74,36 @@ export function QuickCall({ company, contact, needsKind, onClose, onSaved, recei
 
   const live = endedAt === null;
   const secs = call ? Math.floor((Date.now() - call.startedAt) / 1000) : 0;
+  // 02 dez: barra em baixo, sem fundo escuro — a ficha continua a dar para consultar durante e depois da chamada.
+  // No fim abre o feedback de contacto (nota, Ganha/Perdida); o resultado de campanha fica em «Outro resultado».
+  const dock = { position: "fixed" as const, left: "50%", bottom: 20, transform: "translateX(-50%)", zIndex: 70, width: 880, maxWidth: "94vw", maxHeight: "80vh", overflow: "auto", background: c.card, borderRadius: 22, boxShadow: c.shadow, boxSizing: "border-box" as const };
+  if (resultOpen && cat && call && endedAt !== null && !full) return (
+    <div role="dialog" aria-modal="false" aria-label={`Feedback · ${company.name}`} style={{ ...dock, padding: 10 }}>
+      <CallFeedback callId={call.id} companyId={company.id} company={nameCase(company.name)} cat={cat} onDone={onSaved} onFullResult={() => setFull(true)} />
+    </div>
+  );
   return (
-    <div role="dialog" aria-modal="true" aria-label={`Chamada para ${company.name}`} style={{ position: "fixed", inset: 0, zIndex: 70, background: "rgba(11,11,11,0.32)", display: "grid", placeItems: "center" }}>
-      <div style={{ width: 860, maxWidth: "94vw", height: resultOpen ? "86vh" : "auto", display: "flex", flexDirection: "column", gap: 12 }}>
+    <div role="dialog" aria-modal="false" aria-label={`Chamada para ${company.name}`} style={{ ...dock, padding: resultOpen ? 20 : "16px 20px" }}>
         {(!resultOpen || !cat) && (
-          <section style={{ ...card, padding: 24, display: "flex", flexDirection: "column", gap: 16, boxShadow: "0 8px 32px rgba(0,0,0,.18)" }}>
+          <section style={{ display: "flex", flexDirection: "column", gap: 12 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16 }}>
-              <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                <span style={{ fontSize: 13, fontWeight: 700, color: c.muted }}>{received ? "Chamada recebida" : "Chamada"} · {company.name}</span>
-                <span style={{ fontSize: 30, fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{formatPhone(contact.value)}</span>
-                <span style={{ fontSize: 13, color: call?.viaPhone ? c.ok : c.muted }}>
-                  {!call ? "A preparar…" : received ? "Atendida no telemóvel. Pode registar o resultado sem desligar." : call.viaPhone ? "O telemóvel está a marcar. Pode abrir o resultado sem desligar." : "Telemóvel BASECOM sem ligação: marque o número no telemóvel."}
+              <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+                <span style={{ fontSize: 13.5, fontWeight: 700, color: c.muted, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{received ? "Chamada recebida" : "Chamada"} · {nameCase(company.name)}</span>
+                <span style={{ fontSize: 26, fontWeight: 800, fontVariantNumeric: "tabular-nums", letterSpacing: "-0.4px" }}>{formatPhone(contact.value)}</span>
+                <span style={{ fontSize: 12.5, color: c.muted }}>
+                  {!call ? "A preparar…" : received ? "Atendida no telemóvel. A ficha continua disponível; no fim abre o feedback." : call.viaPhone ? "O telemóvel está a marcar. Pode consultar a ficha; no fim abre o feedback." : "Telemóvel BASECOM sem ligação: marque o número no telemóvel."}
                 </span>
               </div>
-              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <div style={{ display: "flex", gap: 8, alignItems: "center", flex: "0 0 auto" }}>
                 {!call && error && <button style={btn} onClick={onClose}>Fechar</button>}
-                {call && !received && answered !== true && <button style={btn} title="Marcada por engano ou não atendeu: fecha sem registar resultado (não conta no dia)" onClick={() => api.discardCall(call.id).then(onClose).catch((e) => setError((e as Error).message))}>Fechar sem registar</button>}
+                {call && !received && answered !== true && <button style={{ ...btn, background: "transparent" }} title="Marcada por engano ou não atendeu: fecha sem registar resultado (não conta no dia)" onClick={() => api.discardCall(call.id).then(onClose).catch((e) => setError((e as Error).message))}>Fechar sem registar</button>}
                 {call && call.viaPhone && live && <MuteButton muted={muted} onClick={() => api.phoneMute(!muted).then((r) => setMuted(r.on)).catch((e) => setError((e as Error).message))} />}
-                {call && <button style={{ ...btnDark, height: 48, padding: "0 24px", background: "var(--red)", borderColor: "var(--red)" }} onClick={hangUp}>Desligar · {mmss(secs)}</button>}
+                {call && <button style={{ ...btnDark, height: 46, padding: "0 22px", background: "var(--red)", color: "#FFFFFF" }} onClick={hangUp}>Desligar · {mmss(secs)}</button>}
               </div>
             </div>
             {call && (
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 8 }}>
-                {GROUPS.map((g) => <button key={g.id} style={{ ...btn, height: 48 }} onClick={() => openResult(g.id)}>{g.label}</button>)}
+              <div role="group" aria-label="Resultado de campanha" style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 2, padding: 3, borderRadius: 12, background: c.fill }}>
+                {GROUPS.map((g) => <button key={g.id} style={{ height: 34, border: 0, borderRadius: 9, background: "transparent", color: c.muted, cursor: "pointer", fontFamily: "inherit", fontSize: 13.5, fontWeight: 600 }} onClick={() => { setFull(true); openResult(g.id); }}>{g.label}</button>)}
               </div>
             )}
             <ErrorText>{error}</ErrorText>
@@ -103,9 +113,8 @@ export function QuickCall({ company, contact, needsKind, onClose, onSaved, recei
           <ResultPanel walletKind={company.walletKind} cat={cat} group={group} onGroup={setGroup} busy={busy} error={error} endedAt={endedAt ?? Date.now()} needsKind={needsKind}
             live={live ? { secs, queued, onHangUp: () => { hangUp(); } } : undefined}
             company={{ id: company.id, name: company.name, nif: company.nif, phone: formatPhone(contact.value) }}
-            backLabel="Voltar à chamada" onBack={() => setResultOpen(false)} onSave={save} />
+            backLabel={live ? "Voltar à chamada" : "Voltar ao feedback"} onBack={() => { if (live) { setResultOpen(false); setFull(false); } else setFull(false); }} onSave={save} />
         )}
-      </div>
     </div>
   );
 }

@@ -240,7 +240,9 @@ export async function closeCallWithoutResult(db: Db, user: PublicUser, callId: s
     return;
   }
   const cur = (await db.execute(sql`select op_code as "op" from time_entries where user_id = ${user.id}::uuid and ended_at is null and state = 'client' limit 1`)).rows[0] as { op?: string } | undefined;
-  await db.insert(companyNotes).values({ companyId: c.companyId, kind: "note", userId: user.id, text: `Chamada durante a proposta${cur?.op ? ` · OP ${cur.op}` : ""} · ${dur}${note?.trim() ? ` · ${note.trim()}` : ""}` });
+  // 02 dez: fora do «Em cliente» (Agenda, ficha, recebida) é uma chamada com nota de feedback, sem resultado de campanha.
+  const what = cur ? `Chamada durante a proposta${cur.op ? ` · OP ${cur.op}` : ""}` : "Chamada · feedback";
+  await db.insert(companyNotes).values({ companyId: c.companyId, kind: "note", userId: user.id, text: `${what} · ${dur}${note?.trim() ? ` · ${note.trim()}` : ""}` });
 }
 
 export async function releaseEntry(db: Db, user: PublicUser, entryId: string) {
@@ -272,7 +274,8 @@ export async function startCall(db: Db, user: PublicUser, input: { companyId: st
     campaignId = e.campaignId;
     // Preview (clientes atuais): antes de ligar, o comercial confirma que consultou a NOS.
     const k = await db.query.campaigns.findFirst({ where: eq(campaigns.id, e.campaignId) });
-    if (k?.dialMode === "preview" && !input.consultedNos) throw new AuthError(400, "Confirme «Consultei a NOS» antes de ligar.");
+    // 02 dez: só no ecrã Ligar (onde existe a caixa); da Agenda/ficha a chamada liga-se à entrada sem esta confirmação.
+    if (k?.dialMode === "preview" && ["new", "current"].includes(input.source) && !input.consultedNos) throw new AuthError(400, "Confirme «Consultei a NOS» antes de ligar.");
     await db.update(campaignEntries).set({ lockedBy: user.id, lockedUntil: minutes(LOCK_MINUTES * 3) }).where(eq(campaignEntries.id, e.id));
   }
   // Religar a mesma empresa antes de guardar o resultado (18 nov): a chamada anterior conta como a mesma (não entra no rating)

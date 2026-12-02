@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatPhone } from "@basecom/shared";
 import { api, type CompanyDetail, type Contact, type User } from "../api";
 import { btn, btnDark, btnLink, c, card, Chip, ContactAction, CopyButton, ErrorText, fmtDate, fmtDateTime, fmtEur, input, nameCase, RowMenu, sectionLabel, segItem, segWrap } from "../ui";
@@ -50,12 +50,15 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
   // Ligar pela app BASECOM do telemóvel (botão «Ligar» e números da ficha).
   const [oppsKey, setOppsKey] = useState(0);
   const [calling, setCalling] = useState<{ id: string; value: string } | null>(null);
+  // 02 dez: com uma chamada aberta (barra em baixo), a ficha não fecha — senão perdia-se o registo da chamada.
+  const callingRef = useRef(calling); callingRef.current = calling;
+  const safeClose = () => { if (!callingRef.current) onClose(); };
   const [dialog, setDialog] = useState<"transfer" | "kind" | "dnc" | "undnc" | "opp" | "delete" | "address" | "message" | "former" | "l2b" | null>(null);
   const load = () => api.company(id).then(setD).catch((e) => setError(e.message));
   useEffect(() => { setD(null); setTab("resumo"); load(); }, [id]);
   const after = () => { setDialog(null); load(); };
   useEffect(() => {
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") safeClose(); };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, [onClose]);
@@ -76,12 +79,12 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
 
   return (
     <div role="dialog" aria-modal="true" aria-label={co?.name ?? "Ficha da empresa"} style={{ position: "fixed", inset: 0, zIndex: 50, display: "flex" }}>
-      <div onClick={onClose} style={{ flex: 1, background: "rgba(0,0,0,0.28)" }} />
+      <div onClick={safeClose} style={{ flex: 1, background: "rgba(0,0,0,0.28)" }} />
       {/* Design v2 (maqueta «Ficha da empresa»): painel lateral branco que entra pela direita. */}
       <aside style={{ width: "min(1040px, 74vw)", background: c.card, boxShadow: c.shadow, overflow: "auto", padding: "26px 40px 32px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 18 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <button onClick={onClose} style={{ ...btnLink, fontSize: 15 }}>‹ Voltar</button>
-          <button onClick={onClose} aria-label="Fechar" style={{ width: 32, height: 32, borderRadius: 999, border: 0, background: c.fill, color: c.muted, cursor: "pointer", fontSize: 15 }}>✕</button>
+          <button onClick={safeClose} disabled={!!calling} title={calling ? "Termine primeiro a chamada" : undefined} style={{ ...btnLink, fontSize: 15 }}>‹ Voltar</button>
+          <button onClick={safeClose} disabled={!!calling} aria-label="Fechar" style={{ width: 32, height: 32, borderRadius: 999, border: 0, background: c.fill, color: c.muted, cursor: "pointer", fontSize: 15 }}>✕</button>
         </div>
         <ErrorText>{error}</ErrorText>
         {!co ? <p style={{ color: c.muted }}>A carregar…</p> : (

@@ -8,6 +8,7 @@ import { ResultPanel, type Group } from "./ResultPanel";
 import { useCallEnd } from "./Phone";
 import { DatePicker } from "./DatePicker";
 import { MessageDialog } from "./MessageDialog";
+import { CallFeedback } from "./CallFeedback";
 
 const ORIGIN: Record<string, string> = { call: "da chamada", manual: "manual" };
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
@@ -28,7 +29,7 @@ export function Agenda({ me, onOpenCompany }: { me: User; onOpenCompany: (id: st
   const [cat, setCat] = useState<Catalogs | null>(null);
   const [error, setError] = useState("");
   const [dialog, setDialog] = useState<{ kind: "new" } | { kind: "reschedule" | "cancel" | "done" | "message"; t: AgendaTask } | null>(null);
-  const [calling, setCalling] = useState<{ t: AgendaTask; callId: string; phone: string | null; ended: number | null; group: Group; needsKind: boolean } | null>(null);
+  const [calling, setCalling] = useState<{ t: AgendaTask; callId: string; phone: string | null; ended: number | null; group: Group; needsKind: boolean; full?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState("all");
   const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -85,7 +86,7 @@ export function Agenda({ me, onOpenCompany }: { me: User; onOpenCompany: (id: st
     const t = calling.t;
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 12, height: "100%", minHeight: 0 }}>
-        <PageHeader eyebrow="Agenda · chamada" title={t.company} />
+        <PageHeader eyebrow="Agenda · chamada" title={nameCase(t.company)} />
         {calling.ended === null ? (
           <section style={{ ...card, padding: 24, display: "flex", gap: 24, alignItems: "center", flexWrap: "wrap" }}>
             <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}>
@@ -96,10 +97,14 @@ export function Agenda({ me, onOpenCompany }: { me: User; onOpenCompany: (id: st
             <button style={btn} onClick={() => onOpenCompany(t.companyId)}>Abrir ficha</button>
             <button style={{ ...btnDark, height: 52, padding: "0 30px", fontSize: 16, background: c.danger, color: "#FFFFFF" }} onClick={hangUp}>Desligar</button>
           </section>
+        ) : !calling.full ? (
+          // 02 dez: no fim, feedback de contacto (nota, próximo contacto, Ganha/Perdida); o resultado de campanha fica em «Outro resultado».
+          <CallFeedback callId={calling.callId} companyId={t.companyId} company={nameCase(t.company)} task={t} cat={cat}
+            onDone={() => { setCalling(null); load(); }} onFullResult={() => setCalling({ ...calling, full: true })} />
         ) : (
           <ResultPanel cat={cat} group={calling.group} onGroup={(g) => setCalling({ ...calling, group: g })} busy={busy} error={error} endedAt={calling.ended}
             needsKind={calling.needsKind} company={{ id: t.companyId, name: t.company, nif: t.nif, phone: calling.phone ? formatPhone(calling.phone) : undefined }}
-            onBack={() => setCalling({ ...calling, ended: null })} onSave={save} />
+            backLabel="Voltar ao feedback" onBack={() => setCalling({ ...calling, full: false })} onSave={save} />
         )}
         <ErrorText>{error}</ErrorText>
       </div>
