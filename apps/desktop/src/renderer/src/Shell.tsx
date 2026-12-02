@@ -226,11 +226,15 @@ const hhmm = (iso: string) => {
  */
 function MyDayPanel({ onAgenda, onOpps, onOpenCompany }: { onAgenda: () => void; onOpps: () => void; onOpenCompany: (id: string) => void }) {
   const [d, setD] = useState<MyDay | null>(null);
+  const [loadedAt, setLoadedAt] = useState(Date.now());
+  const [, tick] = useState(0);
   useEffect(() => {
-    const load = () => api.myDay().then(setD).catch(() => undefined);
+    const load = () => api.myDay().then((x) => { setD(x); setLoadedAt(Date.now()); }).catch(() => undefined);
     load();
     const t = setInterval(load, 30_000);
-    return () => clearInterval(t);
+    // O tempo de trabalho sobe a cada minuto, entre leituras.
+    const k = setInterval(() => tick((x) => x + 1), 15_000);
+    return () => { clearInterval(t); clearInterval(k); };
   }, []);
   const box = { background: c.card, borderRadius: 18, padding: "16px 18px", boxShadow: "0 1px 2px rgba(0,0,0,.05)", display: "flex", flexDirection: "column" as const, gap: 10 };
   const lab = { fontSize: 12.5, fontWeight: 700, letterSpacing: ".04em", textTransform: "uppercase" as const, color: c.muted };
@@ -275,10 +279,25 @@ function MyDayPanel({ onAgenda, onOpps, onOpenCompany }: { onAgenda: () => void;
           <span style={{ fontSize: 12.5, color: c.faint }}>{d.effective} atendida{d.effective === 1 ? "" : "s"} · {d.refusals ?? 0} recusa{d.refusals === 1 ? "" : "s"} · {d.incoming.received} recebida{d.incoming.received === 1 ? "" : "s"}{d.incoming.toReturn > 0 ? ` · ${d.incoming.toReturn} por retribuir` : ""}</span>
         </div>
         <div style={box}>
-          <span style={lab}>{d.ponto.expectedExit ? "Saída prevista" : "Tempo de login"}</span>
-          <span style={{ ...big, fontSize: 40, lineHeight: "44px" }}>{d.ponto.expectedExit ? new Date(d.ponto.expectedExit).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) : fmtHours(d.loggedIn)}</span>
+          {/* 02 dez: conta para cima — do 0 até às horas previstas do dia (8:00); se passar, continua a contar. */}
+          {(() => {
+            const open = !!d.ponto.expectedExit;
+            const worked = d.ponto.presenceSeconds + (open ? Math.max(0, Math.floor((Date.now() - loadedAt) / 1000)) : 0);
+            const goal = d.ponto.expectedSeconds;
+            const over = goal > 0 && worked >= goal;
+            const hm = (x: number) => `${Math.floor(x / 3600)}:${String(Math.floor((x % 3600) / 60)).padStart(2, "0")}`;
+            return <>
+              <span style={lab}>Tempo de trabalho</span>
+              <span style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
+                <span style={{ ...big, fontSize: 40, lineHeight: "44px" }}>{hm(worked)}</span>
+                {goal > 0 && <span style={small}>de {hm(goal)}</span>}
+              </span>
+              {goal > 0 && <span aria-hidden="true" style={{ height: 5, borderRadius: 999, background: c.fill, overflow: "hidden" }}><span style={{ display: "block", height: 5, width: `${Math.min(100, (worked / goal) * 100)}%`, background: over ? c.ok : c.accent }} /></span>}
+              {over && <span style={{ fontSize: 12.5, color: c.ok, fontWeight: 700 }}>Horas do dia cumpridas · +{hm(worked - goal)}</span>}
+            </>;
+          })()}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
-            <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span style={small}>Saldo</span><b style={{ fontSize: 16, color: d.ponto.balanceSeconds < 0 ? c.danger : c.ink, fontVariantNumeric: "tabular-nums" }}>{fmtBalance(d.ponto.balanceSeconds)}</b></span>
+            <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span style={small}>Entrada</span><b style={{ fontSize: 16, fontVariantNumeric: "tabular-nums" }}>{d.ponto.entrada ? new Date(d.ponto.entrada).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" }) : "—"}</b></span>
             <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span style={small}>Intervalo</span><b style={{ fontSize: 16, color: d.breakUsed > d.breakLimit ? c.danger : c.ink, fontVariantNumeric: "tabular-nums" }}>{Math.round(d.breakUsed / 60)}/{Math.round(d.breakLimit / 60)} min</b>
               <span aria-hidden="true" style={{ height: 3, borderRadius: 999, background: c.fill, overflow: "hidden" }}><span style={{ display: "block", height: 3, width: `${Math.min(100, (d.breakUsed / Math.max(1, d.breakLimit)) * 100)}%`, background: d.breakUsed > d.breakLimit ? c.danger : c.accent }} /></span></span>
             <span style={{ display: "flex", flexDirection: "column", gap: 2 }}><span style={small}>{d.supportSeconds > 0 ? "Apoio" : "Em cliente"}</span><b style={{ fontSize: 16, fontVariantNumeric: "tabular-nums" }}>{mins(d.supportSeconds > 0 ? d.supportSeconds : d.clientSeconds)}</b></span>

@@ -342,7 +342,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
 
       {!client && cur && cat && (phase === "ready" || phase === "calling" || phase === "loading" || phase === "review") && (
         /* Script e feedback anterior à esquerda; à direita, o cliente com o telefone em baixo (mais espaço para o cliente). */
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 360px", gridTemplateRows: "minmax(0, 1fr) minmax(0, 1fr)", gap: 12, flex: 1, minHeight: 0 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 360px", gridTemplateRows: "minmax(0, 1.7fr) minmax(0, 1fr)", gap: 12, flex: 1, minHeight: 0 }}>
           <div style={{ display: "contents" }}>
             <section style={{ ...card, gridColumn: 1, gridRow: 1, padding: "28px 36px", display: "flex", flexDirection: "column", gap: 18, minHeight: 0, overflow: "auto" }}>
               <div style={{ width: "100%", maxWidth: 980, display: "flex", flexDirection: "column", gap: 18 }}>
