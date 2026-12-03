@@ -5,7 +5,9 @@ import { campaignEntries, campaigns, companies, companyContacts, users } from ".
 import { toPublic } from "../auth/service.js";
 import { createCampaign } from "../campaigns/service.js";
 import { getSetting, setSetting } from "../settings.js";
-import { nextEntry } from "./service.js";
+import { dropPriorityTags, nextEntry } from "./service.js";
+import { companyNotes } from "../db/schema.js";
+import { eq } from "drizzle-orm";
 
 const url = process.env.DATABASE_URL;
 
@@ -65,5 +67,15 @@ describe.skipIf(!url)("03 dez: tags prioritárias passam à frente de tudo", () 
     expect(n.campaign.id).toBe(kMJ);
     const entries = await db.select().from(campaignEntries).where(inArray(campaignEntries.companyId, [nova]));
     expect(entries[0]!.lockedBy).toBe(ana.id);
+
+    // Ainda por trabalhar (ex.: «Não atende», nova tentativa): a tag fica.
+    expect(await dropPriorityTags(db, ana.id, nova, entries[0]!.id, "Não atendeu")).toBe(false);
+    // Fechou na campanha (ex.: Recusa): a tag sai e fica no histórico.
+    await db.update(campaignEntries).set({ status: "done" }).where(eq(campaignEntries.id, entries[0]!.id));
+    expect(await dropPriorityTags(db, ana.id, nova, entries[0]!.id, "Recusa")).toBe(true);
+    const co = (await db.select().from(companies).where(eq(companies.id, nova)))[0]!;
+    expect(co.tags).not.toContain(prioTag);
+    const notes = await db.select().from(companyNotes).where(eq(companyNotes.companyId, nova));
+    expect(notes.some((n) => n.text === `Saiu da prioridade (${prioTag}) · Recusa`)).toBe(true);
   });
 });

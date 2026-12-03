@@ -92,7 +92,7 @@ function TagSettingsSection() {
       </div>
       {/* 03 dez: tags prioritárias — passam à frente de tudo no Ligar. */}
       <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "6px 0 10px", borderBottom: `1px solid ${c.line}`, fontSize: 14 }}>
-        <span>Tags prioritárias<span style={{ display: "block", fontSize: 12, color: c.muted }}>As empresas com uma destas tags passam à frente de tudo no Ligar (incluindo callbacks), para todas as comerciais em «A trabalhar», seja qual for a campanha onde estão. A empresa tem de estar numa campanha ativa (ex.: MJ, pelo filtro de tags). As tentativas seguintes continuam prioritárias até haver resultado.</span></span>
+        <span>Tags prioritárias<span style={{ display: "block", fontSize: 12, color: c.muted }}>As empresas com uma destas tags passam à frente de tudo no Ligar (incluindo callbacks), para todas as comerciais em «A trabalhar», seja qual for a campanha onde estão. A empresa tem de estar numa campanha ativa (ex.: MJ, pelo filtro de tags). As tentativas seguintes continuam prioritárias; quando a empresa fecha na campanha (Recusa, Venda, Proposta, tentativas esgotadas…), a tag sai sozinha da ficha e fica registado no histórico.</span></span>
         <input style={input} aria-label="Tags prioritárias" placeholder="Ex.: Empresa nova" value={prio} onChange={(e) => { setSaved(false); setPrio(e.target.value); }} />
       </div>
       {groups.map((g, i) => (

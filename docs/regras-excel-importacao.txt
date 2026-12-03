@@ -146,7 +146,10 @@ A empresa é atualizada, MAS o que foi trabalhado no CRM fica protegido:
   (ex.: MJ) tem de a ter no filtro de tags, para as empresas entrarem nela.
 - No Ligar, estas empresas passam à frente de tudo (incluindo callbacks),
   para todas as comerciais em «A trabalhar». As tentativas seguintes
-  continuam prioritárias até haver resultado.
+  (ex.: «Não atende») continuam prioritárias.
+- Quando a empresa fecha na campanha (Recusa, Venda, Proposta, tentativas
+  esgotadas, número errado…), a tag prioritária SAI sozinha da ficha e
+  fica no histórico: «Saiu da prioridade (Empresa nova) · Recusa».
 
 ==================================================================
 8. PASSOS E SEGURANÇA

@@ -623,7 +623,27 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
   if (resultSeconds > alertAt) await notifyLeadOrAdmin(db, user.id, { kind: "result_late", companyId: co.id, text: `${user.name} registou o resultado de ${co.name} em ${resultSeconds} s (aviso a partir de ${alertAt} s).` });
   // Proposta ou venda: começa logo o tempo «Em cliente» (sem limite; alertas ao Chefe de Equipa).
   if (workKind) { await startClient(db, user, { companyId: co.id, kind: workKind, opCode: input.opCode! }); summary.push(`Em cliente · OP ${input.opCode!.trim()}`); }
+  // 03 dez: a empresa fechou na campanha (deixou de estar por trabalhar) → as tags prioritárias saem da ficha, com registo.
+  if (call.entryId && await dropPriorityTags(db, user.id, co.id, call.entryId, outcome.label)) summary.push("Saiu da prioridade");
   return { outcome: outcome.label, resultSeconds, summary, clientWork: !!workKind };
+}
+
+/**
+ * Tags prioritárias (03 dez): quando a entrada da campanha fecha (resultado que a tira da fila, tentativas esgotadas,
+ * número errado…), a empresa deixa de ser prioritária — as tags prioritárias saem e fica a nota no histórico.
+ * Enquanto houver tentativas por fazer (entrada «pending»), a tag fica.
+ */
+export async function dropPriorityTags(db: Db, userId: string, companyId: string, entryId: string, why: string) {
+  const prio = (await getSetting(db, "tags")).priorityTags ?? [];
+  if (!prio.length) return false;
+  const e = await db.query.campaignEntries.findFirst({ where: eq(campaignEntries.id, entryId) });
+  if (!e || e.status === "pending") return false;
+  const co = await db.query.companies.findFirst({ where: eq(companies.id, companyId), columns: { tags: true } });
+  const had = (co?.tags ?? []).filter((t) => prio.includes(t));
+  if (!had.length) return false;
+  await db.update(companies).set({ tags: (co!.tags ?? []).filter((t) => !prio.includes(t)), updatedAt: new Date() }).where(eq(companies.id, companyId));
+  await db.insert(companyNotes).values({ companyId, kind: "note", userId, text: `Saiu da prioridade (${had.join(", ")}) · ${why}` });
+  return true;
 }
 
 /** Tarefas abertas do comercial (Agenda): atrasadas primeiro. */
