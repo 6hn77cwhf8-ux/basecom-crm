@@ -19,7 +19,7 @@ export function ImportWizard({ onBack }: { onBack: () => void }) {
   const [mapping, setMapping] = useState<Record<string, string>>({});
   const [trial, setTrial] = useState(false);
   const [summary, setSummary] = useState<PreviewSummary | null>(null);
-  const [done, setDone] = useState<{ number: number; created: number; updated: number } | null>(null);
+  const [done, setDone] = useState<{ number: number; created: number; updated: number; inCampaigns?: number } | null>(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -126,7 +126,7 @@ export function ImportWizard({ onBack }: { onBack: () => void }) {
       {done && (
         <section role="status" style={{ ...card, padding: 20, borderColor: c.ink }}>
           <h2 data-testid="lote-gravado" style={{ margin: "0 0 6px", fontSize: 18 }}>Lote {done.number} gravado</h2>
-          <p style={{ margin: 0, fontSize: 14 }}>{fmtInt(done.created)} empresas novas e {fmtInt(done.updated)} atualizadas. Se algo não estiver certo, pode anular o lote inteiro na lista abaixo.</p>
+          <p style={{ margin: 0, fontSize: 14 }}>{fmtInt(done.created)} empresas novas e {fmtInt(done.updated)} atualizadas.{done.inCampaigns ? ` ${fmtInt(done.inCampaigns)} entraram logo nas campanhas ativas.` : ""} Se algo não estiver certo, pode anular o lote inteiro na lista abaixo.</p>
         </section>
       )}
 

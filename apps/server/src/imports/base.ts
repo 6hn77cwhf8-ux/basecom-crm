@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { refillActiveCampaigns } from "../campaigns/service.js";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import {
   cleanNif, isValidNif, normalizeCompanyName, normalizeOperator, normalizePhone, splitHistory, splitSalutation, toEuros, toIsoDate,
@@ -498,7 +499,9 @@ export async function commitBase(db: Db, userId: string, batchId: string) {
     await tx.update(importBatches).set({ status: "committed", committedAt: new Date(), summary: { ...(batch.summary as object), committed: counts } }).where(eq(importBatches.id, batchId));
     await tx.insert(auditLog).values({ userId, action: "importacao_gravada", entity: "import_batch", entityId: batchId, details: `Lote ${batch.number}: ${counts.created} novas, ${counts.updated} atualizadas` });
   });
-  return { number: batch.number, ...counts };
+  // 03 dez: as empresas acabadas de importar entram logo nas campanhas ativas (ex.: «Empresa nova» na MJ).
+  const inCampaigns = await refillActiveCampaigns(db);
+  return { number: batch.number, ...counts, inCampaigns };
 }
 
 async function insertChildren(tx: Db, items: { id: string; d: Staged; known: Set<string>; knownNotes: Set<string>; notesOnly?: boolean }[], batchId: string, userId: string) {

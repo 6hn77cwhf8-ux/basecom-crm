@@ -2,7 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import ExcelJS from "exceljs";
 import { eq, inArray, sql } from "drizzle-orm";
 import { createDb } from "../db/client.js";
-import { companies, companyContacts, companyNotes, importBatches, users } from "../db/schema.js";
+import { campaignEntries, campaigns, companies, companyContacts, companyNotes, importBatches, users } from "../db/schema.js";
+import { createCampaign } from "../campaigns/service.js";
 import { editAddress } from "../companies/wallet.js";
 import { toPublic } from "../auth/service.js";
 import { dropCampaignTagsOnSale, setCompanyTags } from "../companies/tags.js";
@@ -261,5 +262,26 @@ describe.skipIf(!url)("importação da base de empresas", () => {
     await commitBase(db, adminId, up.id);
     const rows = await db.select().from(companies).where(inArray(companies.nif, [n(8), n(9)]));
     expect(Object.fromEntries(rows.map((r) => [r.nif, r.foundedOn]))).toEqual({ [n(8)]: "2026-12-02", [n(9)]: "2026-12-01" });
+  });
+
+  it("03 dez: as empresas importadas entram logo nas campanhas ativas que as apanham (sem «Atualizar lista»)", async () => {
+    const admin = toPublic((await db.select().from(users).where(eq(users.id, adminId)))[0]!);
+    const k = await createCampaign(db, admin, { name: `Novas ${tag}`, mode: "new", script: "", filters: { districts: [`DN ${tag}`] }, memberIds: [sellerId] });
+    try {
+      const wb = new ExcelJS.Workbook();
+      const ws = wb.addWorksheet("NN");
+      ws.addRow(["NIF da Empresa", "Nome da Empresa", "Tipo de Conta", "Distrito", "Contacto 1", "Tags"]);
+      ws.addRow([n(6), "Recém Lda", "Prospeto", `DN ${tag}`, "913600001", "Empresa nova"]);
+      const up = await uploadBase(db, adminId, "auto.xlsx", Buffer.from(await wb.xlsx.writeBuffer()));
+      batches.push(up.id);
+      await previewBase(db, adminId, up.id, { sheets: { NN: "import" }, mapping: DEFAULT_MAPPING, limit: null });
+      const r = await commitBase(db, adminId, up.id);
+      expect(r.inCampaigns).toBeGreaterThanOrEqual(1);
+      const co = (await db.select().from(companies).where(eq(companies.nif, n(6))))[0]!;
+      const e = await db.select().from(campaignEntries).where(eq(campaignEntries.companyId, co.id));
+      expect(e.map((x) => x.campaignId)).toContain(k.id);
+    } finally {
+      await db.delete(campaigns).where(eq(campaigns.id, k.id));
+    }
   });
 });

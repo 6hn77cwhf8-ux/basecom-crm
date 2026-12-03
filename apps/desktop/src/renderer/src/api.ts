@@ -298,7 +298,7 @@ export const api = {
   previewImport: (id: string, body: { sheets: Record<string, SheetAction>; mapping: Record<string, string>; limit: number | null }) =>
     call<{ id: string; number: number; summary: PreviewSummary }>(`/imports/${id}/preview`, { method: "POST", body: JSON.stringify(body) }),
   importRows: (id: string, q: { result?: string; search?: string; offset?: number; limit?: number }) => call<{ total: number; rows: ImportRow[] }>(`/imports/${id}/rows${qs(q)}`),
-  commitImport: (id: string, code: string) => call<{ number: number; created: number; updated: number }>(`/imports/${id}/commit`, { method: "POST", body: JSON.stringify({ code }) }),
+  commitImport: (id: string, code: string) => call<{ number: number; created: number; updated: number; inCampaigns?: number }>(`/imports/${id}/commit`, { method: "POST", body: JSON.stringify({ code }) }),
   revertImport: (id: string, code: string) => call<{ number: number }>(`/imports/${id}/revert`, { method: "POST", body: JSON.stringify({ code }) }),
   discardImport: (id: string) => call(`/imports/${id}/discard`, { method: "POST", body: "{}" }),
 };

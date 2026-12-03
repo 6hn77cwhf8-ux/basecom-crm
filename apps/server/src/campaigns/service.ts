@@ -203,6 +203,21 @@ export async function refreshCampaign(db: Db, by: PublicUser, id: string, takeFr
   return { added };
 }
 
+/**
+ * 03 dez: depois de uma importação, as campanhas ativas recebem logo as empresas novas que cumprem os filtros
+ * (antes só entravam com «Atualizar lista»). Devolve o total acrescentado.
+ */
+export async function refillActiveCampaigns(db: Db) {
+  const ks = await db.select().from(campaigns).where(eq(campaigns.status, "active"));
+  let added = 0;
+  for (const k of ks) {
+    if ((k.filters as { system?: string } | null)?.system) continue;
+    const members = (await db.select({ id: campaignMembers.userId }).from(campaignMembers).where(eq(campaignMembers.campaignId, k.id))).map((m) => m.id);
+    added += await fillEntries(db, k.id, filtersSchema.parse(k.filters), members);
+  }
+  return added;
+}
+
 /** Campanhas visíveis: o Administrador vê todas; os outros, as atribuídas. */
 export async function listCampaigns(db: Db, by: PublicUser) {
   const mine = by.role === "admin" ? sql`true` : sql`exists (select 1 from campaign_members m where m.campaign_id = k.id and m.user_id = ${by.id}::uuid)`;
