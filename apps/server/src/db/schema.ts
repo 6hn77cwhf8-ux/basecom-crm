@@ -162,6 +162,8 @@ export const companies = pgTable("companies", {
   /** Campanha NBO do portal, com a oferta («Campanha — Oferta»). */
   nboCampaign: text("nbo_campaign"),
   /** Tags da base (23 nov): as de campanha (lista nas Configurações) e as de origem (ex.: «Nome via nif.pt»). */
+  /** 03 dez: data de constituição da empresa (coluna «Data de constituição» do Excel): o comercial vê-a na ficha e no Ligar. */
+  foundedOn: date("founded_on"),
   tags: text("tags").array().notNull().default([]),
   /** 03 dez: tags que o CRM tirou (venda, fim da prioridade, Administrador): uma importação não as volta a pôr. */
   tagsRemoved: text("tags_removed").array().notNull().default([]),

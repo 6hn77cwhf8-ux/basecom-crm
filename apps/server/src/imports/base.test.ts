@@ -248,4 +248,18 @@ describe.skipIf(!url)("importação da base de empresas", () => {
     expect((await db.select().from(companies).where(eq(companies.id, co.id)))[0]!.tagsRemoved).toEqual([]);
     await db.execute(sql`delete from company_notes where company_id = ${co.id}`);
   });
+
+  it("03 dez: lê a coluna «Data de constituição» (data do Excel ou dd/mm/aaaa)", async () => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("NN");
+    ws.addRow(["NIF da Empresa", "Nome da Empresa", "Tipo de Conta", "Data de constituição", "Contacto 1", "Tags"]);
+    ws.addRow([n(8), "Nova Um Lda", "Prospeto", new Date(Date.UTC(2026, 11, 2)), "913800001", "MJ, Empresa nova"]);
+    ws.addRow([n(9), "Nova Dois Lda", "Prospeto", "01/12/2026", "913800002", "MJ, Empresa nova"]);
+    const up = await uploadBase(db, adminId, "novas.xlsx", Buffer.from(await wb.xlsx.writeBuffer()));
+    batches.push(up.id);
+    await previewBase(db, adminId, up.id, { sheets: { NN: "import" }, mapping: DEFAULT_MAPPING, limit: null });
+    await commitBase(db, adminId, up.id);
+    const rows = await db.select().from(companies).where(inArray(companies.nif, [n(8), n(9)]));
+    expect(Object.fromEntries(rows.map((r) => [r.nif, r.foundedOn]))).toEqual({ [n(8)]: "2026-12-02", [n(9)]: "2026-12-01" });
+  });
 });

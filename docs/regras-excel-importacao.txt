@@ -47,6 +47,9 @@ Morada
   Distrito ..................... Distrito
 
 Empresa
+  Data de constituição ......... Data em que a empresa foi constituída
+                                 (data do Excel ou dd/mm/aaaa). Aparece na
+                                 ficha e no Ligar: «constituída há 2 dias».
   Dimensão da Empresa .......... Ex.: Micro, PME
   Nº de Colaboradores .......... Escalão (ex.: 1-9)
   Setor / Setor (CAE agregado) . Setor
@@ -146,6 +149,14 @@ A empresa é atualizada, MAS o que foi trabalhado no CRM fica protegido:
 - Em Configurações › Tags › «Tags prioritárias» escreve-se a tag
   (ex.: «Empresa nova»).
 - No Excel, as empresas novas levam essa tag na coluna «Tags».
+  Exemplo da célula Tags: «MJ, Empresa nova»
+    · Empresa nova = passa à frente no Ligar (tag prioritária)
+    · MJ           = entra na campanha MJ (se a campanha MJ escolher pela
+                     tag «MJ»; se o filtro dela já tiver «Empresa nova»,
+                     basta essa)
+- Levam também a coluna «Data de constituição».
+- A ordem das colunas não interessa: o CRM lê pelo nome do cabeçalho.
+  Sugestão: pôr «Data de constituição» logo a seguir a «Nome da Empresa».
 - A tag tem de estar também na lista de tags de campanha, e a campanha
   (ex.: MJ) tem de a ter no filtro de tags, para as empresas entrarem nela.
 - No Ligar, estas empresas passam à frente de tudo (incluindo callbacks),

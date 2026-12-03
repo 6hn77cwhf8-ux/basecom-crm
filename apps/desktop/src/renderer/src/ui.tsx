@@ -223,3 +223,13 @@ export function RowMenu({ label, items }: { label: string; items: [string, () =>
   );
 }
 
+
+/** «há 3 dias», «hoje», «há 2 meses» — a partir da data de constituição (aaaa-mm-dd). */
+export function foundedAgo(d: string) {
+  const days = Math.floor((Date.now() - new Date(`${d}T00:00:00`).getTime()) / 86_400_000);
+  if (days <= 0) return "hoje";
+  if (days === 1) return "ontem";
+  if (days < 60) return `há ${days} dias`;
+  const m = Math.floor(days / 30.44);
+  return m < 24 ? `há ${m} meses` : `há ${Math.floor(m / 12)} anos`;
+}

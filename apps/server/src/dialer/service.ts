@@ -146,7 +146,7 @@ async function buildView(db: Db, user: PublicUser, co: typeof companies.$inferSe
     callback: isCallback ? { kind: e!.lastOutcome === "followup_call" ? "followup" : "callback", campaign: k?.filters && (k.filters as { system?: string }).system ? null : k?.name ?? null, by: cbBy, at: e!.nextAt?.toISOString() ?? null } : null,
     entry: e ? { id: e.id, attempts: e.attempts, lastOutcome: e.lastOutcome, assignedToMe: e.assignedTo === user.id } : { id: "", attempts: 0, lastOutcome: null, assignedToMe: false },
     campaign: k ? { id: k.id, name: k.name, mode: k.mode, dialMode: k.dialMode } : { id: "", name: "Sem campanha", mode: co.accountType === "client" ? "current" : "new", dialMode: "power" },
-    company: { id: co.id, name: co.name, nif: co.nif, accountType: co.accountType, walletKind: co.walletKind, owner, municipality: co.municipality, operator: co.operator, loyaltyEnd: co.loyaltyEnd, l2bMonthly: co.l2bMonthly, district: co.district, loyaltyMonths: co.loyaltyMonths, walletKindConfirmed: co.walletKindConfirmed,
+    company: { id: co.id, name: co.name, nif: co.nif, accountType: co.accountType, walletKind: co.walletKind, owner, municipality: co.municipality, operator: co.operator, loyaltyEnd: co.loyaltyEnd, l2bMonthly: co.l2bMonthly, district: co.district, loyaltyMonths: co.loyaltyMonths, walletKindConfirmed: co.walletKindConfirmed, foundedOn: co.foundedOn,
       needsKind: co.accountType === "client" && !co.ownerId && !co.walletKindConfirmed },
     phone: phones[0] ? { id: phones[0].id, value: phones[0].value, type: phones[0].phoneType } : null,
     otherPhones: phones.slice(1).map((p) => ({ id: p.id, value: p.value, type: p.phoneType })),

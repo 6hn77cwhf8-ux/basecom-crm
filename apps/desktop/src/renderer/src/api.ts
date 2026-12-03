@@ -31,7 +31,7 @@ export type Note = { id: string; kind: string; text: string; at: string; user: s
 export type CompanyDetail = {
   company: CompanyRow & { size: string | null; employeesBand: string | null; l2bMonthly: string | null; address: string | null; postalCode: string | null; economicGroup: string | null; lastSourceYear: number | null; sources: string | null; createdAt: string; updatedAt: string;
     annualRevenue: string | null; locationsPotential: string | null; rgu: Record<string, number> | null; product: string | null; technology: string | null;
-    loyaltyMonths: number | null; portalStatus: string | null; nosExitMonth: string | null; nboCampaign: string | null; tags?: string[]; addressEditedAt: string | null; contactsLockedAt: string | null; dissatisfiedUntil?: string | null; l2bEditedAt?: string | null };
+    loyaltyMonths: number | null; portalStatus: string | null; nosExitMonth: string | null; nboCampaign: string | null; foundedOn?: string | null; tags?: string[]; addressEditedAt: string | null; contactsLockedAt: string | null; dissatisfiedUntil?: string | null; l2bEditedAt?: string | null };
   contacts: Contact[]; notes: Note[];
   wallet: { id: string; kind: string; status: string; effectiveFrom: string; reason: string | null; toOwner: string | null; createdAt: string }[];
 };
@@ -57,7 +57,7 @@ export type DialerEntry = {
   callback?: { kind: "callback" | "followup"; campaign: string | null; by: string | null; at: string | null } | null;
   entry: { id: string; attempts: number; lastOutcome: string | null; assignedToMe: boolean };
   campaign: { id: string; name: string; mode: "new" | "current"; dialMode: "power" | "preview" };
-  company: { id: string; name: string; nif: string; accountType: "client" | "prospect"; walletKind: "NC" | "FC"; owner: string | null; municipality: string | null; operator: string | null; loyaltyEnd: string | null; l2bMonthly: string | null; needsKind: boolean; district: string | null; loyaltyMonths: number | null; walletKindConfirmed: boolean };
+  company: { id: string; name: string; nif: string; accountType: "client" | "prospect"; walletKind: "NC" | "FC"; owner: string | null; municipality: string | null; operator: string | null; loyaltyEnd: string | null; l2bMonthly: string | null; needsKind: boolean; district: string | null; loyaltyMonths: number | null; walletKindConfirmed: boolean; foundedOn?: string | null };
   phone: { id: string; value: string; type: string | null } | null;
   otherPhones: { id: string; value: string; type: string | null }[];
   script: string; decisors: string[];

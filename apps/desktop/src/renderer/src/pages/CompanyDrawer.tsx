@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatPhone, orderPhones } from "@basecom/shared";
 import { api, type CompanyDetail, type Contact, type User } from "../api";
-import { btn, btnDark, btnLink, c, card, Chip, ContactAction, CopyButton, ErrorText, fmtDate, fmtDateTime, fmtEur, input, nameCase, RowMenu, sectionLabel, segItem, segWrap } from "../ui";
+import { btn, btnDark, btnLink, c, card, Chip, ContactAction, CopyButton, ErrorText, fmtDate, foundedAgo, fmtDateTime, fmtEur, input, nameCase, RowMenu, sectionLabel, segItem, segWrap } from "../ui";
 import { StatusChips } from "./Companies";
 import { QuickCall } from "./QuickCall";
 import { DeleteDialog, KIND_LABEL, Modal, ReasonDialog, StatusChip, TransferDialog } from "./Wallet";
@@ -166,6 +166,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                 <Card title="Empresa">
                   <Row k="Tipo de conta" v={co.accountType === "client" ? "Cliente NOS" : "Prospeto (NN)"} />
+                  <Row k="Data de constituição" v={co.foundedOn ? `${fmtDate(co.foundedOn)} · ${foundedAgo(co.foundedOn)}` : "—"} />
                   <Row k="Setor" v={co.sector ?? "—"} />
                   <Row k="Dimensão" v={[co.size, co.employeesBand && `${co.employeesBand} colaboradores`].filter(Boolean).join(" · ") || "—"} />
                   <Row k="Faturação anual" v={co.annualRevenue ? fmtEur(co.annualRevenue) : "—"} />
@@ -490,3 +491,4 @@ function TagsRow({ id, tags, canEdit, onSaved }: { id: string; tags: string[]; c
     </div>
   );
 }
+

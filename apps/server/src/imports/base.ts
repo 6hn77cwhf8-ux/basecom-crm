@@ -26,7 +26,7 @@ export const FIELDS = {
   title: "Título do decisor", title2: "Título do 2.º decisor", decisor2: "2.º decisor", email2: "Email do 2.º decisor",
   extraPhones: "Telefones adicionais (separados por ;)", district: "Distrito", sector: "Setor", annualRevenue: "Faturação anual (€)",
   locationsPotential: "Potencial de localizações", product: "Produto NOS", technology: "Tecnologia", loyaltyMonths: "Meses de permanência",
-  portalStatus: "Estado no portal NOS", nosExit: "Data de saída da NOS", nboCampaign: "Campanha NBO", tags: "Tags (separadas por vírgula)",
+  portalStatus: "Estado no portal NOS", nosExit: "Data de saída da NOS", nboCampaign: "Campanha NBO", tags: "Tags (separadas por vírgula)", foundedOn: "Data de constituição",
   rguVM: "RGU Voz Móvel (VM)", rguDM: "RGU Dados Móveis (DM)", rguIM: "RGU Internet Móvel (IM)", rguVF: "RGU Voz Fixa (VF)",
   rguDF: "RGU Dados Fixos (DF)", rguIF: "RGU Internet Fixa (IF)", rguTV: "RGU TV", rguIT: "RGU IT", rguAlarmes: "RGU Alarmes",
   ignore: "Não importar",
@@ -50,6 +50,8 @@ export const DEFAULT_MAPPING: Record<string, Field> = {
   "Distrito": "district", "Setor": "sector", "Setor (CAE agregado)": "sector", "Faturação Anual (€)": "annualRevenue",
   "Potencial Nº Localizações": "locationsPotential", "Produto": "product", "Tecnologia": "technology", "Meses Permanência": "loyaltyMonths",
   "Estado no Portal": "portalStatus", "Data Saída NOS": "nosExit", "Campanha NBO": "nboCampaign",
+  // 03 dez: empresas novas — data de constituição.
+  "Data de constituição": "foundedOn", "Data de Constituição": "foundedOn",
   "Voz Móvel (VM)": "rguVM", "Dados Móveis (DM)": "rguDM", "Internet Móvel (IM)": "rguIM", "Voz Fixa (VF)": "rguVF",
   "Dados Fixos (DF)": "rguDF", "Internet Fixa (IF)": "rguIF", "TV": "rguTV", "IT": "rguIT", "Alarmes": "rguAlarmes",
 };
@@ -88,10 +90,12 @@ export type Extra = {
   district: string | null; sector: string | null; annualRevenue: number | null; locationsPotential: string | null;
   rgu: Record<string, number> | null; product: string | null; technology: string | null; loyaltyMonths: number | null;
   portalStatus: string | null; nosExitMonth: string | null; nboCampaign: string | null;
+  /** 03 dez: data de constituição (aaaa-mm-dd). */
+  foundedOn?: string | null;
   /** null = o ficheiro não tem a coluna Tags (não se mexe nas tags). */
   tags: string[] | null;
 };
-const EXTRA_KEYS = ["district", "sector", "annualRevenue", "locationsPotential", "rgu", "product", "technology", "loyaltyMonths", "portalStatus", "nosExitMonth", "nboCampaign", "tags"] as const;
+const EXTRA_KEYS = ["district", "sector", "annualRevenue", "locationsPotential", "rgu", "product", "technology", "loyaltyMonths", "portalStatus", "nosExitMonth", "nboCampaign", "foundedOn", "tags"] as const;
 function extraColumns(e: Extra) {
   return { ...e, annualRevenue: e.annualRevenue == null ? null : String(e.annualRevenue), tags: e.tags ?? undefined };
 }
@@ -303,7 +307,7 @@ class Ctx {
       locationsPotential: orNull(get("locationsPotential")), rgu: Object.keys(rgu).length ? rgu : null,
       product: orNull(get("product")), technology: orNull(get("technology")), loyaltyMonths: int(get("loyaltyMonths")),
       portalStatus: orNull(get("portalStatus")), nosExitMonth: /^\d{4}-\d{2}/.test(exit) ? exit.slice(0, 7) : exit || null,
-      nboCampaign: orNull(get("nboCampaign")),
+      nboCampaign: orNull(get("nboCampaign")), foundedOn: toIsoDate(get("foundedOn")),
       tags: col("tags").length ? splitTags(s(get("tags"))) : null,
     };
     const year = Number(get("lastSourceYear"));
@@ -446,7 +450,7 @@ export async function commitBase(db: Db, userId: string, batchId: string) {
           loyalty_end: d.loyaltyEnd, l2b_monthly: d.l2bMonthly == null ? null : String(d.l2bMonthly), size: d.size,
           district: cols.district ?? null, sector: cols.sector ?? null, annual_revenue: cols.annualRevenue ?? null, locations_potential: cols.locationsPotential ?? null,
           rgu: cols.rgu ?? null, product: cols.product ?? null, technology: cols.technology ?? null, loyalty_months: cols.loyaltyMonths ?? null,
-          portal_status: cols.portalStatus ?? null, nos_exit_month: cols.nosExitMonth ?? null, nbo_campaign: cols.nboCampaign ?? null, tags: cols.tags ?? null,
+          portal_status: cols.portalStatus ?? null, nos_exit_month: cols.nosExitMonth ?? null, nbo_campaign: cols.nboCampaign ?? null, founded_on: cols.foundedOn ?? null, tags: cols.tags ?? null,
         });
         befores.push({ id: r.id, before });
         // Contactos editados no CRM ou já confirmados numa chamada atendida: o CRM manda (só entra o histórico).
@@ -469,7 +473,7 @@ export async function commitBase(db: Db, userId: string, batchId: string) {
           loyalty_months = case when c.l2b_edited_at is null then coalesce(x.loyalty_months, c.loyalty_months) else c.loyalty_months end,
           -- Ex-cliente marcado no CRM (18 nov): a importação não volta a mudar o estado do portal.
           portal_status = case when c.status_edited_at is null then coalesce(x.portal_status, c.portal_status) else c.portal_status end,
-          nos_exit_month = coalesce(x.nos_exit_month, c.nos_exit_month), nbo_campaign = coalesce(x.nbo_campaign, c.nbo_campaign),
+          nos_exit_month = coalesce(x.nos_exit_month, c.nos_exit_month), nbo_campaign = coalesce(x.nbo_campaign, c.nbo_campaign), founded_on = coalesce(x.founded_on, c.founded_on),
           -- Tags (23 nov): as de campanha (lista nas Configurações) passam a ser as do ficheiro; as outras mantêm-se.
           tags = case when x.tags is null then c.tags else array(select distinct t from unnest(
             array(select unnest(c.tags) except select jsonb_array_elements_text(${campaignTags}::jsonb))
@@ -478,7 +482,7 @@ export async function commitBase(db: Db, userId: string, batchId: string) {
           updated_at = now()
         from jsonb_to_recordset(${JSON.stringify(sets)}::jsonb) as x(id uuid, name text, name_key text, address text, postal_code text, municipality text, locality text,
           loyalty_end date, l2b_monthly numeric, size text, district text, sector text, annual_revenue numeric, locations_potential text, rgu jsonb, product text,
-          technology text, loyalty_months int, portal_status text, nos_exit_month text, nbo_campaign text, tags jsonb)
+          technology text, loyalty_months int, portal_status text, nos_exit_month text, nbo_campaign text, founded_on date, tags jsonb)
         where c.id = x.id`);
       await tx.execute(sql`update import_rows r set before = x.before from jsonb_to_recordset(${JSON.stringify(befores)}::jsonb) as x(id uuid, before jsonb) where r.id = x.id`);
       await insertChildren(tx as unknown as Db, children, batchId, userId);

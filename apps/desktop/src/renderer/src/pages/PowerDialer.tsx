@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatPhone, renderScript, spokenName } from "@basecom/shared";
 import { api, INCOMING_DISMISS, INCOMING_EVENT, OPEN_SCRIPT_EVENT, pendingScript, type Campaign, type Catalogs, type ClientWork, type DialerEntry, type ResultInput, type User } from "../api";
-import { btn, btnDark, btnLink, c, card, Chip, ErrorText, fmtDate, fmtEur, input, dialOnComputer, nameCase, sectionLabel, TOPBAR_STATES_ID } from "../ui";
+import { btn, btnDark, btnLink, c, card, Chip, ErrorText, fmtDate, fmtEur, foundedAgo, input, dialOnComputer, nameCase, sectionLabel, TOPBAR_STATES_ID } from "../ui";
 import { GROUPS, ResultPanel, type Group } from "./ResultPanel";
 import { WorkStates } from "./WorkState";
 import { PhoneDialog, useCallEnd, usePhone } from "./Phone";
@@ -351,7 +351,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
                 <span style={{ fontSize: 15 }}><b>{step === "opening" ? "Abertura" : "Apresentação"}</b><span style={{ color: c.muted }}> · passo {step === "opening" ? 1 : 2} de 2</span></span>
                 <span style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                   {cur.opportunity && <OppBadge o={cur.opportunity} onChanged={() => load(false)} onError={setError} />}
-                  {!!cur.priority?.length && <PriorityBadge tags={cur.priority} />}
+                  {!!cur.priority?.length && <PriorityBadge tags={cur.priority} founded={cur.company.foundedOn} />}
                   {cur.callback && <CallbackBanner cb={cur.callback} />}
                   {phase === "calling" && <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 15, fontWeight: 700, color: c.ok, fontVariantNumeric: "tabular-nums" }}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, background: c.ok }} />{received ? "Chamada recebida" : "Em chamada"} · {mmss(callSecs)}</span>}
                   {phase === "review" && <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 14, fontWeight: 700, color: c.warn }}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, background: c.warn }} />Chamada terminada · resultado por registar</span>}
@@ -443,6 +443,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
                 {([
                   ["Decisor", (() => { const p = decisor ?? cur.people[0]; return p ? `${p.salutation ? p.salutation + " " : ""}${p.name}` : "—"; })()],
                   ...(() => { const main = (decisor ?? cur.people[0])?.name; const p = cur.people.find((x) => x.name !== main); return p ? [["Decisor secundário", `${p.salutation ? p.salutation + " " : ""}${p.name}`]] : []; })(),
+                  ...(cur.company.foundedOn ? [["Constituída", `${fmtDate(cur.company.foundedOn)} · ${foundedAgo(cur.company.foundedOn)}`]] : []),
                   ["Localidade", [cur.company.municipality, cur.company.district].filter(Boolean).join(" - ") || "—"],
                   ["L2B", cur.company.l2bMonthly ? `${fmtEur(cur.company.l2bMonthly)}/mês` : "—"],
                   ["Fim de permanência", cur.company.loyaltyMonths != null ? `${cur.company.loyaltyMonths} meses` : "—"],
@@ -561,12 +562,13 @@ function CallbackBanner({ cb }: { cb: NonNullable<DialerEntry["callback"]> }) {
 }
 
 /** 03 dez: empresa com tag prioritária (ex.: «Empresa nova») — etiqueta verde para o comercial saber logo. */
-function PriorityBadge({ tags }: { tags: string[] }) {
+function PriorityBadge({ tags, founded }: { tags: string[]; founded?: string | null }) {
   return (
     <span role="status" title="Empresa prioritária: passa à frente no Ligar até fechar na campanha"
       style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 800, letterSpacing: "0.3px", color: "#fff", background: c.ok, borderRadius: 999, padding: "5px 14px" }}>
       <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "currentColor" }}><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7-6.2 3.7 1.6-7L2 9.2l7.1-.6z" /></svg>
       {tags.join(" · ").toUpperCase()}
+      {founded && <span style={{ fontWeight: 600, letterSpacing: 0 }}>· constituída {foundedAgo(founded)}</span>}
     </span>
   );
 }
