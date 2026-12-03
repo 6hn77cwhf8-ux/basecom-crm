@@ -1,0 +1,164 @@
+BASECOM CRM — REGRAS DO EXCEL DE IMPORTAÇÃO (base de empresas)
+Versão do CRM: 0.17.4 · 03/12/2026
+Onde: Empresas › Importar ficheiro (só o Administrador)
+
+==================================================================
+1. O FICHEIRO
+==================================================================
+- Formato: Excel .xlsx.
+- Folhas: por omissão só entram as folhas com o nome «NC» e «NN».
+  As outras ficam de fora (no ecrã da importação pode mudar cada folha
+  para «Importar», «Rever» ou «Saltar»).
+- A 1.ª linha de cada folha tem os nomes das colunas.
+- Cada coluna é ligada a um campo do CRM. Os nomes abaixo já vêm ligados
+  sozinhos; uma coluna com outro nome liga-se à mão no ecrã da importação
+  (ou escolhe-se «Não importar»).
+- Uma linha por empresa. O NIF é a chave: o mesmo NIF = a mesma empresa.
+
+==================================================================
+2. COLUNAS RECONHECIDAS (nome no Excel → campo no CRM)
+==================================================================
+Obrigatórias
+  NIF da Empresa ............... NIF (9 algarismos)
+  Nome da Empresa .............. Nome da empresa
+  Tipo de Conta ................ «Cliente» ou «Prospeto»/«Prospect»
+
+Carteira e estado
+  Comercial Responsável ........ Nome da comercial (só nos clientes)
+  Estado no Portal ............. CLIENTE / PROSPECT / EX-CLIENTE
+  Data Saída NOS ............... Mês/data em que saiu da NOS
+
+Contactos
+  Contacto 1 ................... Telefone (o 1.º é o principal)
+  Contacto 2 / 3 / 4 ........... Telefones
+  Contactos adicionais ......... Mais telefones, separados por «;»
+  Email ........................ Email principal
+  Título ....................... Tratamento do decisor (Sr., Srª, Dr., Drª, Eng., Engª)
+  Decisor ...................... Nome do decisor (contacto principal)
+  Título 2 ..................... Tratamento do 2.º decisor
+  Decisor 2 .................... Nome do 2.º decisor
+  Email 2 ...................... Email do 2.º decisor
+
+Morada
+  Morada ....................... Rua, número
+  Código Postal ................ 0000-000
+  Localidade ................... Localidade
+  Concelho ..................... Concelho
+  Distrito ..................... Distrito
+
+Empresa
+  Dimensão da Empresa .......... Ex.: Micro, PME
+  Nº de Colaboradores .......... Escalão (ex.: 1-9)
+  Setor / Setor (CAE agregado) . Setor
+  Faturação Anual (€) .......... Valor em euros
+  Grupo Económico .............. Nome do grupo
+  Potencial Nº Localizações .... Texto ou número
+
+Serviços NOS
+  Valor L2B (€) ................ Mensalidade NOS atual
+  Fim de Fidelização / Permanência ... Data do fim da fidelização
+  Meses Permanência ............ Meses que faltam (número inteiro)
+  Operadora .................... Operadora atual
+  Produto ...................... Produto NOS
+  Tecnologia ................... Ex.: FTTH
+  Campanha NBO ................. Campanha NBO
+  Voz Móvel (VM) ............... RGU (número inteiro)
+  Dados Móveis (DM) ............ RGU
+  Internet Móvel (IM) .......... RGU
+  Voz Fixa (VF) ................ RGU
+  Dados Fixos (DF) ............. RGU
+  Internet Fixa (IF) ........... RGU
+  TV ........................... RGU
+  IT ........................... RGU
+  Alarmes ...................... RGU
+
+Histórico e origem
+  Último Feedback .............. Entra no histórico da empresa
+  Histórico Feedback ........... Entra no histórico da empresa
+  Ciclo de Abordagem ........... Fica como nota «Abordada na campanha …»
+  Ano Última Fonte ............. Ano (ex.: 2025)
+  Fontes ....................... Origem dos dados
+  Motivo da remoção ............ Fica como nota
+
+Tags
+  Tags ......................... Separadas por vírgula (ex.: «Fibra, MJ, Empresa nova»)
+
+Ignoradas por omissão (não entram)
+  Nome da Lead, Nº de Chamadas, Ganho Fecho 2026 (€), Feedback, Data, Comentários
+
+==================================================================
+3. REGRAS POR LINHA
+==================================================================
+- Sem NIF .......................... REJEITADA (sem NIF não há empresa)
+- Sem nome ......................... REJEITADA
+- Tipo de conta desconhecido ....... vai para a LISTA DE REVISÃO
+- Comercial desconhecido (cliente) . vai para a LISTA DE REVISÃO
+- NIF que falha o dígito de controlo  entra, marcada «NIF a verificar»
+- NIF repetido no mesmo ficheiro ... a 2.ª linha vai para a LISTA DE REVISÃO
+- NIF diferente mas nome parecido e o mesmo telefone ou código postal
+                                     entra, marcada «Duplicado a rever»
+
+==================================================================
+4. COMO OS VALORES SÃO LIDOS
+==================================================================
+- Telefones: ficam com 9 algarismos (tira +351, espaços, pontos) e são
+  classificados como móvel (começa por 9) ou fixo. Repetidos entram uma vez.
+  Um número inválido fica como nota no histórico.
+- Valores em euros: aceita «1.234,56» e «1234.56».
+- Datas: data do Excel ou «dd/mm/aaaa».
+- Decisor: se o nome vier com o tratamento («Dr. João Silva»), o CRM separa-o.
+- Operadora: normalizada pela lista das Configurações; um texto que não
+  corresponda fica como nota.
+- Emails: só entram se tiverem «@».
+- RGU e meses de permanência: só números inteiros.
+
+==================================================================
+5. TIPO DE CONTA E CARTEIRA
+==================================================================
+- Todas as NN (prospetos) entram SEM carteira.
+- Clientes: a carteira é a da coluna «Comercial Responsável».
+  Ex-comercial (Rute Pereira, Ana Margarida Almeida) → sem carteira.
+- Se a folha e o «Estado no Portal» não baterem certo, vale o portal NOS.
+  Exceção: um cliente com comercial conhecida não perde a carteira.
+
+==================================================================
+6. EMPRESAS QUE JÁ EXISTEM NO CRM (mesmo NIF)
+==================================================================
+A empresa é atualizada, MAS o que foi trabalhado no CRM fica protegido:
+- Célula vazia no Excel NÃO apaga o valor que está no CRM.
+- Morada editada no CRM → a importação não a muda.
+- L2B / meses de permanência corrigidos no CRM → não muda.
+- Contactos editados no CRM ou confirmados numa chamada atendida → não
+  muda os contactos (só acrescenta o histórico).
+- Ex-cliente marcado no CRM → o estado no portal não volta atrás.
+- «Não contactar» (RGPD) → a empresa não é alterada.
+- Tags: as tags de campanha (lista em Configurações › Tags) passam a ser
+  as do ficheiro; as outras tags mantêm-se.
+- Telefones e histórico novos são acrescentados (sem repetir).
+
+==================================================================
+7. TAGS PRIORITÁRIAS (empresas novas que passam à frente)
+==================================================================
+- Em Configurações › Tags › «Tags prioritárias» escreve-se a tag
+  (ex.: «Empresa nova»).
+- No Excel, as empresas novas levam essa tag na coluna «Tags».
+- A tag tem de estar também na lista de tags de campanha, e a campanha
+  (ex.: MJ) tem de a ter no filtro de tags, para as empresas entrarem nela.
+- No Ligar, estas empresas passam à frente de tudo (incluindo callbacks),
+  para todas as comerciais em «A trabalhar». As tentativas seguintes
+  continuam prioritárias até haver resultado.
+
+==================================================================
+8. PASSOS E SEGURANÇA
+==================================================================
+1) Carregar o ficheiro → análise das folhas e colunas.
+2) Confirmar a ligação das colunas.
+3) Pré-visualização: o resultado de cada linha (Nova, Atualizar,
+   Rejeitada, Revisão, NIF a verificar, Duplicado a rever, Bloqueada).
+   Primeiro pode fazer-se um ensaio com 500 linhas.
+4) Gravar → pede o código de 2 passos (2FA).
+5) Cada importação fica num lote que se pode ANULAR.
+
+Dica: a base completa (cerca de 21 mil empresas) grava em cerca de um minuto.
+Melhor à hora de almoço ou fora do horário (antes das 08h45 ou depois das
+19h35). Importações pequenas podem fazer-se a qualquer hora.
