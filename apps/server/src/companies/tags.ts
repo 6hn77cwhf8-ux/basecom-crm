@@ -5,6 +5,14 @@ import { AuthError } from "../auth/service.js";
 import { getSetting, tagNames } from "../settings.js";
 import type { PublicUser } from "../auth/service.js";
 
+/** Compara tags sem ligar a maiúsculas nem a espaços a mais («Empresa Nova » = «empresa nova»). */
+export const tagKey = (t: string) => t.trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-PT");
+/** As tags de «list» que estão em «wanted» (sem ligar a maiúsculas). */
+export function matchTags(list: string[], wanted: string[]) {
+  const w = new Set(wanted.map(tagKey));
+  return list.filter((t) => w.has(tagKey(t)));
+}
+
 /**
  * Tira tags da ficha (03 dez) e lembra-se delas em «tagsRemoved»: uma importação nova não as volta a pôr.
  * Fica a nota no histórico («{prefixo} (MJ, Empresa nova) · {motivo}»). Devolve as tags que saíram.
@@ -13,7 +21,7 @@ export async function removeTags(db: Db, userId: string | null, companyId: strin
   if (!which.length) return [];
   const co = await db.query.companies.findFirst({ where: eq(companies.id, companyId), columns: { tags: true, tagsRemoved: true } });
   if (!co) return [];
-  const had = co.tags.filter((t) => which.includes(t));
+  const had = matchTags(co.tags, which);
   if (!had.length) return [];
   await db.update(companies).set({
     tags: co.tags.filter((t) => !had.includes(t)),

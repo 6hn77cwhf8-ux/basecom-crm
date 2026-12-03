@@ -21,8 +21,9 @@ describe.skipIf(!url)("03 dez: tags prioritárias passam à frente de tudo", () 
   const campIds: string[] = [];
   let before: unknown;
 
-  async function company(i: number, district: string, tags: string[] = []) {
-    const [c] = await db.insert(companies).values({ nif: `5${tag}${String(i).padStart(2, "0")}`, name: `Prio ${tag} ${i}`, nameKey: `prio ${tag} ${i}`, accountType: "prospect", district, tags }).returning();
+  // ownerId: a entrada nasce já atribuída (os testes de outros ficheiros, em paralelo, não a apanham).
+  async function company(i: number, district: string, tags: string[] = [], ownerId: string | null = null) {
+    const [c] = await db.insert(companies).values({ nif: `5${tag}${String(i).padStart(2, "0")}`, name: `Prio ${tag} ${i}`, nameKey: `prio ${tag} ${i}`, accountType: "prospect", district, tags, ownerId }).returning();
     await db.insert(companyContacts).values({ companyId: c!.id, kind: "phone", value: `91${tag}${i}`, isPrimary: true });
     coIds.push(c!.id);
     return c!.id;
@@ -81,8 +82,8 @@ describe.skipIf(!url)("03 dez: tags prioritárias passam à frente de tudo", () 
   });
 
   it("entre empresas novas, o callback da comercial (já na hora) vem antes das que ainda não foram chamadas; o Ligar mostra a tag", async () => {
-    const fresh = await company(4, `PN ${tag}`, [prioTag]);
-    const cbNova = await company(5, `PN ${tag}`, [prioTag]);
+    const fresh = await company(4, `PN ${tag}`, [prioTag], ana.id);
+    const cbNova = await company(5, `PN ${tag}`, [prioTag], ana.id);
     const kN = (await createCampaign(db, toPublic(admin), { name: `N ${tag}`, mode: "new", script: "", filters: { districts: [`PN ${tag}`] }, memberIds: [ana.id] })).id;
     campIds.push(kN);
     await setSetting(db, "tags", { ...(before as object), priorityTags: [prioTag] }, admin.id);
@@ -94,5 +95,17 @@ describe.skipIf(!url)("03 dez: tags prioritárias passam à frente de tudo", () 
     expect(n.company.id).toBe(cbNova);
     expect(n.priority).toEqual([prioTag]);
     expect(n.callback?.kind).toBe("callback");
+  });
+
+  it("a tag da empresa conta mesmo escrita com outras maiúsculas ou espaços («EMPRESA  NOVA»)", async () => {
+    await db.execute(sql`update campaign_entries set locked_by = null, locked_until = null, status = 'done' where locked_by = ${ana.id}::uuid or (assigned_to = ${ana.id}::uuid and status = 'pending')`);
+    const odd = await company(6, `PO ${tag}`, [`  ${prioTag.toUpperCase().replace(" ", "  ")} `], ana.id);
+    const kO = (await createCampaign(db, toPublic(admin), { name: `O ${tag}`, mode: "new", script: "", filters: { districts: [`PO ${tag}`] }, memberIds: [ana.id] })).id;
+    campIds.push(kO);
+    await setSetting(db, "tags", { ...(before as object), priorityTags: [prioTag] }, admin.id);
+    await db.execute(sql`update campaign_entries set assigned_to = ${ana.id}::uuid where company_id = ${odd}::uuid`);
+    const n = (await nextEntry(db, toPublic(ana), kO))!;
+    expect(n.company.id).toBe(odd);
+    expect(n.priority).toHaveLength(1);
   });
 });

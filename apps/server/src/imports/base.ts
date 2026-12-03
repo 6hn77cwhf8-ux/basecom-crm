@@ -500,7 +500,7 @@ export async function commitBase(db: Db, userId: string, batchId: string) {
     await tx.insert(auditLog).values({ userId, action: "importacao_gravada", entity: "import_batch", entityId: batchId, details: `Lote ${batch.number}: ${counts.created} novas, ${counts.updated} atualizadas` });
   });
   // 03 dez: as empresas acabadas de importar entram logo nas campanhas ativas (ex.: «Empresa nova» na MJ).
-  const inCampaigns = await refillActiveCampaigns(db);
+  const inCampaigns = await refillActiveCampaigns(db, batchId);
   return { number: batch.number, ...counts, inCampaigns };
 }
 

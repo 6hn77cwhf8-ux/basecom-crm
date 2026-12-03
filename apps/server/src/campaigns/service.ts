@@ -129,7 +129,7 @@ export async function previewCampaign(db: Db, f: CampaignFilters, memberIds: str
 }
 
 /** Acrescenta à campanha as empresas elegíveis que ainda não estão nela. */
-async function fillEntries(db: Db, campaignId: string, f: CampaignFilters, memberIds: string[]) {
+async function fillEntries(db: Db, campaignId: string, f: CampaignFilters, memberIds: string[], batchId?: string) {
   // Trazer de outras campanhas: as entradas por trabalhar (não reservadas a ninguém) saem das outras campanhas.
   if (f.takeFromOtherCampaigns) {
     await db.execute(sql`update campaign_entries e set status = 'removed' from campaigns k, companies c
@@ -140,7 +140,8 @@ async function fillEntries(db: Db, campaignId: string, f: CampaignFilters, membe
   const r = await db.execute(sql`insert into campaign_entries (campaign_id, company_id, assigned_to)
     select ${campaignId}::uuid, c.id, c.owner_id from companies c
     where ${eligible(f, memberIds, campaignId)}
-      and not exists (select 1 from campaign_entries e where e.campaign_id = ${campaignId}::uuid and e.company_id = c.id)`);
+      and not exists (select 1 from campaign_entries e where e.campaign_id = ${campaignId}::uuid and e.company_id = c.id)
+      ${batchId ? sql`and c.id in (select r.company_id from import_rows r where r.batch_id = ${batchId}::uuid and r.company_id is not null)` : sql``}`);
   return r.rowCount ?? 0;
 }
 
@@ -207,13 +208,13 @@ export async function refreshCampaign(db: Db, by: PublicUser, id: string, takeFr
  * 03 dez: depois de uma importação, as campanhas ativas recebem logo as empresas novas que cumprem os filtros
  * (antes só entravam com «Atualizar lista»). Devolve o total acrescentado.
  */
-export async function refillActiveCampaigns(db: Db) {
+export async function refillActiveCampaigns(db: Db, batchId: string) {
   const ks = await db.select().from(campaigns).where(eq(campaigns.status, "active"));
   let added = 0;
   for (const k of ks) {
     if ((k.filters as { system?: string } | null)?.system) continue;
     const members = (await db.select({ id: campaignMembers.userId }).from(campaignMembers).where(eq(campaignMembers.campaignId, k.id))).map((m) => m.id);
-    added += await fillEntries(db, k.id, filtersSchema.parse(k.filters), members);
+    added += await fillEntries(db, k.id, filtersSchema.parse(k.filters), members, batchId);
   }
   return added;
 }

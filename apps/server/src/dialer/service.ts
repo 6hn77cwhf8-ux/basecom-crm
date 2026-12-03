@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { orderPhones, DEFAULT_SCRIPTS, followUpLabel, type FollowUp, NSNR, callbackLimit, proposalValue, saleTypesError, type SaleTypes, lisbonDay, nboHead, nextContactFor, operatorRefusalNote, recentLoyalty, renderScript, spokenName, nextWorkingDayStart, nextWorkingMoment, type Outcome, type Reason } from "@basecom/shared";
 import type { Db } from "../db/client.js";
-import { dropCampaignTagsOnSale, removeTags } from "../companies/tags.js";
+import { dropCampaignTagsOnSale, matchTags, removeTags } from "../companies/tags.js";
 import { auditLog, calls, campaignEntries, campaignMembers, campaigns, companies, companyContacts, companyNotes, opportunities, tasks, users, walletChanges } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
@@ -40,7 +40,7 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
     const p = await db.execute(sql`update campaign_entries set locked_by = ${user.id}::uuid, locked_until = ${minutes(LOCK_MINUTES)}
       where id = (
         select e.id from campaign_entries e join campaigns k on k.id = e.campaign_id join companies c on c.id = e.company_id
-        where e.status = 'pending' and k.status = 'active' and c.tags && (select array_agg(x) from jsonb_array_elements_text(${JSON.stringify(prio)}::jsonb) x)
+        where e.status = 'pending' and k.status = 'active' and exists (select 1 from unnest(c.tags) t where lower(regexp_replace(trim(t), '[[:space:]]+', ' ', 'g')) in (select lower(regexp_replace(trim(x), '[[:space:]]+', ' ', 'g')) from jsonb_array_elements_text(${JSON.stringify(prio)}::jsonb) x))
           and (e.assigned_to is null or e.assigned_to = ${user.id}::uuid)
           and (e.next_at is null or e.next_at <= now())
           and (e.locked_until is null or e.locked_until < now() or e.locked_by = ${user.id}::uuid)
@@ -141,7 +141,7 @@ async function buildView(db: Db, user: PublicUser, co: typeof companies.$inferSe
   // 03 dez: tags prioritárias da empresa (ex.: «Empresa nova») — o Ligar mostra o aviso para o comercial saber.
   const prioTags = (await getSetting(db, "tags")).priorityTags ?? [];
   return {
-    priority: co.tags.filter((t) => prioTags.includes(t)),
+    priority: matchTags(co.tags, prioTags),
     opportunity: opp ? { id: opp.id, stage: opp.stage, nosOp: opp.nosOp } : null,
     callback: isCallback ? { kind: e!.lastOutcome === "followup_call" ? "followup" : "callback", campaign: k?.filters && (k.filters as { system?: string }).system ? null : k?.name ?? null, by: cbBy, at: e!.nextAt?.toISOString() ?? null } : null,
     entry: e ? { id: e.id, attempts: e.attempts, lastOutcome: e.lastOutcome, assignedToMe: e.assignedTo === user.id } : { id: "", attempts: 0, lastOutcome: null, assignedToMe: false },
