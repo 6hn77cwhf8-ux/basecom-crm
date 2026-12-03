@@ -163,6 +163,8 @@ export const companies = pgTable("companies", {
   nboCampaign: text("nbo_campaign"),
   /** Tags da base (23 nov): as de campanha (lista nas Configurações) e as de origem (ex.: «Nome via nif.pt»). */
   tags: text("tags").array().notNull().default([]),
+  /** 03 dez: tags que o CRM tirou (venda, fim da prioridade, Administrador): uma importação não as volta a pôr. */
+  tagsRemoved: text("tags_removed").array().notNull().default([]),
   lastSourceYear: integer("last_source_year"),
   sources: text("sources"),
   batchId: uuid("batch_id").references(() => importBatches.id),

@@ -1,5 +1,5 @@
 BASECOM CRM — REGRAS DO EXCEL DE IMPORTAÇÃO (base de empresas)
-Versão do CRM: 0.17.4 · 03/12/2026
+Versão do CRM: 0.17.5 · 03/12/2026
 Onde: Empresas › Importar ficheiro (só o Administrador)
 
 ==================================================================
@@ -134,6 +134,10 @@ A empresa é atualizada, MAS o que foi trabalhado no CRM fica protegido:
 - «Não contactar» (RGPD) → a empresa não é alterada.
 - Tags: as tags de campanha (lista em Configurações › Tags) passam a ser
   as do ficheiro; as outras tags mantêm-se.
+- Tags que o CRM TIROU (venda, fim da prioridade, ou o Administrador na
+  ficha) NÃO voltam com a importação. A pré-visualização avisa:
+  «Tag MJ não reposta: saiu no CRM». Só o Administrador as volta a pôr,
+  na ficha (Tags › ✎).
 - Telefones e histórico novos são acrescentados (sem repetir).
 
 ==================================================================
@@ -150,6 +154,18 @@ A empresa é atualizada, MAS o que foi trabalhado no CRM fica protegido:
 - Quando a empresa fecha na campanha (Recusa, Venda, Proposta, tentativas
   esgotadas, número errado…), a tag prioritária SAI sozinha da ficha e
   fica no histórico: «Saiu da prioridade (Empresa nova) · Recusa».
+- No Ligar, a comercial vê a etiqueta verde «EMPRESA NOVA» por cima do
+  script, para saber logo que é uma empresa nova.
+- Entre as empresas novas, o callback (ou follow-up) já na hora vem
+  primeiro; depois as que ainda não foram chamadas.
+
+==================================================================
+7-A. VENDA: A EMPRESA SAI DO CIRCUITO DAS CAMPANHAS
+==================================================================
+- Na venda (no Ligar ou «Ganha» nas Oportunidades), a empresa passa para a
+  carteira da comercial (se ainda não tiver) e TODAS as tags de campanha
+  saem da ficha. Fica no histórico: «Tags de campanha retiradas (MJ) · Venda».
+- Uma importação nova com «MJ» não volta a pôr a tag (ver secção 6).
 
 ==================================================================
 8. PASSOS E SEGURANÇA

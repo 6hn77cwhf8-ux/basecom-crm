@@ -4,6 +4,7 @@ import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
 import { editL2B, liftDissatisfied, markFormerClient } from "../companies/status.js";
 import { createCompany } from "../companies/create.js";
+import { setCompanyTags } from "../companies/tags.js";
 import { companyKpis, listCompanyIds, filterOptions, getCompany, listCompanies, quickSearch, SORT_KEYS } from "../companies/service.js";
 import { addContact, editAddress, editContact, auditForeignView, identifyWalletKind, cancelScheduled, listScheduled, scheduleTransfer, setContactStatus, setDoNotContact, setWalletKind, walletHistory } from "../companies/wallet.js";
 
@@ -81,6 +82,11 @@ export async function companyRoutes(app: FastifyInstance, opts: { db: Db }) {
     return editL2B(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id, b);
   });
   app.delete("/companies/:id/dissatisfied", any, async (req) => liftDissatisfied(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id));
+  // 03 dez: o Administrador muda as tags na ficha (as que tira ficam protegidas contra a importação).
+  app.patch("/companies/:id/tags", admin, async (req) => {
+    const b = z.object({ tags: z.array(z.string().trim().min(1).max(60)).max(50) }).parse(req.body);
+    return setCompanyTags(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id, b.tags);
+  });
   app.patch("/companies/:id/address", any, async (req) => {
     const s = z.string().max(200).nullable().optional();
     const b = z.object({ address: s, postalCode: s, locality: s, municipality: s, district: s }).parse(req.body);

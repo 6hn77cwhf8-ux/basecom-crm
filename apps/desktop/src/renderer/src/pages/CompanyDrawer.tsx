@@ -194,7 +194,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
                   <Row k="Estado no portal" v={co.portalStatus ? <Chip tone={co.portalStatus === "CLIENTE" ? "ok" : co.portalStatus === "EX-CLIENTE" ? "warn" : "neutral"}>{PORTAL[co.portalStatus] ?? co.portalStatus}</Chip> : "—"} />
                   <Row k="Saída da NOS" v={co.nosExitMonth ? fmtMonth(co.nosExitMonth) : "—"} />
                   <Nbo value={co.nboCampaign} />
-                  <Row k="Tags" v={co.tags?.length ? <span style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end" }}>{co.tags.map((t) => <Chip key={t}>{t}</Chip>)}</span> : "—"} />
+                  <TagsRow id={co.id} tags={co.tags ?? []} canEdit={me.role === "admin"} onSaved={load} />
                 </Card>
                 <div style={{ gridColumn: "1 / -1" }}><Contacts d={d!} canEdit={canEditContacts} onChange={load} onCall={setCalling} /></div>
                 <div style={{ gridColumn: "1 / -1" }}><History d={d!} limit={5} onMore={() => setTab("historico")} /></div>
@@ -456,5 +456,37 @@ function L2BDialog({ co, onClose, onDone }: { co: CompanyDetail["company"]; onCl
         <button style={btnDark} disabled={bad || busy} onClick={() => { setBusy(true); api.editL2B(co.id, { l2bMonthly: num(v), loyaltyMonths: num(m) }).then(onDone).catch((e) => setErr(e.message)).finally(() => setBusy(false)); }}>Guardar</button>
       </div>
     </Modal>
+  );
+}
+
+/**
+ * Tags na ficha (03 dez): o Administrador pode mudá-las. Uma tag que ele tira fica protegida contra a importação
+ * (o Excel não a volta a pôr); uma que ele põe deixa de estar protegida.
+ */
+function TagsRow({ id, tags, canEdit, onSaved }: { id: string; tags: string[]; canEdit: boolean; onSaved: () => void }) {
+  const [edit, setEdit] = useState<string | null>(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (edit === null) return (
+    <Row k="Tags" v={<span style={{ display: "flex", gap: 4, flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center" }}>
+      {tags.length ? tags.map((t) => <Chip key={t}>{t}</Chip>) : "—"}
+      {canEdit && <button title="Mudar as tags (só o Administrador)" onClick={() => { setErr(""); setEdit(tags.join(", ")); }} style={{ border: 0, background: "none", cursor: "pointer", color: c.muted, fontSize: 13, padding: 0 }}>✎</button>}
+    </span>} />
+  );
+  async function save() {
+    setBusy(true); setErr("");
+    try { await api.setCompanyTags(id, edit!.split(",").map((t) => t.trim()).filter(Boolean)); setEdit(null); onSaved(); }
+    catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
+  }
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "8px 0" }}>
+      <span style={{ fontSize: 13, color: c.muted }}>Tags, separadas por vírgula. As que tirar não voltam com a importação.</span>
+      <input autoFocus aria-label="Tags" value={edit} onChange={(e) => setEdit(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") setEdit(null); }} style={{ ...input, background: c.card }} />
+      {err && <span role="alert" style={{ fontSize: 12.5, color: c.danger }}>{err}</span>}
+      <span style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+        <button style={btn} disabled={busy} onClick={() => setEdit(null)}>Cancelar</button>
+        <button style={btnDark} disabled={busy} onClick={save}>{busy ? "A guardar…" : "Guardar"}</button>
+      </span>
+    </div>
   );
 }

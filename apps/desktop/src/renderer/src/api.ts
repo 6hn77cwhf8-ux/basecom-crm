@@ -52,6 +52,8 @@ export type Catalogs = { catalogs: { outcomes: Outcome[]; reasons: Reason[]; att
 export type DialerEntry = {
   /** 26 nov: oportunidade em curso e origem de um callback/follow-up (faixa laranja). */
   opportunity?: { id: string; stage: string; nosOp: string | null } | null;
+  /** 03 dez: tags prioritárias da empresa (ex.: «Empresa nova»): aviso no Ligar. */
+  priority?: string[];
   callback?: { kind: "callback" | "followup"; campaign: string | null; by: string | null; at: string | null } | null;
   entry: { id: string; attempts: number; lastOutcome: string | null; assignedToMe: boolean };
   campaign: { id: string; name: string; mode: "new" | "current"; dialMode: "power" | "preview" };
@@ -205,6 +207,7 @@ export const api = {
   setDoNotContact: (id: string, value: boolean, reason: string) => call(`/companies/${id}/do-not-contact`, { method: "POST", body: JSON.stringify({ value, reason }) }),
   identifyKind: (id: string, kind: "NC" | "FC") => call(`/companies/${id}/identify-kind`, { method: "POST", body: JSON.stringify({ kind }) }),
   addContact: (id: string, b: { kind: "phone" | "email"; value: string; personName?: string; salutation?: string; primary?: boolean }) => call<Contact>(`/companies/${id}/contacts`, { method: "POST", body: JSON.stringify(b) }),
+  setCompanyTags: (id: string, tags: string[]) => call(`/companies/${id}/tags`, { method: "PATCH", body: JSON.stringify({ tags }) }),
   editAddress: (id: string, b: { address?: string | null; postalCode?: string | null; locality?: string | null; municipality?: string | null; district?: string | null }) => call(`/companies/${id}/address`, { method: "PATCH", body: JSON.stringify(b) }),
   editContact: (id: string, b: { personName?: string | null; salutation?: string | null }) => call(`/contacts/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
   setContactStatus: (id: string, status: "valid" | "incorrect") => call(`/contacts/${id}`, { method: "PATCH", body: JSON.stringify({ status }) }),

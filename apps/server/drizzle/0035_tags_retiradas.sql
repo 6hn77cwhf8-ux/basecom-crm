@@ -1,0 +1,1 @@
+ALTER TABLE "companies" ADD COLUMN "tags_removed" text[] DEFAULT '{}' NOT NULL;

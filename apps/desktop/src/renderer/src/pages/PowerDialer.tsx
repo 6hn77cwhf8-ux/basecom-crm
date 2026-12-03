@@ -351,6 +351,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
                 <span style={{ fontSize: 15 }}><b>{step === "opening" ? "Abertura" : "Apresentação"}</b><span style={{ color: c.muted }}> · passo {step === "opening" ? 1 : 2} de 2</span></span>
                 <span style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                   {cur.opportunity && <OppBadge o={cur.opportunity} onChanged={() => load(false)} onError={setError} />}
+                  {!!cur.priority?.length && <PriorityBadge tags={cur.priority} />}
                   {cur.callback && <CallbackBanner cb={cur.callback} />}
                   {phase === "calling" && <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 15, fontWeight: 700, color: c.ok, fontVariantNumeric: "tabular-nums" }}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, background: c.ok }} />{received ? "Chamada recebida" : "Em chamada"} · {mmss(callSecs)}</span>}
                   {phase === "review" && <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 14, fontWeight: 700, color: c.warn }}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, background: c.warn }} />Chamada terminada · resultado por registar</span>}
@@ -555,6 +556,17 @@ function CallbackBanner({ cb }: { cb: NonNullable<DialerEntry["callback"]> }) {
     <span role="status" style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 15, color: c.muted }}>
       <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, background: c.accent }} />
       <span><b style={{ color: c.ink }}>{cb.kind === "followup" ? "Follow-up" : "Callback"}{at ? ` às ${at}` : ""}</b>{cb.campaign ? ` · ${cb.campaign}` : ""}{cb.by ? ` · marcado por ${cb.by}` : ""}</span>
+    </span>
+  );
+}
+
+/** 03 dez: empresa com tag prioritária (ex.: «Empresa nova») — etiqueta verde para o comercial saber logo. */
+function PriorityBadge({ tags }: { tags: string[] }) {
+  return (
+    <span role="status" title="Empresa prioritária: passa à frente no Ligar até fechar na campanha"
+      style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 800, letterSpacing: "0.3px", color: "#fff", background: c.ok, borderRadius: 999, padding: "5px 14px" }}>
+      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "currentColor" }}><path d="M12 2l2.9 6.6 7.1.6-5.4 4.7 1.6 7-6.2-3.7-6.2 3.7 1.6-7L2 9.2l7.1-.6z" /></svg>
+      {tags.join(" · ").toUpperCase()}
     </span>
   );
 }

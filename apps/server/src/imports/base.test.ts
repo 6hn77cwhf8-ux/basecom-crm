@@ -5,6 +5,7 @@ import { createDb } from "../db/client.js";
 import { companies, companyContacts, companyNotes, importBatches, users } from "../db/schema.js";
 import { editAddress } from "../companies/wallet.js";
 import { toPublic } from "../auth/service.js";
+import { dropCampaignTagsOnSale, setCompanyTags } from "../companies/tags.js";
 import { commitBase, DEFAULT_MAPPING, listBatchRows, previewBase, revertBatch, uploadBase } from "./base.js";
 
 const url = process.env.DATABASE_URL;
@@ -216,5 +217,35 @@ describe.skipIf(!url)("importação da base de empresas", () => {
     const pb = await db.select().from(companyContacts).where(eq(companyContacts.companyId, cb.id));
     expect(pb.find((x) => x.isPrimary)).toMatchObject({ value: "913000002", personName: "Carla Dias" });
     expect(pb.find((x) => x.value === "912000002")!.isPrimary).toBe(false);
+  });
+
+  it("03 dez: na venda as tags de campanha saem e uma nova importação não as repõe (o Administrador pode voltar a pô-las)", async () => {
+    const up = await uploadBase(db, adminId, "tags1.xlsx", await file([[n(7), "Tag Lda", "Prospeto", "", "913700001", "", "", "", "", "", "", "", "", "", "Nome via nif.pt, MJ"]]));
+    batches.push(up.id);
+    await previewBase(db, adminId, up.id, { sheets: { NC: "import" }, mapping: DEFAULT_MAPPING, limit: null });
+    await commitBase(db, adminId, up.id);
+    const co = (await db.select().from(companies).where(eq(companies.nif, n(7))))[0]!;
+    expect(co.tags).toContain("MJ");
+
+    expect(await dropCampaignTagsOnSale(db, adminId, co.id)).toEqual(["MJ"]);
+    const sold = (await db.select().from(companies).where(eq(companies.id, co.id)))[0]!;
+    expect(sold.tags).toEqual(["Nome via nif.pt"]);
+    expect(sold.tagsRemoved).toEqual(["MJ"]);
+    expect((await db.select().from(companyNotes).where(eq(companyNotes.companyId, co.id))).map((x) => x.text)).toContain("Tags de campanha retiradas (MJ) · Venda");
+
+    const up2 = await uploadBase(db, adminId, "tags2.xlsx", await file([[n(7), "Tag Lda", "Prospeto", "", "913700001", "", "", "", "", "", "", "", "", "", "MJ, Zona-Aveiro"]]));
+    batches.push(up2.id);
+    await previewBase(db, adminId, up2.id, { sheets: { NC: "import" }, mapping: DEFAULT_MAPPING, limit: null });
+    const row = (await listBatchRows(db, up2.id, {})).rows.find((r: { nif: string | null }) => r.nif === n(7))!;
+    expect(row.detail).toContain("Tag MJ não reposta: saiu no CRM");
+    await commitBase(db, adminId, up2.id);
+    const after = (await db.select().from(companies).where(eq(companies.id, co.id)))[0]!;
+    expect(after.tags).toEqual(["Nome via nif.pt", "Zona-Aveiro"]);
+
+    // O Administrador volta a pôr a tag na ficha: deixa de estar protegida.
+    const admin = toPublic((await db.select().from(users).where(eq(users.id, adminId)))[0]!);
+    await setCompanyTags(db, admin, co.id, ["Nome via nif.pt", "Zona-Aveiro", "MJ"]);
+    expect((await db.select().from(companies).where(eq(companies.id, co.id)))[0]!.tagsRemoved).toEqual([]);
+    await db.execute(sql`delete from company_notes where company_id = ${co.id}`);
   });
 });

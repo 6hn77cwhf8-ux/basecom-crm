@@ -1,6 +1,7 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { orderPhones, DEFAULT_SCRIPTS, followUpLabel, type FollowUp, NSNR, callbackLimit, proposalValue, saleTypesError, type SaleTypes, lisbonDay, nboHead, nextContactFor, operatorRefusalNote, recentLoyalty, renderScript, spokenName, nextWorkingDayStart, nextWorkingMoment, type Outcome, type Reason } from "@basecom/shared";
 import type { Db } from "../db/client.js";
+import { dropCampaignTagsOnSale, removeTags } from "../companies/tags.js";
 import { auditLog, calls, campaignEntries, campaignMembers, campaigns, companies, companyContacts, companyNotes, opportunities, tasks, users, walletChanges } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
@@ -45,7 +46,10 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
           and (e.locked_until is null or e.locked_until < now() or e.locked_by = ${user.id}::uuid)
           and ${callableNow}
           and not exists (select 1 from campaign_entries o where o.company_id = e.company_id and o.id <> e.id and o.locked_by <> ${user.id}::uuid and o.locked_until > now())
-        order by (e.locked_by = ${user.id}::uuid and e.locked_until >= now()) desc nulls last, e.quarantined, e.next_at nulls first, e.created_at, e.id
+        -- 03 dez: dentro das prioritárias, o callback (ou follow-up) que já chegou à hora vem primeiro.
+        order by (e.locked_by = ${user.id}::uuid and e.locked_until >= now()) desc nulls last,
+                 (e.assigned_to = ${user.id}::uuid and e.next_at is not null and e.last_outcome in ('call_later', 'followup_call')) desc,
+                 e.quarantined, e.next_at nulls first, e.created_at, e.id
         limit 1 for update of e skip locked)
       returning id`);
     const pId = (p.rows[0] as { id?: string } | undefined)?.id;
@@ -134,7 +138,10 @@ async function buildView(db: Db, user: PublicUser, co: typeof companies.$inferSe
   const opp = (await db.select().from(opportunities).where(and(eq(opportunities.companyId, co.id), sql`${opportunities.stage} not in ('won','lost')`)).orderBy(desc(opportunities.createdAt)))[0];
   const isCallback = !!e && ["call_later", "followup_call"].includes(e.lastOutcome ?? "");
   const cbBy = isCallback && e?.assignedTo ? (await db.query.users.findFirst({ where: eq(users.id, e.assignedTo) }))?.name ?? null : null;
+  // 03 dez: tags prioritárias da empresa (ex.: «Empresa nova») — o Ligar mostra o aviso para o comercial saber.
+  const prioTags = (await getSetting(db, "tags")).priorityTags ?? [];
   return {
+    priority: co.tags.filter((t) => prioTags.includes(t)),
     opportunity: opp ? { id: opp.id, stage: opp.stage, nosOp: opp.nosOp } : null,
     callback: isCallback ? { kind: e!.lastOutcome === "followup_call" ? "followup" : "callback", campaign: k?.filters && (k.filters as { system?: string }).system ? null : k?.name ?? null, by: cbBy, at: e!.nextAt?.toISOString() ?? null } : null,
     entry: e ? { id: e.id, attempts: e.attempts, lastOutcome: e.lastOutcome, assignedToMe: e.assignedTo === user.id } : { id: "", attempts: 0, lastOutcome: null, assignedToMe: false },
@@ -624,7 +631,9 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
   // Proposta ou venda: começa logo o tempo «Em cliente» (sem limite; alertas ao Chefe de Equipa).
   if (workKind) { await startClient(db, user, { companyId: co.id, kind: workKind, opCode: input.opCode! }); summary.push(`Em cliente · OP ${input.opCode!.trim()}`); }
   // 03 dez: a empresa fechou na campanha (deixou de estar por trabalhar) → as tags prioritárias saem da ficha, com registo.
-  if (call.entryId && await dropPriorityTags(db, user.id, co.id, call.entryId, outcome.label)) summary.push("Saiu da prioridade");
+  // Venda: a empresa passa ao circuito normal (carteira) — as tags de campanha saem da ficha (a importação não as repõe).
+  if (outcome.effect === "sale") { if ((await dropCampaignTagsOnSale(db, user.id, co.id)).length) summary.push("Tags de campanha retiradas"); }
+  else if (call.entryId && await dropPriorityTags(db, user.id, co.id, call.entryId, outcome.label)) summary.push("Saiu da prioridade");
   return { outcome: outcome.label, resultSeconds, summary, clientWork: !!workKind };
 }
 
@@ -638,12 +647,7 @@ export async function dropPriorityTags(db: Db, userId: string, companyId: string
   if (!prio.length) return false;
   const e = await db.query.campaignEntries.findFirst({ where: eq(campaignEntries.id, entryId) });
   if (!e || e.status === "pending") return false;
-  const co = await db.query.companies.findFirst({ where: eq(companies.id, companyId), columns: { tags: true } });
-  const had = (co?.tags ?? []).filter((t) => prio.includes(t));
-  if (!had.length) return false;
-  await db.update(companies).set({ tags: (co!.tags ?? []).filter((t) => !prio.includes(t)), updatedAt: new Date() }).where(eq(companies.id, companyId));
-  await db.insert(companyNotes).values({ companyId, kind: "note", userId, text: `Saiu da prioridade (${had.join(", ")}) · ${why}` });
-  return true;
+  return (await removeTags(db, userId, companyId, prio, (had) => `Saiu da prioridade (${had}) · ${why}`)).length > 0;
 }
 
 /** Tarefas abertas do comercial (Agenda): atrasadas primeiro. */

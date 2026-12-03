@@ -325,9 +325,9 @@ class Ctx {
 async function classifyAgainstDb(db: Db, rows: (typeof importRows.$inferInsert)[]) {
   const staged = rows.filter((r) => r.result === "new" || r.result === "nif_to_verify");
   const nifs = staged.map((r) => r.nif!);
-  const existing = new Map<string, { id: string; doNotContact: boolean }>();
+  const existing = new Map<string, { id: string; doNotContact: boolean; tagsRemoved: string[] }>();
   for (let i = 0; i < nifs.length; i += 5000) {
-    const part = await db.select({ id: companies.id, nif: companies.nif, doNotContact: companies.doNotContact }).from(companies).where(inArray(companies.nif, nifs.slice(i, i + 5000)));
+    const part = await db.select({ id: companies.id, nif: companies.nif, doNotContact: companies.doNotContact, tagsRemoved: companies.tagsRemoved }).from(companies).where(inArray(companies.nif, nifs.slice(i, i + 5000)));
     for (const c of part) existing.set(c.nif, c);
   }
   // Índice de nomes (CRM + ficheiro) para detetar duplicados prováveis com NIF diferente.
@@ -347,6 +347,8 @@ async function classifyAgainstDb(db: Db, rows: (typeof importRows.$inferInsert)[
       r.companyId = ex.id;
       r.result = ex.doNotContact ? "blocked" : "update";
       r.detail = ex.doNotContact ? "Empresa marcada «Não contactar»: a importação não a altera" : "Já existe no CRM (mesmo NIF): acrescenta contactos e histórico";
+      const kept = ex.doNotContact ? [] : (d.extra?.tags ?? []).filter((t) => ex.tagsRemoved.includes(t));
+      if (kept.length) r.detail += `. Tag${kept.length === 1 ? "" : "s"} ${kept.join(", ")} não reposta${kept.length === 1 ? "" : "s"}: saiu no CRM`;
       continue;
     }
     const twin = (byName.get(d.nameKey) ?? []).find((o) => o.nif !== d.nif && (d.phones.some((p) => o.phones.has(p.value)) || (d.postalCode && o.postal === d.postalCode)));
@@ -470,7 +472,9 @@ export async function commitBase(db: Db, userId: string, batchId: string) {
           nos_exit_month = coalesce(x.nos_exit_month, c.nos_exit_month), nbo_campaign = coalesce(x.nbo_campaign, c.nbo_campaign),
           -- Tags (23 nov): as de campanha (lista nas Configurações) passam a ser as do ficheiro; as outras mantêm-se.
           tags = case when x.tags is null then c.tags else array(select distinct t from unnest(
-            array(select unnest(c.tags) except select jsonb_array_elements_text(${campaignTags}::jsonb)) || array(select jsonb_array_elements_text(x.tags))) t order by 1) end,
+            array(select unnest(c.tags) except select jsonb_array_elements_text(${campaignTags}::jsonb))
+            -- 03 dez: as tags que o CRM tirou (venda, fim da prioridade, Administrador) não voltam com a importação.
+            || array(select jsonb_array_elements_text(x.tags) except select unnest(c.tags_removed))) t order by 1) end,
           updated_at = now()
         from jsonb_to_recordset(${JSON.stringify(sets)}::jsonb) as x(id uuid, name text, name_key text, address text, postal_code text, municipality text, locality text,
           loyalty_end date, l2b_monthly numeric, size text, district text, sector text, annual_revenue numeric, locations_potential text, rgu jsonb, product text,

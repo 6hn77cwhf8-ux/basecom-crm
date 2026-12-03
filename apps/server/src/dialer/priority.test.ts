@@ -77,5 +77,22 @@ describe.skipIf(!url)("03 dez: tags prioritárias passam à frente de tudo", () 
     expect(co.tags).not.toContain(prioTag);
     const notes = await db.select().from(companyNotes).where(eq(companyNotes.companyId, nova));
     expect(notes.some((n) => n.text === `Saiu da prioridade (${prioTag}) · Recusa`)).toBe(true);
+    expect(co.tagsRemoved).toContain(prioTag);
+  });
+
+  it("entre empresas novas, o callback da comercial (já na hora) vem antes das que ainda não foram chamadas; o Ligar mostra a tag", async () => {
+    const fresh = await company(4, `PN ${tag}`, [prioTag]);
+    const cbNova = await company(5, `PN ${tag}`, [prioTag]);
+    const kN = (await createCampaign(db, toPublic(admin), { name: `N ${tag}`, mode: "new", script: "", filters: { districts: [`PN ${tag}`] }, memberIds: [ana.id] })).id;
+    campIds.push(kN);
+    await setSetting(db, "tags", { ...(before as object), priorityTags: [prioTag] }, admin.id);
+    await db.execute(sql`update campaign_entries set assigned_to = ${ana.id}::uuid, locked_by = null, locked_until = null where company_id = ${fresh}::uuid`);
+    await db.execute(sql`update campaign_entries set assigned_to = ${ana.id}::uuid, locked_by = null, locked_until = null, next_at = now() - interval '1 minute', last_outcome = 'call_later' where company_id = ${cbNova}::uuid`);
+    // Liberta reservas de outras entradas da Ana (teste anterior).
+    await db.execute(sql`update campaign_entries set locked_by = null, locked_until = null, status = 'done' where locked_by = ${ana.id}::uuid and company_id not in (${fresh}::uuid, ${cbNova}::uuid)`);
+    const n = (await nextEntry(db, toPublic(ana), kN))!;
+    expect(n.company.id).toBe(cbNova);
+    expect(n.priority).toEqual([prioTag]);
+    expect(n.callback?.kind).toBe("callback");
   });
 });

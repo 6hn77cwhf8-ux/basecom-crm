@@ -1,4 +1,5 @@
 import { and, desc, eq, sql } from "drizzle-orm";
+import { dropCampaignTagsOnSale } from "../companies/tags.js";
 import { cycleForDate, NSNR, proposalValue, recentLoyalty, saleTypesError, nosRevenue, OPPORTUNITY_STAGES, proposalPoints, type SaleTypes, nextContactFor, nextWorkingMoment, operatorRefusalNote, opportunityAlert, type OpportunityRules, type Reason } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { auditLog, campaignEntries, companies, companyNotes, opportunities, tasks, walletChanges } from "../db/schema.js";
@@ -109,6 +110,8 @@ export async function winOpportunity(db: Db, user: PublicUser, id: string, input
       await tx.insert(walletChanges).values({ companyId: co.id, toOwnerId: o.ownerId, kind: "conquest", effectiveFrom: now.toISOString().slice(0, 10), status: "applied", reason: "Primeira venda (oportunidade ganha)", createdBy: user.id, appliedAt: now });
     }
     await tx.insert(companyNotes).values({ companyId: o.companyId, kind: "note", userId: user.id, text: `Oportunidade ganha (${LABEL[o.stage]} → Ganha) · OP ${op} · venda ${Number(sold.soldValue).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €/mês` });
+    // 03 dez: venda → a empresa sai do circuito das campanhas (as tags de campanha saem; a importação não as repõe).
+    await dropCampaignTagsOnSale(tx as unknown as Db, user.id, o.companyId);
   });
 }
 
