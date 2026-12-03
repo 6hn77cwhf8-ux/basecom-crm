@@ -72,6 +72,9 @@ function TagSettingsSection() {
   const [groups, setGroups] = useState<{ name: string; text: string }[] | null>(null);
   const [min, setMin] = useState(250);
   const [prio, setPrio] = useState("");
+  // 03 dez: quantas empresas têm cada tag (para avisar quando a tag prioritária não bate com a da base).
+  const [tagCounts, setTagCounts] = useState<{ v: string; n: number }[] | null>(null);
+  useEffect(() => { api.filterOptions().then((o) => setTagCounts(o.tags ?? [])).catch(() => undefined); }, []);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => { api.settings().then((s) => { setGroups(s.tags.groups.map((g) => ({ name: g.name, text: g.tags.join(", ") }))); setMin(s.tags.minCompanies); setPrio((s.tags.priorityTags ?? []).join(", ")); }).catch((e) => setError(e.message)); }, []);
@@ -94,6 +97,16 @@ function TagSettingsSection() {
       <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "6px 0 10px", borderBottom: `1px solid ${c.line}`, fontSize: 14 }}>
         <span>Tags prioritárias<span style={{ display: "block", fontSize: 12, color: c.muted }}>As empresas com uma destas tags passam à frente de tudo no Ligar (incluindo callbacks), para todas as comerciais em «A trabalhar», seja qual for a campanha onde estão. A empresa tem de estar numa campanha ativa (ex.: MJ, pelo filtro de tags). As tentativas seguintes continuam prioritárias; quando a empresa fecha na campanha (Recusa, Venda, Proposta, tentativas esgotadas…), a tag sai sozinha da ficha e fica registado no histórico.</span></span>
         <input style={input} aria-label="Tags prioritárias" placeholder="Ex.: Empresa nova" value={prio} onChange={(e) => { setSaved(false); setPrio(e.target.value); }} />
+        {tagCounts && prio.split(",").map((t) => t.trim()).filter(Boolean).map((t) => {
+          const key = (x: string) => x.trim().replace(/\s+/g, " ").toLocaleLowerCase("pt-PT");
+          const n = tagCounts.filter((x) => key(x.v) === key(t)).reduce((a, x) => a + x.n, 0);
+          const close = n ? [] : tagCounts.filter((x) => key(x.v).includes(key(t).slice(0, 6)) || key(t).includes(key(x.v).slice(0, 6))).slice(0, 3).map((x) => `«${x.v}» (${x.n})`);
+          return (
+            <span key={t} role={n ? undefined : "alert"} style={{ fontSize: 12.5, color: n ? c.muted : c.danger, fontWeight: n ? 400 : 600 }}>
+              «{t}»: {n ? `${n.toLocaleString("pt-PT")} empresa${n === 1 ? "" : "s"} com esta tag.` : `nenhuma empresa tem esta tag — confirme a escrita.${close.length ? ` Parecidas na base: ${close.join(", ")}.` : ""}`}
+            </span>
+          );
+        })}
       </div>
       {groups.map((g, i) => (
         <div key={i} style={{ display: "grid", gridTemplateColumns: "160px 1fr auto", gap: 8, alignItems: "start" }}>
