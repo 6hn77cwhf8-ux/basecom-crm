@@ -1,0 +1,69 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { inArray, sql } from "drizzle-orm";
+import { createDb } from "../db/client.js";
+import { campaignEntries, campaigns, companies, companyContacts, users } from "../db/schema.js";
+import { toPublic } from "../auth/service.js";
+import { createCampaign } from "../campaigns/service.js";
+import { getSetting, setSetting } from "../settings.js";
+import { nextEntry } from "./service.js";
+
+const url = process.env.DATABASE_URL;
+
+describe.skipIf(!url)("03 dez: tags prioritárias passam à frente de tudo", () => {
+  const { db, pool } = createDb(url ?? "postgres://x@localhost/x");
+  const tag = String(Date.now()).slice(-6);
+  const prioTag = `Empresa nova ${tag}`;
+  type U = typeof users.$inferSelect;
+  let admin: U, ana: U;
+  const coIds: string[] = [];
+  const campIds: string[] = [];
+  let before: unknown;
+
+  async function company(i: number, district: string, tags: string[] = []) {
+    const [c] = await db.insert(companies).values({ nif: `5${tag}${String(i).padStart(2, "0")}`, name: `Prio ${tag} ${i}`, nameKey: `prio ${tag} ${i}`, accountType: "prospect", district, tags }).returning();
+    await db.insert(companyContacts).values({ companyId: c!.id, kind: "phone", value: `91${tag}${i}`, isPrimary: true });
+    coIds.push(c!.id);
+    return c!.id;
+  }
+
+  beforeAll(async () => {
+    const mk = (n: string, role: "admin" | "sales") => db.insert(users).values({ name: `${n} ${tag}`, email: `${n}-p${tag}@basecom.pt`, role, passwordHash: "x", mustChangePassword: false }).returning().then((r) => r[0]!);
+    admin = await mk("adm", "admin"); ana = await mk("ana", "sales");
+    before = await getSetting(db, "tags");
+  });
+  afterAll(async () => {
+    await setSetting(db, "tags", before, admin.id);
+    await db.execute(sql`update settings set updated_by = null where updated_by = ${admin.id}::uuid`);
+    await db.delete(campaigns).where(inArray(campaigns.id, campIds));
+    await db.delete(companies).where(inArray(companies.id, coIds));
+    await db.execute(sql`delete from audit_log where user_id in ${[admin.id, ana.id]}`);
+    await db.delete(users).where(inArray(users.id, [admin.id, ana.id]));
+    await pool.end();
+  });
+
+  it("a comercial está na campanha A, mas a empresa com tag prioritária (na campanha MJ) vem primeiro, mesmo com callback à mesma hora", async () => {
+    const normal = await company(1, `PA ${tag}`);
+    const cbCo = await company(2, `PA ${tag}`);
+    const nova = await company(3, `PM ${tag}`, [prioTag]);
+    const kA = (await createCampaign(db, toPublic(admin), { name: `A ${tag}`, mode: "new", script: "", filters: { districts: [`PA ${tag}`] }, memberIds: [ana.id] })).id;
+    const kMJ = (await createCampaign(db, toPublic(admin), { name: `MJ ${tag}`, mode: "new", script: "", filters: { districts: [`PM ${tag}`] }, memberIds: [admin.id] })).id;
+    campIds.push(kA, kMJ);
+    // Só para este teste: a entrada prioritária fica atribuída à Ana (os outros testes em paralelo não a apanham).
+    await db.execute(sql`update campaign_entries set assigned_to = ${ana.id}::uuid where company_id = ${nova}::uuid`);
+    // Callback da Ana, já na hora.
+    await db.execute(sql`update campaign_entries set assigned_to = ${ana.id}::uuid, next_at = now() - interval '1 minute', last_outcome = 'call_later' where company_id = ${cbCo}::uuid`);
+
+    // Sem tag prioritária configurada: vem o callback.
+    await setSetting(db, "tags", { ...(before as object), priorityTags: [] }, admin.id);
+    expect((await nextEntry(db, toPublic(ana), kA))!.company.id).toBe(cbCo);
+    await db.execute(sql`update campaign_entries set locked_by = null, locked_until = null where company_id in (${cbCo}::uuid, ${normal}::uuid)`);
+
+    // Com a tag prioritária: a empresa nova (de outra campanha) passa à frente, incluindo do callback.
+    await setSetting(db, "tags", { ...(before as object), priorityTags: [prioTag] }, admin.id);
+    const n = (await nextEntry(db, toPublic(ana), kA))!;
+    expect(n.company.id).toBe(nova);
+    expect(n.campaign.id).toBe(kMJ);
+    const entries = await db.select().from(campaignEntries).where(inArray(campaignEntries.companyId, [nova]));
+    expect(entries[0]!.lockedBy).toBe(ana.id);
+  });
+});

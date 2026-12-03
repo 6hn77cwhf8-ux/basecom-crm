@@ -71,14 +71,15 @@ export function Settings() {
 function TagSettingsSection() {
   const [groups, setGroups] = useState<{ name: string; text: string }[] | null>(null);
   const [min, setMin] = useState(250);
+  const [prio, setPrio] = useState("");
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => { api.settings().then((s) => { setGroups(s.tags.groups.map((g) => ({ name: g.name, text: g.tags.join(", ") }))); setMin(s.tags.minCompanies); }).catch((e) => setError(e.message)); }, []);
+  useEffect(() => { api.settings().then((s) => { setGroups(s.tags.groups.map((g) => ({ name: g.name, text: g.tags.join(", ") }))); setMin(s.tags.minCompanies); setPrio((s.tags.priorityTags ?? []).join(", ")); }).catch((e) => setError(e.message)); }, []);
   if (!groups) return <ErrorText>{error}</ErrorText>;
   const edit = (i: number, patch: Partial<{ name: string; text: string }>) => { setSaved(false); setGroups(groups.map((g, j) => (j === i ? { ...g, ...patch } : g))); };
   async function save() {
     setError(""); setSaved(false);
-    const value = { minCompanies: min, groups: groups!.filter((g) => g.name.trim()).map((g) => ({ name: g.name.trim(), tags: [...new Set(g.text.split(",").map((t) => t.trim()).filter(Boolean))] })) };
+    const value = { minCompanies: min, priorityTags: [...new Set(prio.split(",").map((t) => t.trim()).filter(Boolean))], groups: groups!.filter((g) => g.name.trim()).map((g) => ({ name: g.name.trim(), tags: [...new Set(g.text.split(",").map((t) => t.trim()).filter(Boolean))] })) };
     try { await api.saveSetting("tags", value); setSaved(true); } catch (e) { setError((e as Error).message); }
   }
   return (
@@ -88,6 +89,11 @@ function TagSettingsSection() {
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "6px 0", borderBottom: `1px solid ${c.line}`, fontSize: 14 }}>
         <span>Mínimo de empresas para usar uma tag numa campanha<span style={{ display: "block", fontSize: 12, color: c.muted }}>Abaixo disto, a tag aparece como «só informação»</span></span>
         <input type="number" min={0} aria-label="Mínimo de empresas por tag" style={{ ...input, width: 100, textAlign: "right" }} value={min} onChange={(e) => { setSaved(false); setMin(Number(e.target.value)); }} />
+      </div>
+      {/* 03 dez: tags prioritárias — passam à frente de tudo no Ligar. */}
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, padding: "6px 0 10px", borderBottom: `1px solid ${c.line}`, fontSize: 14 }}>
+        <span>Tags prioritárias<span style={{ display: "block", fontSize: 12, color: c.muted }}>As empresas com uma destas tags passam à frente de tudo no Ligar (incluindo callbacks), para todas as comerciais em «A trabalhar», seja qual for a campanha onde estão. A empresa tem de estar numa campanha ativa (ex.: MJ, pelo filtro de tags). As tentativas seguintes continuam prioritárias até haver resultado.</span></span>
+        <input style={input} aria-label="Tags prioritárias" placeholder="Ex.: Empresa nova" value={prio} onChange={(e) => { setSaved(false); setPrio(e.target.value); }} />
       </div>
       {groups.map((g, i) => (
         <div key={i} style={{ display: "grid", gridTemplateColumns: "160px 1fr auto", gap: 8, alignItems: "start" }}>

@@ -96,6 +96,8 @@ export const SETTINGS = {
     schema: z.object({
       groups: z.array(z.object({ name: z.string().trim().min(1).max(40), tags: z.array(z.string().trim().min(1).max(60)).max(100) })).min(1).max(20),
       minCompanies: z.number().int().min(0).max(100_000),
+      /** 03 dez: tags prioritárias — empresas com estas tags passam à frente de tudo no Ligar, para todas as comerciais. */
+      priorityTags: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
     }),
     defaults: { groups: DEFAULT_CAMPAIGN_TAGS, minCompanies: DEFAULT_TAG_MIN_COMPANIES },
   },

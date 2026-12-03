@@ -31,6 +31,27 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
     if (!member) throw new AuthError(403, "Não está atribuído a esta campanha.");
   }
 
+  // 03 dez: empresas com uma tag prioritária (ex.: «Empresa nova» na importação) passam à frente de tudo — incluindo
+  // callbacks — para todas as comerciais, seja qual for a campanha em que estão. As tentativas seguintes continuam
+  // prioritárias (à hora definida nas regras de tentativas) até haver resultado ou esgotar.
+  const prio = (await getSetting(db, "tags")).priorityTags ?? [];
+  if (prio.length) {
+    const p = await db.execute(sql`update campaign_entries set locked_by = ${user.id}::uuid, locked_until = ${minutes(LOCK_MINUTES)}
+      where id = (
+        select e.id from campaign_entries e join campaigns k on k.id = e.campaign_id join companies c on c.id = e.company_id
+        where e.status = 'pending' and k.status = 'active' and c.tags && (select array_agg(x) from jsonb_array_elements_text(${JSON.stringify(prio)}::jsonb) x)
+          and (e.assigned_to is null or e.assigned_to = ${user.id}::uuid)
+          and (e.next_at is null or e.next_at <= now())
+          and (e.locked_until is null or e.locked_until < now() or e.locked_by = ${user.id}::uuid)
+          and ${callableNow}
+          and not exists (select 1 from campaign_entries o where o.company_id = e.company_id and o.id <> e.id and o.locked_by <> ${user.id}::uuid and o.locked_until > now())
+        order by (e.locked_by = ${user.id}::uuid and e.locked_until >= now()) desc nulls last, e.quarantined, e.next_at nulls first, e.created_at, e.id
+        limit 1 for update of e skip locked)
+      returning id`);
+    const pId = (p.rows[0] as { id?: string } | undefined)?.id;
+    if (pId) return entryView(db, user, pId);
+  }
+
   // Callbacks (17 nov, opção a): à hora marcada, o callback do comercial vem à frente de tudo, seja qual for a campanha.
   const cb = await db.execute(sql`update campaign_entries set locked_by = ${user.id}::uuid, locked_until = ${minutes(LOCK_MINUTES)}
     where id = (
