@@ -60,6 +60,9 @@ regras À LETRA. Não inventes dados: o que não estiver no ficheiro fica vazio.
 22  Ano Última Fonte ...... Ano da data de publicação (ex.: 2026).
 23  Histórico Feedback .... Uma nota de resumo (ver ponto 6).
 
+LINHA 1 DO FICHEIRO DE SAÍDA (os 23 títulos, por esta ordem, separados por TAB):
+NIF da Empresa	Nome da Empresa	Tipo de Conta	Data de constituição	Tags	Contacto 1	Contacto 2	Contacto 3	Contacto 4	Contactos adicionais	Email	Decisor	Decisor 2	Email 2	Morada	Código Postal	Localidade	Concelho	Distrito	Setor	Fontes	Ano Última Fonte	Histórico Feedback
+
 4. TELEFONES (lista por esta ordem, sem repetidos)
   a) «Telefone principal» do Decisor 1
   b) «Telefones secundários» do Decisor 1 (podem vir vários, separados por «;»)
