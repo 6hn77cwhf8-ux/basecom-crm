@@ -1,0 +1,136 @@
+ORDEM PARA O GPT PRO — PREPARAR O EXCEL DAS NOVAS SOCIEDADES PARA O CRM BASECOM
+Versão 1 · 04/12/2026 · para o ficheiro «novas_sociedades_portugal_continental_AAAA-MM-DD.xlsx»
+
+(Copiar tudo a partir da linha seguinte e colar no GPT Pro, com o Excel em anexo.)
+------------------------------------------------------------------------------
+
+Tens em anexo um Excel com novas sociedades (folhas «Publicações» e «Controlo»).
+Quero um NOVO ficheiro .xlsx, pronto a importar no CRM BASECOM, seguindo estas
+regras À LETRA. Não inventes dados: o que não estiver no ficheiro fica vazio.
+
+1. FORMATO DO FICHEIRO DE SAÍDA
+- Uma só folha, com o nome exatamente «NN».
+- Linha 1 = cabeçalhos (uma só linha, sem células unidas, sem títulos por cima).
+- A partir da linha 2: uma linha por empresa.
+- Sem fórmulas, sem cores obrigatórias, sem colunas a mais.
+- NIF e telefones gravados como TEXTO (sem perder zeros, sem «.0», sem espaços).
+- Datas no formato dd/mm/aaaa.
+- Nome do ficheiro: «crm_novas_sociedades_AAAA-MM-DD.xlsx» (data das publicações).
+
+2. ONDE ESTÃO OS DADOS NO FICHEIRO DE ORIGEM
+- Folha «Publicações». A linha 1 tem grupos («Empresa e verificação»,
+  «Decisor 1» … «Decisor 6»); os cabeçalhos verdadeiros estão na LINHA 2;
+  os dados começam na linha 3.
+- Os blocos «Decisor 1» a «Decisor 6» repetem as mesmas colunas:
+  Nome ou firma · Função · NIF/NIPC · Morada publicada · Email ·
+  Telefone principal · Telefones secundários · Quota (EUR) ·
+  Português confirmado · Origem e estado dos contactos.
+  Lê cada bloco pela posição (Decisor 1 = 1.º bloco, Decisor 2 = 2.º, …).
+- A folha «Controlo» não se importa (serve só para conferir no fim).
+
+3. COLUNAS DE SAÍDA (por esta ordem, com estes nomes EXATOS)
+
+ 1  NIF da Empresa ........ «NIPC». Só os 9 algarismos.
+ 2  Nome da Empresa ....... «Denominação», tal e qual.
+ 3  Tipo de Conta ......... Escrever sempre: Prospeto
+ 4  Data de constituição .. «Data de constituição»; se estiver vazia, a DATA
+                            (sem hora) de «Data e hora de publicação (Lisboa)».
+ 5  Tags .................. Escrever sempre: MJ, Empresas novas
+                            (exatamente assim: maiúsculas, vírgula e espaço).
+ 6  Contacto 1 ............ 1.º telefone da lista de telefones (ver ponto 4).
+ 7  Contacto 2 ............ 2.º telefone da lista.
+ 8  Contacto 3 ............ 3.º telefone da lista.
+ 9  Contacto 4 ............ 4.º telefone da lista.
+10  Contactos adicionais .. Do 5.º telefone em diante, separados por «; ».
+11  Email ................. «Email da empresa»; se vazio, o «Email» do Decisor 1.
+12  Decisor ............... «Nome ou firma» do Decisor 1.
+13  Decisor 2 ............. «Nome ou firma» do Decisor 2 (vazio se não houver).
+14  Email 2 ............... «Email» do Decisor 2 (vazio se não houver).
+15  Morada ................ «Sede registada» SEM o código postal e a localidade
+                            do fim (ver ponto 5).
+16  Código Postal ......... Código postal da «Sede registada», no formato
+                            0000-000 (sem espaços: «4760 - 373» → «4760-373»).
+17  Localidade ............ O texto que vem depois do código postal na
+                            «Sede registada» (ex.: «Vila Nova de Famalicão»).
+18  Concelho .............. «Concelho».
+19  Distrito .............. «Distrito».
+20  Setor ................. «CAE principal» (vazio se não houver).
+21  Fontes ................ «Origem da verificação», seguido de « | » e da
+                            «Origem e estado dos contactos» do Decisor 1.
+22  Ano Última Fonte ...... Ano da data de publicação (ex.: 2026).
+23  Histórico Feedback .... Uma nota de resumo (ver ponto 6).
+
+4. TELEFONES (lista por esta ordem, sem repetidos)
+  a) «Telefone principal» do Decisor 1
+  b) «Telefones secundários» do Decisor 1 (podem vir vários, separados por «;»)
+  c) «Telefone da empresa»
+  d) Decisores 2 a 6, cada um: «Telefone principal» e depois os secundários.
+- Cada telefone fica só com os 9 algarismos: tirar +351, 00351, espaços,
+  pontos e traços.
+- Um telefone que não fique com 9 algarismos NÃO vai para as colunas de
+  contacto: escreve-o na nota do ponto 6 («Telefone por validar: …»).
+- Uma empresa sem nenhum telefone válido NÃO entra no ficheiro (ver ponto 8).
+
+5. MORADA
+- A «Sede registada» termina em «…, 0000 - 000 Localidade» ou «…, 0000-000 Localidade».
+- Morada = tudo o que está antes desse código postal, sem a vírgula final.
+- Se não conseguires separar com certeza, põe a «Sede registada» inteira em
+  «Morada» e deixa «Código Postal» e «Localidade» vazios.
+
+6. HISTÓRICO FEEDBACK (uma só nota, numa só linha)
+Modelo (só as partes que tiverem dados):
+  Nova sociedade · publicada a {dd/mm/aaaa} · {Referência do ato} · capital social {Capital social} € · {Estado da verificação} · Triagem NOS: {Estado da triagem NOS} · Decisores: {Nome} ({Função}, quota {Quota} €); {Nome} ({Função}, quota {Quota} €) …
+- Valores em euros à portuguesa: 5.000 € / 94.500 € / 25 €.
+- Incluir todos os decisores que existirem (1 a 6).
+- NUNCA usar «||» no texto (o CRM usa «||» para separar notas).
+- Não incluir os NIF dos decisores nem as moradas deles.
+
+7. O QUE NÃO SE IMPORTA (não criar colunas para isto)
+- Data de registo, Morada fiscal confirmada, Capital social, Quota,
+  Português confirmado, Estado do idioma, NIF/NIPC e morada dos decisores,
+  Funções (vão só na nota do ponto 6).
+- Comercial Responsável: deixar SEM coluna (as empresas novas entram sem carteira).
+
+8. LINHAS QUE FICAM DE FORA
+- Sem NIPC, ou NIPC que não tenha 9 algarismos.
+- Sem «Denominação».
+- Sem nenhum telefone válido.
+- NIPC repetido: fica só a 1.ª linha.
+Não apagues nada em silêncio: lista estas empresas no relatório final.
+
+9. RELATÓRIO FINAL (na resposta, não no Excel)
+- Total de empresas na folha «Publicações» e total no ficheiro de saída.
+- Lista das que ficaram de fora e porquê.
+- Lista das empresas sem «Data de constituição» (usada a data de publicação).
+- Telefones que ficaram por validar.
+- Confirma que o total bate com «Linhas no Basecom» ou «Resultado deste
+  ficheiro» da folha «Controlo»; se não bater, explica a diferença.
+
+10. EXEMPLO (1.ª empresa do ficheiro de 04/12/2026)
+  NIF da Empresa ........ 519781830
+  Nome da Empresa ....... MATHEUS SILVA SAMPAIO, UNIPESSOAL LDA
+  Tipo de Conta ......... Prospeto
+  Data de constituição .. 04/12/2026
+  Tags .................. MJ, Empresas novas
+  Contacto 1 ............ 937547015
+  Decisor ............... MATHEUS DA SILVA SAMPAIO
+  Morada ................ Rua Padre António Vieira ,nº 625
+  Código Postal ......... 4760-373
+  Localidade ............ Vila Nova de Famalicão
+  Concelho .............. Vila Nova de Famalicão
+  Distrito .............. Braga
+  Fontes ................ MJ / IRN · https://publicacoes.mj.pt/Pesquisa.aspx | NOS / Vpro · ficha validada após atualização
+  Ano Última Fonte ...... 2026
+  Histórico Feedback .... Nova sociedade · publicada a 04/12/2026 · AP. 11/20261128 18:06:17 UTC · capital social 5.000 € · Constituição e capital confirmados no ato · Triagem NOS: Telemóvel confirmado no Vpro · Decisores: MATHEUS DA SILVA SAMPAIO (Gerente, quota 5.000 €)
+  (as outras colunas ficam vazias)
+
+------------------------------------------------------------------------------
+DEPOIS, NO CRM (para o Administrador)
+1) Confirmar em Configurações › Tags › «Tags prioritárias» que está
+   «Empresas novas» (debaixo aparece quantas empresas têm a tag).
+2) A campanha MJ tem de ter no filtro de tags «MJ» (ou «Empresas novas»).
+3) Empresas › Importar ficheiro → escolher o ficheiro → a folha «NN» vem
+   marcada para importar → confirmar as colunas (já vêm ligadas sozinhas)
+   → ver a pré-visualização → Gravar (código 2FA).
+4) No fim aparece «N entraram logo nas campanhas ativas». No Ligar, estas
+   empresas passam à frente, com a etiqueta verde «EMPRESAS NOVAS».
