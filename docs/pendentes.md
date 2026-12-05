@@ -252,3 +252,15 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - **Perdida → «Por retribuir»** até alguém da empresa ligar para esse número. Depois passa a «Retribuída HH:MM».
 - **Quem vê:** a mesma regra dos tempos. O comercial vê as suas chamadas, o Chefe de Equipa vê as da equipa e o Administrador vê tudo.
 - Maqueta aprovada: dados inventados, 05/12/2026.
+
+## Arranque B — Vendas (05/12/2026 · decidido, em construção)
+- **Ordem:** primeiro as Vendas (registar a venda, Vendas e ativações, Pendências e Solicitações). A seguir, os ficheiros NOS (export de processos 1870 e RUN/CB) e depois as comissões e os painéis.
+- **Piloto:** começa quando estiver pronto, sem data marcada, com o Excel em paralelo.
+- **Linha de venda = produto com quantidade.** Exemplo: «Móvel Max 5G × 3». Cada linha leva o tipo (NN, XSell, FID, Upsell), a mensalidade e a fidelização.
+- **Estados da linha** (Fluxos, fluxo 3): Vendida → Em ativação → Ativa → Desativada (chargeback). Também Cancelada e Não ativada.
+  - Cancelada, Não ativada e Desativada exigem motivo (catálogo 4).
+  - Uma pendência aberta impede a passagem a Ativa.
+  - A venda conta no ciclo da data de ativação.
+- **Produtos NOS:** a lista é dada pelo Leonardo. Fica em Configurações e pode ser alterada pelo Administrador.
+- **Quando se regista:** logo no «Ganha». Abre a janela «Registar venda» com as linhas já preenchidas a partir dos tipos e valores da oportunidade.
+- **Registo de chamadas:** entra na próxima atualização (ver secção acima).
