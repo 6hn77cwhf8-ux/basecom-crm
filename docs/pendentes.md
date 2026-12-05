@@ -240,3 +240,15 @@ Decidido pelo Claude (o Leonardo pediu para responder às perguntas):
 - Feito: pedidos de 24, 25 e 26/11 (ver acima). Ensaio com dados inventados: avisos de tarefas, Pedir ajuda → «vem aí», Formação (pôr e tirar, atualiza no ecrã do comercial), Ganha com mensalidade e 24/36, Perdida depois de proposta pede L2B, cartão → Em cliente, Ligar ao cliente, campanhas com «Juntar grupos». Testes: servidor 87, regras 42.
 - Programa do computador 0.16 (instalador novo): caixas por cima de tudo e ecrã proporcional só funcionam depois de reinstalar em cada computador. No navegador e no programa antigo tudo o resto funciona.
 - Por confirmar no uso real: caixas por cima de tudo em Windows e Mac; som dos avisos; recusas deixam de voltar a cair.
+
+## Registo de chamadas (05/12/2026 · decidido, por construir)
+Ecrã parecido com o registo do telemóvel, no menu Ligar.
+- **Substitui «Chamadas recebidas».** Um só ecrã com as chamadas feitas (`calls`), as recebidas e as perdidas (`incoming_calls`). Não é preciso tabela nova: o servidor junta as duas (`GET /call-log`).
+- Ícones: ↗ verde feita e atendida · ↗ cinzento feita e não atendida · ↙ azul recebida · ↙ vermelho perdida.
+- Separado por dia («Hoje», «Ontem», 03/12/2026). Em cada linha: empresa (ou «Número desconhecido»), número, contacto, origem (campanha, Carteira, Cliente atual, ficha, Agenda), comercial, hora, duração e resultado.
+- Filtros: Todas · Perdidas (com contador) · Feitas · Recebidas. Pesquisa por empresa, número ou NIF. Escolha do comercial para o Chefe de Equipa e o Administrador.
+- **As chamadas seguidas para o mesmo número ficam numa só linha, com «(3)».**
+- Ao clicar numa linha, abre o painel da direita com todas as chamadas dessa empresa e com os botões «Ligar (abre script)» e «Abrir ficha».
+- **Perdida → «Por retribuir»** até alguém da empresa ligar para esse número. Depois passa a «Retribuída HH:MM».
+- **Quem vê:** a mesma regra dos tempos. O comercial vê as suas chamadas, o Chefe de Equipa vê as da equipa e o Administrador vê tudo.
+- Maqueta aprovada: dados inventados, 05/12/2026.
