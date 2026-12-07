@@ -9,6 +9,11 @@ export type NewCompanyInput = {
   phones?: string[]; email?: string | null; decisor?: string | null;
   address?: string | null; postalCode?: string | null; locality?: string | null; municipality?: string | null; district?: string | null;
   sector?: string | null; operator?: string | null; l2bMonthly?: number | null; loyaltyMonths?: number | null; loyaltyEnd?: string | null; note?: string | null;
+  /** 07/12/2026: os mesmos campos da importação por Excel. */
+  title?: string | null; decisor2?: string | null; title2?: string | null; email2?: string | null;
+  size?: string | null; employeesBand?: string | null; economicGroup?: string | null; annualRevenue?: number | null; locationsPotential?: string | null;
+  foundedOn?: string | null; product?: string | null; technology?: string | null; portalStatus?: string | null; nosExitMonth?: string | null;
+  nboCampaign?: string | null; tags?: string[]; rgu?: Record<string, number> | null;
 };
 
 /**
@@ -27,15 +32,30 @@ export async function createCompany(db: Db, by: PublicUser, input: NewCompanyInp
   if (bad) throw new AuthError(400, `Telefone inválido: ${bad.raw}`);
   if (input.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim())) throw new AuthError(400, "Email inválido.");
   if (input.postalCode && !/^\d{4}-\d{3}$/.test(input.postalCode.trim())) throw new AuthError(400, "Código postal no formato 1234-567.");
-  const dec = input.decisor?.trim() ? splitSalutation(input.decisor.trim()) : null;
+  if (input.email2 && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email2.trim())) throw new AuthError(400, "Email do 2.º decisor inválido.");
+  if (input.nosExitMonth && !/^\d{4}-\d{2}$/.test(input.nosExitMonth.trim())) throw new AuthError(400, "Mês de saída da NOS no formato AAAA-MM.");
+  // Decisor com título (como na importação): o título escrito à parte manda sobre o que vier no nome.
+  const person = (title?: string | null, name?: string | null) => {
+    if (!name?.trim()) return null;
+    const sp = splitSalutation(name.trim());
+    return { name: sp.name, salutation: title?.trim() || sp.salutation };
+  };
+  const dec = person(input.title, input.decisor);
+  const dec2 = person(input.title2, input.decisor2);
   const t = (v?: string | null) => v?.trim() || null;
+  const rgu = Object.fromEntries(Object.entries(input.rgu ?? {}).filter(([, v]) => Number.isInteger(v) && v > 0));
+  const tags = [...new Set((input.tags ?? []).map((x) => x.trim()).filter(Boolean))];
   const id = await db.transaction(async (tx) => {
     const [co] = await tx.insert(companies).values({
       nif, nifValid: true, name, nameKey: normalizeCompanyName(name),
       accountType: input.kind === "NN" ? "prospect" : "client", walletKind: input.kind === "FC" ? "FC" : "NC", walletKindConfirmed: input.kind !== "NN",
       address: t(input.address), postalCode: t(input.postalCode), locality: t(input.locality), municipality: t(input.municipality), district: t(input.district),
       sector: t(input.sector), operator: t(input.operator), l2bMonthly: input.l2bMonthly != null ? String(input.l2bMonthly) : null,
-      loyaltyMonths: input.loyaltyMonths ?? null, loyaltyEnd: t(input.loyaltyEnd), portalStatus: input.kind === "NN" ? null : "CLIENTE",
+      loyaltyMonths: input.loyaltyMonths ?? null, loyaltyEnd: t(input.loyaltyEnd), portalStatus: t(input.portalStatus) ?? (input.kind === "NN" ? null : "CLIENTE"),
+      size: t(input.size), employeesBand: t(input.employeesBand), economicGroup: t(input.economicGroup),
+      annualRevenue: input.annualRevenue != null ? String(input.annualRevenue) : null, locationsPotential: t(input.locationsPotential),
+      foundedOn: t(input.foundedOn), product: t(input.product), technology: t(input.technology), nosExitMonth: t(input.nosExitMonth),
+      nboCampaign: t(input.nboCampaign), rgu: Object.keys(rgu).length ? rgu : null, tags,
       sources: "Criada no CRM", addressEditedAt: input.address || input.postalCode ? new Date() : null,
     }).returning({ id: companies.id });
     for (const [i, p] of phones.entries()) {
@@ -43,6 +63,9 @@ export async function createCompany(db: Db, by: PublicUser, input: NewCompanyInp
     }
     if (t(input.email)) await tx.insert(companyContacts).values({ companyId: co!.id, kind: "email", value: input.email!.trim().toLowerCase(), isPrimary: true, personName: dec?.name ?? null, salutation: dec?.salutation ?? null });
     if (dec && !phones.length && !t(input.email)) await tx.insert(companyContacts).values({ companyId: co!.id, kind: "person", value: dec.name, personName: dec.name, salutation: dec.salutation, isPrimary: true });
+    const email2 = t(input.email2)?.toLowerCase();
+    if (email2 && email2 !== t(input.email)?.toLowerCase()) await tx.insert(companyContacts).values({ companyId: co!.id, kind: "email", value: email2, personName: dec2?.name ?? null, salutation: dec2?.salutation ?? null });
+    else if (dec2) await tx.insert(companyContacts).values({ companyId: co!.id, kind: "person", value: dec2.name, personName: dec2.name, salutation: dec2.salutation });
     await tx.insert(companyNotes).values({ companyId: co!.id, kind: "note", userId: by.id, text: `Empresa criada no CRM por ${by.name} (${input.kind})${t(input.note) ? ` · ${t(input.note)}` : ""}` });
     await tx.insert(auditLog).values({ userId: by.id, action: "empresa_criada", entity: "company", entityId: co!.id, details: `${nif} · ${name} · ${input.kind}` });
     return co!.id;

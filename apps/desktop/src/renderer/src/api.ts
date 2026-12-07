@@ -76,6 +76,10 @@ export type NewCompany = {
   nif: string; name: string; kind: "NN" | "NC" | "FC"; phones?: string[]; email?: string | null; decisor?: string | null;
   address?: string | null; postalCode?: string | null; locality?: string | null; municipality?: string | null; district?: string | null;
   sector?: string | null; operator?: string | null; l2bMonthly?: number | null; loyaltyMonths?: number | null; loyaltyEnd?: string | null; note?: string | null;
+  title?: string | null; decisor2?: string | null; title2?: string | null; email2?: string | null;
+  size?: string | null; employeesBand?: string | null; economicGroup?: string | null; annualRevenue?: number | null; locationsPotential?: string | null;
+  foundedOn?: string | null; product?: string | null; technology?: string | null; portalStatus?: string | null; nosExitMonth?: string | null;
+  nboCampaign?: string | null; tags?: string[]; rgu?: Record<string, number> | null;
 };
 export type PipelineAgg = { open: number; openValue: number; late: number; won: number; wonValue: number; lost: number; lostValue: number };
 export type PipelineStats = { metric: "eur" | "points"; cycle: string; total: PipelineAgg; byUser: (PipelineAgg & { id: string; name: string; photo: string | null; team: string | null })[]; byTeam: (PipelineAgg & { name: string })[] };

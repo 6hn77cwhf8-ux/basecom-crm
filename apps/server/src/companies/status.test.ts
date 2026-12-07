@@ -191,6 +191,23 @@ describe.skipIf(!url)("correções de 18/11: ex-cliente, L2B, Insatisfeito NOS, 
     expect((await createCompany(db, toPublic(ana), { nif: validNif(`5${tag}2`), name: "Outra", kind: "NN" }))).toEqual({ id: r.id, existed: true });
   });
 
+  it("criar empresa com os campos da importação (dimensão, RGU, tags, 2.º decisor…)", async () => {
+    const r = await createCompany(db, toPublic(ana), {
+      nif: validNif(`5${tag}3`), name: `Completa ${tag}`, kind: "NC", phones: ["931 000 112", "212 000 113", "961 000 114"],
+      decisor: "Ana Exemplo", title: "Dra.", decisor2: "Rui Ensaio", title2: "Eng.", email2: "rui@exemplo.pt",
+      size: "Pequena", employeesBand: "10-49", economicGroup: "Grupo Exemplo", annualRevenue: 250000, locationsPotential: "2",
+      foundedOn: "2015-03-02", product: "4P Pro", technology: "Fibra", portalStatus: "CLIENTE", nosExitMonth: "2025-06", nboCampaign: "Campanha X — Oferta Y",
+      tags: ["Empresa nova", " Empresa nova "], rgu: { VM: 3, TV: 1, DM: 0 },
+    });
+    coIds.push(r.id);
+    const c = (await db.query.companies.findFirst({ where: eq(companies.id, r.id) }))!;
+    expect(c).toMatchObject({ size: "Pequena", employeesBand: "10-49", economicGroup: "Grupo Exemplo", annualRevenue: "250000.00", foundedOn: "2015-03-02", technology: "Fibra", nosExitMonth: "2025-06", tags: ["Empresa nova"], rgu: { VM: 3, TV: 1 } });
+    const cs = await db.select().from(companyContacts).where(eq(companyContacts.companyId, r.id));
+    expect(cs.filter((x) => x.kind === "phone")).toHaveLength(3);
+    expect(cs.find((x) => x.value === "rui@exemplo.pt")).toMatchObject({ personName: "Rui Ensaio", salutation: "Eng." });
+    expect(cs.find((x) => x.isPrimary && x.kind === "phone")).toMatchObject({ personName: "Ana Exemplo", salutation: "Dra." });
+  });
+
   it("Pipeline: comercial em pontos, Administrador em € pela Receita NOS", async () => {
     const co = await company(7, { walletKind: "NC" });
     await db.insert(opportunities).values({ companyId: co, ownerId: ana.id, stage: "proposal", saleTypes: { NN: 100 }, proposedValue: "100" });

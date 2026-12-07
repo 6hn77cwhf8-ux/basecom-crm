@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { api, type NewCompany } from "../api";
+import { useEffect, useState, type ReactNode } from "react";
+import { api, type FilterOptions, type NewCompany } from "../api";
 import { btn, btnDark, c, ErrorText, Field, input } from "../ui";
 import { DatePicker } from "./DatePicker";
 import { Modal } from "./Wallet";
@@ -10,81 +10,175 @@ const KINDS: [NewCompany["kind"], string, string][] = [
   ["FC", "Cliente FC", "Já é cliente NOS (carteira FC)"],
 ];
 const OPERATORS = ["NOS", "MEO", "Vodafone", "DIGI", "NOWO", "Outra"];
+const TITLES = ["Sr.", "Sra.", "Dr.", "Dra.", "Eng.", "Eng.ª"];
+const RGU: [string, string][] = [["VM", "Voz Móvel"], ["DM", "Dados Móveis"], ["IM", "Internet Móvel"], ["VF", "Voz Fixa"], ["DF", "Dados Fixos"], ["IF", "Internet Fixa"], ["TV", "TV"], ["IT", "IT"], ["Alarmes", "Alarmes"]];
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 6 }}>
+      <b style={{ fontSize: 14, borderBottom: `1px solid ${c.line}`, paddingBottom: 6 }}>{title}</b>
+      {children}
+    </section>
+  );
+}
 
 /**
- * Nova empresa (20 nov): qualquer perfil, NN / NC / FC, todos os campos. Fica sem carteira e sem campanha.
- * Se o NIF já existir no CRM, abre a ficha da empresa que já lá está.
+ * Nova empresa (20 nov; 07/12/2026: todos os campos da importação por Excel). Qualquer perfil, NN / NC / FC.
+ * Fica sem carteira e sem campanha. Se o NIF já existir no CRM, abre a ficha da empresa que já lá está.
  */
 export function NewCompanyDialog({ onClose, onOpen }: { onClose: () => void; onOpen: (id: string, existed: boolean) => void }) {
   const [f, setF] = useState<Record<string, string>>({});
   const [kind, setKind] = useState<NewCompany["kind"]>("NN");
   const [operator, setOperator] = useState("");
+  const [phones, setPhones] = useState<string[]>(["", ""]);
+  const [rgu, setRgu] = useState<Record<string, string>>({});
+  const [tags, setTags] = useState<string[]>([]);
+  const [opts, setOpts] = useState<FilterOptions | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  useEffect(() => { api.filterOptions().then(setOpts).catch(() => setOpts(null)); }, []);
   const v = (k: string) => f[k] ?? "";
   const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const t = (k: string) => v(k).trim() || null;
-  const num = (k: string) => { const s = v(k).trim().replace(/\./g, "").replace(",", "."); return s ? Number(s) : null; };
+  const num = (k: string) => { const s = v(k).trim().replace(/\s|€/g, "").replace(/\./g, "").replace(",", "."); return s ? Number(s) : null; };
   const nifOk = /^\d{9}$/.test(v("nif").replace(/\s/g, ""));
+  const allTags = [...new Set([...(opts?.tagConfig?.groups.flatMap((g) => g.tags) ?? []), ...(opts?.tags?.map((x) => x.v) ?? [])])];
 
   const save = () => {
-    const l2b = num("l2b"); const months = num("months");
+    const l2b = num("l2b"); const months = num("months"); const revenue = num("annualRevenue");
     if (l2b != null && !Number.isFinite(l2b)) return setErr("Mensalidade L2B inválida.");
+    if (revenue != null && !Number.isFinite(revenue)) return setErr("Faturação anual inválida.");
     if (months != null && !Number.isInteger(months)) return setErr("Meses de fidelização inválidos.");
+    const rguNum: Record<string, number> = {};
+    for (const [k, x] of Object.entries(rgu)) {
+      if (!x.trim()) continue;
+      const n = Number(x);
+      if (!Number.isInteger(n) || n < 0) return setErr(`RGU ${k}: indique um número inteiro.`);
+      if (n > 0) rguNum[k] = n;
+    }
     setBusy(true); setErr("");
     api.createCompany({
       nif: v("nif").replace(/\s/g, ""), name: v("name").trim(), kind,
-      phones: [v("phone1"), v("phone2")].map((p) => p.trim()).filter(Boolean), email: t("email"), decisor: t("decisor"),
+      phones: phones.map((p) => p.trim()).filter(Boolean), email: t("email"), decisor: t("decisor"), title: t("title"),
+      decisor2: t("decisor2"), title2: t("title2"), email2: t("email2"),
       address: t("address"), postalCode: t("postalCode"), locality: t("locality"), municipality: t("municipality"), district: t("district"),
-      sector: t("sector"), operator: kind === "NN" ? operator || null : "NOS", l2bMonthly: l2b, loyaltyMonths: months, loyaltyEnd: t("loyaltyEnd"), note: t("note"),
+      sector: t("sector"), size: t("size"), employeesBand: t("employeesBand"), economicGroup: t("economicGroup"), annualRevenue: revenue,
+      locationsPotential: t("locationsPotential"), foundedOn: t("foundedOn"),
+      operator: kind === "NN" ? operator || null : "NOS", l2bMonthly: l2b, loyaltyMonths: months, loyaltyEnd: t("loyaltyEnd"),
+      product: t("product"), technology: t("technology"), portalStatus: t("portalStatus"), nosExitMonth: t("nosExitMonth"), nboCampaign: t("nboCampaign"),
+      rgu: Object.keys(rguNum).length ? rguNum : null, tags, note: t("note"),
     }).then((r) => onOpen(r.id, r.existed)).catch((e) => setErr(e.message)).finally(() => setBusy(false));
   };
 
-  const row = { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 } as const;
+  const row = (cols: string) => ({ display: "grid", gridTemplateColumns: cols, gap: 12, alignItems: "end" }) as const;
   const full = { ...input, width: "100%" };
   const pill = (on: boolean) => ({ ...btn, height: 32, fontSize: 13, padding: "0 12px", ...(on ? { background: c.ink, color: c.onInk, borderColor: c.ink } : {}) });
+  const text = (k: string, label: string, extra: Record<string, unknown> = {}) => <Field label={label}><input style={full} value={v(k)} onChange={set(k)} {...extra} /></Field>;
+  const list = (id: string, items?: string[]) => <datalist id={id}>{(items ?? []).map((x) => <option key={x} value={x} />)}</datalist>;
+  const titleSel = (k: string) => (
+    <Field label="Título"><select style={full} value={v(k)} onChange={set(k)}><option value="">—</option>{TITLES.map((x) => <option key={x}>{x}</option>)}</select></Field>
+  );
   return (
-    <Modal title="Nova empresa" onClose={onClose} width={640}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 12, maxHeight: "70vh", overflowY: "auto", paddingRight: 4 }}>
-        <Field label="Tipo">
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {KINDS.map(([k, label, hint]) => <button key={k} type="button" title={hint} style={pill(kind === k)} onClick={() => setKind(k)}>{label}</button>)}
+    <Modal title="Nova empresa" onClose={onClose} width={820}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 14, maxHeight: "72vh", overflowY: "auto", paddingRight: 6 }}>
+        {list("nc-sectors", opts?.sectors)}{list("nc-districts", opts?.districts)}{list("nc-municipalities", opts?.municipalities)}
+        {list("nc-sizes", opts?.sizes)}{list("nc-products", opts?.products)}{list("nc-tech", opts?.technologies)}{list("nc-portal", opts?.portalStatuses)}
+        {list("nc-nbo", opts?.nboCampaigns?.map((x) => x.v))}
+        <Section title="Empresa">
+          <Field label="Tipo">
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {KINDS.map(([k, label, hint]) => <button key={k} type="button" title={hint} style={pill(kind === k)} onClick={() => setKind(k)}>{label}</button>)}
+            </div>
+          </Field>
+          <div style={row("200px 1fr")}>
+            {text("nif", "NIF (obrigatório)", { inputMode: "numeric", maxLength: 11, placeholder: "9 algarismos" })}
+            {text("name", "Nome da empresa (obrigatório)")}
           </div>
-        </Field>
-        <div style={row}>
-          <Field label="NIF (obrigatório)"><input style={full} inputMode="numeric" maxLength={11} value={v("nif")} onChange={set("nif")} placeholder="9 algarismos" /></Field>
-          <Field label="Nome da empresa (obrigatório)"><input style={full} value={v("name")} onChange={set("name")} /></Field>
-        </div>
-        <div style={row}>
-          <Field label="Decisor"><input style={full} value={v("decisor")} onChange={set("decisor")} placeholder="Ex.: Sr. João Silva" /></Field>
-          <Field label="Email"><input style={full} type="email" value={v("email")} onChange={set("email")} /></Field>
-        </div>
-        <div style={row}>
-          <Field label="Telefone principal"><input style={full} inputMode="tel" value={v("phone1")} onChange={set("phone1")} /></Field>
-          <Field label="Outro telefone"><input style={full} inputMode="tel" value={v("phone2")} onChange={set("phone2")} /></Field>
-        </div>
-        <Field label="Morada"><input style={full} value={v("address")} onChange={set("address")} /></Field>
-        <div style={{ display: "grid", gridTemplateColumns: "140px 1fr", gap: 12 }}>
-          <Field label="Código postal"><input style={full} value={v("postalCode")} onChange={set("postalCode")} placeholder="1234-567" /></Field>
-          <Field label="Localidade"><input style={full} value={v("locality")} onChange={set("locality")} /></Field>
-        </div>
-        <div style={row}>
-          <Field label="Concelho"><input style={full} value={v("municipality")} onChange={set("municipality")} /></Field>
-          <Field label="Distrito"><input style={full} value={v("district")} onChange={set("district")} /></Field>
-        </div>
-        <Field label="Setor de atividade"><input style={full} value={v("sector")} onChange={set("sector")} /></Field>
-        {kind === "NN" && <Field label="Operadora atual">
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {OPERATORS.map((o) => <button key={o} type="button" style={pill(operator === o)} onClick={() => setOperator(operator === o ? "" : o)}>{o}</button>)}
+          <div style={row("1fr 1fr 1fr")}>
+            {text("sector", "Setor de atividade", { list: "nc-sectors" })}
+            {text("size", "Dimensão", { list: "nc-sizes", placeholder: "Ex.: Pequena" })}
+            {text("employeesBand", "Nº de colaboradores", { placeholder: "Ex.: 10-49" })}
           </div>
-        </Field>}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, alignItems: "end" }}>
-          <Field label="Mensalidade L2B (€)"><input style={full} inputMode="decimal" value={v("l2b")} onChange={set("l2b")} placeholder="Ex.: 89,90" /></Field>
-          <Field label="Fidelização (meses)"><input style={full} inputMode="numeric" value={v("months")} onChange={set("months")} placeholder="Ex.: 24" /></Field>
-          <Field label="Fim de fidelização"><DatePicker value={v("loyaltyEnd")} onChange={(d) => setF({ ...f, loyaltyEnd: d })} width={170} ariaLabel="Fim de fidelização" /></Field>
-        </div>
-        <Field label="Nota"><textarea style={{ ...full, height: 64, padding: 10, resize: "vertical" }} value={v("note")} onChange={set("note")} /></Field>
-        <p style={{ margin: 0, fontSize: 12, color: c.muted }}>Fica sem carteira e sem campanha. Se o NIF já existir no CRM, abre a ficha que já existe.</p>
+          <div style={row("1fr 1fr 1fr 1fr")}>
+            {text("annualRevenue", "Faturação anual (€)", { inputMode: "decimal", placeholder: "Ex.: 250.000" })}
+            {text("locationsPotential", "Potencial de localizações", { placeholder: "Ex.: 2" })}
+            {text("economicGroup", "Grupo económico")}
+            <Field label="Data de constituição"><DatePicker value={v("foundedOn")} onChange={(d) => setF({ ...f, foundedOn: d })} width={170} ariaLabel="Data de constituição" /></Field>
+          </div>
+        </Section>
+
+        <Section title="Contactos">
+          <div style={row("110px 1fr 1fr")}>
+            {titleSel("title")}
+            {text("decisor", "Decisor", { placeholder: "Ex.: João Silva" })}
+            {text("email", "Email", { type: "email" })}
+          </div>
+          <div style={row("110px 1fr 1fr")}>
+            {titleSel("title2")}
+            {text("decisor2", "2.º decisor")}
+            {text("email2", "Email do 2.º decisor", { type: "email" })}
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            {phones.map((p, i) => (
+              <Field key={i} label={i === 0 ? "Telefone principal" : `Telefone ${i + 1}`}>
+                <input style={full} inputMode="tel" value={p} onChange={(e) => setPhones(phones.map((x, j) => (j === i ? e.target.value : x)))} />
+              </Field>
+            ))}
+          </div>
+          {phones.length < 10 && <button type="button" style={{ ...btn, alignSelf: "flex-start", height: 30, fontSize: 13 }} onClick={() => setPhones([...phones, ""])}>+ Outro telefone</button>}
+        </Section>
+
+        <Section title="Morada">
+          {text("address", "Morada")}
+          <div style={row("140px 1fr 1fr 1fr")}>
+            {text("postalCode", "Código postal", { placeholder: "1234-567" })}
+            {text("locality", "Localidade")}
+            {text("municipality", "Concelho", { list: "nc-municipalities" })}
+            {text("district", "Distrito", { list: "nc-districts" })}
+          </div>
+        </Section>
+
+        <Section title="Serviços e operadora">
+          {kind === "NN" && <Field label="Operadora atual">
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {OPERATORS.map((o) => <button key={o} type="button" style={pill(operator === o)} onClick={() => setOperator(operator === o ? "" : o)}>{o}</button>)}
+            </div>
+          </Field>}
+          <div style={row("1fr 1fr 1fr")}>
+            {text("l2b", "Mensalidade L2B (€)", { inputMode: "decimal", placeholder: "Ex.: 89,90" })}
+            {text("months", "Meses de permanência", { inputMode: "numeric", placeholder: "Ex.: 24" })}
+            <Field label="Fim de fidelização"><DatePicker value={v("loyaltyEnd")} onChange={(d) => setF({ ...f, loyaltyEnd: d })} width={170} ariaLabel="Fim de fidelização" /></Field>
+          </div>
+          <div style={row("1fr 1fr 1fr")}>
+            {text("product", "Produto NOS", { list: "nc-products" })}
+            {text("technology", "Tecnologia", { list: "nc-tech", placeholder: "Ex.: Fibra" })}
+            {text("portalStatus", "Estado no portal NOS", { list: "nc-portal", placeholder: kind === "NN" ? "Ex.: PROSPECT" : "CLIENTE" })}
+          </div>
+          <div style={row("1fr 2fr")}>
+            {text("nosExitMonth", "Saída da NOS (mês)", { placeholder: "AAAA-MM" })}
+            {text("nboCampaign", "Campanha NBO", { list: "nc-nbo" })}
+          </div>
+          <Field label="Serviços NOS (RGU) · quantidade de cada">
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(9, minmax(0, 1fr))", gap: 8 }}>
+              {RGU.map(([k, label]) => (
+                <label key={k} title={label} style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12, color: c.muted, fontWeight: 600 }}>
+                  {k}
+                  <input aria-label={`RGU ${label}`} style={{ ...full, padding: "0 8px", textAlign: "center" }} inputMode="numeric" value={rgu[k] ?? ""} onChange={(e) => setRgu({ ...rgu, [k]: e.target.value })} />
+                </label>
+              ))}
+            </div>
+          </Field>
+        </Section>
+
+        <Section title="Tags e nota">
+          {allTags.length > 0 ? (
+            <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+              {allTags.map((x) => <button key={x} type="button" style={pill(tags.includes(x))} onClick={() => setTags(tags.includes(x) ? tags.filter((y) => y !== x) : [...tags, x])}>{x}</button>)}
+            </div>
+          ) : <span style={{ fontSize: 13, color: c.muted }}>Sem tags configuradas.</span>}
+          <Field label="Nota"><textarea style={{ ...full, height: 64, padding: 10, resize: "vertical" }} value={v("note")} onChange={set("note")} /></Field>
+        </Section>
+        <p style={{ margin: 0, fontSize: 12, color: c.muted }}>Só o NIF e o nome são obrigatórios. Fica sem carteira e sem campanha. Se o NIF já existir no CRM, abre a ficha que já existe.</p>
         <ErrorText>{err}</ErrorText>
       </div>
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
