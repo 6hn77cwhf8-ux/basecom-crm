@@ -267,6 +267,13 @@
       "when": 1796639041328,
       "tag": "0037_vendas",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796660886894,
+      "tag": "0038_chaves_api",
+      "breakpoints": true
     }
   ]
 }

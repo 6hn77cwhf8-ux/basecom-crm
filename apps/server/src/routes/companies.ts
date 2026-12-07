@@ -3,7 +3,7 @@ import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
 import { editL2B, liftDissatisfied, markFormerClient } from "../companies/status.js";
-import { createCompany } from "../companies/create.js";
+import { createCompany, newCompanySchema } from "../companies/create.js";
 import { setCompanyTags } from "../companies/tags.js";
 import { companyKpis, listCompanyIds, filterOptions, getCompany, listCompanies, quickSearch, SORT_KEYS } from "../companies/service.js";
 import { addContact, editAddress, editContact, auditForeignView, identifyWalletKind, cancelScheduled, listScheduled, scheduleTransfer, setContactStatus, setDoNotContact, setWalletKind, walletHistory } from "../companies/wallet.js";
@@ -69,13 +69,7 @@ export async function companyRoutes(app: FastifyInstance, opts: { db: Db }) {
   });
   // 20 nov: criar empresa no CRM (qualquer perfil).
   app.post("/companies", any, async (req) => {
-    const s = z.string().max(200).nullable().optional();
-    const b = z.object({ nif: z.string().max(20), name: z.string().max(200), kind: z.enum(["NN", "NC", "FC"]), phones: z.array(z.string().max(30)).max(10).optional(), email: s, decisor: s,
-      address: s, postalCode: s, locality: s, municipality: s, district: s, sector: s, operator: s, l2bMonthly: z.number().min(0).max(100_000).nullable().optional(),
-      loyaltyMonths: z.number().int().min(0).max(120).nullable().optional(), loyaltyEnd: z.string().date().nullable().optional(), note: z.string().max(1000).nullable().optional(),
-      title: s, decisor2: s, title2: s, email2: s, size: s, employeesBand: s, economicGroup: s, annualRevenue: z.number().min(0).max(1e12).nullable().optional(),
-      locationsPotential: s, foundedOn: z.string().date().nullable().optional(), product: s, technology: s, portalStatus: s, nosExitMonth: s, nboCampaign: s,
-      tags: z.array(z.string().max(60)).max(30).optional(), rgu: z.record(z.enum(["VM", "DM", "IM", "VF", "DF", "IF", "TV", "IT", "Alarmes"]), z.number().int().min(0).max(10_000)).nullable().optional() }).parse(req.body);
+    const b = newCompanySchema.parse(req.body);
     return createCompany(db, req.user!, b);
   });
   // 18 nov: passar a ex-cliente (com justificação), corrigir o L2B e retirar o «Insatisfeito NOS».

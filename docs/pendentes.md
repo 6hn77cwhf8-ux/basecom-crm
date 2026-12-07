@@ -278,3 +278,10 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - Decidido: as ex-comerciais não estão na equipa do CRM, por isso não aparecem nas comissões (só contam pessoas ativas).
 - Decidido: no Campeão de NIFs, com os mesmos NIFs e a mesma RAA, ganha quem tiver mais NN.
 - Falta: ecrã em Configurações para o plano; NN 8,5× (escalão de volume); congelar o ciclo apurado; conta-corrente com acertos de chargeback (precisa dos ficheiros RUN/CB da NOS).
+
+## Carregador de leads (07/12/2026)
+
+- Configurações › Carregador de leads (AI): o Administrador cria uma chave (vista uma vez), com limite diário; pode desativá-la.
+- O computador com AI envia `POST /leads` com o cabeçalho `X-API-Key` (até 100 empresas por pedido, os mesmos campos da «Nova empresa").
+- Decisão do Leonardo: as leads entram diretamente (sem aprovação), sem carteira e sem campanha; origem «Carregador de leads · <nome da chave>».
+- A «Nova empresa» passou a ter todos os campos da importação por Excel.
