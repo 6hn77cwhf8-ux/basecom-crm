@@ -1,0 +1,192 @@
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { cycleForDate, isIncompleteFid, LINE_STATE_LABEL, lineTransitionError, lineValue, lisbonDay, pendencyDueDate, saleLineError, type LineState, type SaleLineInput } from "@basecom/shared";
+import type { Db } from "../db/client.js";
+import { auditLog, companies, companyNotes, opportunities, pendencies, saleLineEvents, saleLines, sales, walletChanges } from "../db/schema.js";
+import { AuthError, type PublicUser } from "../auth/service.js";
+import { getSetting } from "../settings.js";
+import { canSee, visibleUserIds } from "../teams/service.js";
+
+const eur = (n: number) => `${n.toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
+const lineText = (l: { productName: string; option?: string | null; quantity: number }) => `${l.productName}${l.option ? ` ${l.option}` : ""}${l.quantity > 1 ? ` × ${l.quantity}` : ""}`;
+
+/**
+ * Registar a venda (07/12): logo a seguir ao «Ganha», o comercial indica as linhas «produto × quantidade».
+ * Enquanto todas as linhas estiverem «Vendida», pode voltar a gravar (corrige o registo).
+ */
+export async function registerSale(db: Db, user: PublicUser, opportunityId: string, lines: SaleLineInput[]) {
+  const o = await db.query.opportunities.findFirst({ where: eq(opportunities.id, opportunityId) });
+  if (!o || !(o.ownerId === user.id || o.closedBy === user.id || (user.role !== "sales" && (await canSee(db, user, o.ownerId))))) throw new AuthError(404, "Oportunidade não encontrada.");
+  if (o.stage !== "won") throw new AuthError(409, "A venda só se regista numa oportunidade ganha.");
+  if (!lines.length) throw new AuthError(400, "Acrescente pelo menos uma linha.");
+  const cfg = await getSetting(db, "sales");
+  for (const l of lines) {
+    const err = saleLineError(l, cfg.products);
+    if (err) throw new AuthError(400, err);
+  }
+  const co = (await db.query.companies.findFirst({ where: eq(companies.id, o.companyId), columns: { walletKind: true } }))!;
+  const old = await db.query.sales.findFirst({ where: eq(sales.opportunityId, o.id) });
+  return db.transaction(async (tx) => {
+    if (old) {
+      const ls = await tx.select({ state: saleLines.state }).from(saleLines).where(eq(saleLines.saleId, old.id));
+      if (ls.some((l) => l.state !== "sold")) throw new AuthError(409, "Esta venda já foi submetida: as linhas mudam-se uma a uma.");
+      await tx.delete(sales).where(eq(sales.id, old.id));
+    }
+    const [s] = await tx.insert(sales).values({ opportunityId: o.id, companyId: o.companyId, ownerId: o.ownerId, walletKind: co.walletKind, nosOp: o.nosOp, createdBy: user.id }).returning();
+    const rows = lines.map((l) => {
+      const p = cfg.products.find((x) => x.id === l.productId)!;
+      return {
+        saleId: s!.id, kind: l.kind, productId: p.id, productName: p.name, option: p.options?.length ? l.option ?? null : null, quantity: l.quantity,
+        monthly: String(l.monthly), previousMonthly: l.kind === "XSell" || l.kind === "Upsell" ? String(l.previousMonthly) : null,
+        contractMonths: l.contractMonths, monthsLeft: l.kind === "FID" ? l.monthsLeft ?? null : null, value: String(lineValue(l, { fidDivisor: cfg.fidDivisor })),
+      };
+    });
+    const inserted = await tx.insert(saleLines).values(rows).returning();
+    await tx.insert(saleLineEvents).values(inserted.map((l) => ({ lineId: l.id, toState: "sold", userId: user.id, note: old ? "Registo corrigido" : null })));
+    const desc = inserted.map((l, i) => `${lineText(l)} (${l.kind}, ${eur(Number(l.monthly))}/mês${isIncompleteFid(lines[i]!, { fidDivisor: cfg.fidDivisor }) ? ", FID incompleta" : ""})`).join(" · ");
+    await tx.insert(companyNotes).values({ companyId: o.companyId, kind: "note", userId: user.id, text: `${old ? "Venda corrigida" : "Venda registada"}${o.nosOp ? ` · OP ${o.nosOp}` : ""}: ${desc}` });
+    await tx.insert(auditLog).values({ userId: user.id, action: old ? "venda_corrigida" : "venda_registada", entity: "company", entityId: o.companyId, details: desc });
+    return { id: s!.id, lines: inserted.length };
+  });
+}
+
+type ListFilter = { state?: string; ownerId?: string; q?: string };
+
+/** Vendas e ativações: as linhas que a pessoa pode ver (comercial: as suas; Chefe de Equipa: a equipa; Administrador: todas). */
+export async function listSaleLines(db: Db, user: PublicUser, f: ListFilter = {}) {
+  const visible = await visibleUserIds(db, user);
+  if (f.ownerId && visible && !visible.includes(f.ownerId)) throw new AuthError(403, "Só vê as vendas da sua equipa.");
+  const owners = f.ownerId ? [f.ownerId] : visible;
+  const q = f.q?.trim();
+  const r = await db.execute(sql`select l.id, l.kind, l.product_name as "productName", l.option, l.quantity, l.monthly, l.previous_monthly as "previousMonthly",
+      l.contract_months as "contractMonths", l.months_left as "monthsLeft", l.value, l.state, l.state_reason as "stateReason", l.activated_on as "activatedOn", l.cycle,
+      l.submitted_at as "submittedAt", l.created_at as "createdAt", s.id as "saleId", s.wallet_kind as "walletKind", s.nos_op as "nosOp", s.owner_id as "ownerId", u.name as owner,
+      c.id as "companyId", c.name as company, c.nif,
+      (select count(*)::int from pendencies p where p.line_id = l.id and p.status = 'open') as "openPendencies"
+    from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id join users u on u.id = s.owner_id
+    where true ${f.state ? sql`and l.state = ${f.state}` : sql``}
+      ${owners ? sql`and s.owner_id in (${sql.join(owners.map((w) => sql`${w}::uuid`), sql`, `)})` : sql``}
+      ${q ? sql`and (c.nif like ${`%${q}%`} or c.name ilike ${`%${q}%`} or s.nos_op like ${`%${q}%`})` : sql``}
+    order by l.created_at desc limit 1000`);
+  // Oportunidades ganhas sem venda registada (para não se perder nenhuma).
+  const missing = await db.execute(sql`select o.id, o.nos_op as "nosOp", o.closed_at as "closedAt", o.sold_types as "soldTypes", o.sold_value as "soldValue", c.id as "companyId", c.name as company, c.nif, u.name as owner, o.owner_id as "ownerId"
+    from opportunities o join companies c on c.id = o.company_id join users u on u.id = o.owner_id
+    where o.stage = 'won' and not exists (select 1 from sales s where s.opportunity_id = o.id) and o.closed_at > now() - interval '120 days'
+      ${owners ? sql`and o.owner_id in (${sql.join(owners.map((w) => sql`${w}::uuid`), sql`, `)})` : sql``}
+    order by o.closed_at desc limit 200`);
+  return { lines: r.rows, toRegister: missing.rows };
+}
+
+/** Linhas de uma venda (para corrigir o registo enquanto estão todas «Vendida»). */
+export async function saleForOpportunity(db: Db, user: PublicUser, opportunityId: string) {
+  const s = await db.query.sales.findFirst({ where: eq(sales.opportunityId, opportunityId) });
+  if (!s) return null;
+  if (s.ownerId !== user.id && !(await canSee(db, user, s.ownerId))) throw new AuthError(404, "Venda não encontrada.");
+  return { ...s, lines: await db.select().from(saleLines).where(eq(saleLines.saleId, s.id)) };
+}
+
+async function loadLine(db: Db, user: PublicUser, lineId: string) {
+  const [row] = await db.select({ line: saleLines, sale: sales }).from(saleLines).innerJoin(sales, eq(sales.id, saleLines.saleId)).where(eq(saleLines.id, lineId));
+  if (!row || (row.sale.ownerId !== user.id && !(await canSee(db, user, row.sale.ownerId)))) throw new AuthError(404, "Linha não encontrada.");
+  return row;
+}
+
+/**
+ * Mudar o estado de uma linha (fluxo 3). O comercial submete (Vendida → Em ativação) ou cancela antes de submeter;
+ * o resto é do Administrador. Ativa pede a data de ativação: a linha conta no ciclo dessa data.
+ * Se nenhuma linha da empresa chegar a ativar, a conquista da carteira é anulada (Fluxos 5.1).
+ */
+export async function changeLineState(db: Db, user: PublicUser, lineId: string, to: LineState, input: { reason?: string | null; note?: string | null; activatedOn?: string | null } = {}) {
+  const { line, sale } = await loadLine(db, user, lineId);
+  const from = line.state as LineState;
+  const isAdmin = user.role === "admin";
+  if (!isAdmin && sale.ownerId !== user.id) throw new AuthError(403, "Só o comercial da venda ou o Administrador mudam o estado.");
+  const open = (await db.select({ id: pendencies.id }).from(pendencies).where(and(eq(pendencies.lineId, lineId), eq(pendencies.status, "open")))).length;
+  const err = lineTransitionError(from, to, { isAdmin, openPendencies: open, reasonId: input.reason, activatedOn: input.activatedOn });
+  if (err) throw new AuthError(400, err);
+  const cfg = await getSetting(db, "sales");
+  if (input.reason && to !== "activating" && to !== "active" && !(cfg.reasons[to as "cancelled" | "not_activated" | "deactivated"] ?? []).includes(input.reason)) throw new AuthError(400, "Escolha um motivo da lista.");
+  if (input.reason === "Outro" && !input.note?.trim()) throw new AuthError(400, "No motivo «Outro», escreva a descrição.");
+  const now = new Date();
+  if (to === "active" && input.activatedOn! > lisbonDay(now)) throw new AuthError(400, "A data de ativação não pode ser no futuro.");
+  await db.transaction(async (tx) => {
+    await tx.update(saleLines).set({
+      state: to, updatedAt: now,
+      ...(to === "activating" ? { submittedAt: now } : {}),
+      ...(to === "active" ? { activatedOn: input.activatedOn!, cycle: cycleForDate(new Date(`${input.activatedOn}T12:00:00Z`)).label } : {}),
+      ...(input.reason ? { stateReason: input.reason } : {}),
+    }).where(eq(saleLines.id, lineId));
+    await tx.insert(saleLineEvents).values({ lineId, fromState: from, toState: to, reason: input.reason ?? null, note: input.note?.trim() || null, userId: user.id });
+    await tx.insert(companyNotes).values({ companyId: sale.companyId, kind: "note", userId: user.id,
+      text: `Linha ${lineText(line)} (${line.kind}): ${LINE_STATE_LABEL[from]} → ${LINE_STATE_LABEL[to]}${to === "active" ? ` a ${input.activatedOn!.split("-").reverse().join("/")}` : ""}${input.reason ? ` · ${input.reason}` : ""}${input.note?.trim() ? ` · ${input.note.trim()}` : ""}` });
+    await tx.insert(auditLog).values({ userId: user.id, action: "linha_estado", entity: "company", entityId: sale.companyId, details: `${lineText(line)}: ${from} → ${to}${input.reason ? ` (${input.reason})` : ""}` });
+    if (to === "cancelled" || to === "not_activated") await revertConquestIfNothingActivated(tx as unknown as Db, user.id, sale.companyId, sale.ownerId);
+  });
+  return { ok: true };
+}
+
+/** Fluxos 5.1: a carteira conquistada volta à distribuição geral se nenhuma linha da empresa ativar. */
+async function revertConquestIfNothingActivated(db: Db, userId: string, companyId: string, ownerId: string) {
+  const alive = await db.execute(sql`select 1 from sale_lines l join sales s on s.id = l.sale_id where s.company_id = ${companyId}::uuid and l.state not in ('cancelled', 'not_activated') limit 1`);
+  if (alive.rows.length) return;
+  const [last] = await db.select().from(walletChanges).where(and(eq(walletChanges.companyId, companyId), eq(walletChanges.status, "applied"))).orderBy(sql`${walletChanges.createdAt} desc`).limit(1);
+  const co = await db.query.companies.findFirst({ where: eq(companies.id, companyId), columns: { ownerId: true } });
+  if (!last || last.kind !== "conquest" || last.toOwnerId !== ownerId || co?.ownerId !== ownerId) return;
+  const now = new Date();
+  await db.update(companies).set({ ownerId: null, updatedAt: now }).where(eq(companies.id, companyId));
+  await db.insert(walletChanges).values({ companyId, fromOwnerId: ownerId, toOwnerId: null, kind: "release", effectiveFrom: lisbonDay(now), status: "applied", reason: "Conquista anulada: nenhuma linha ativou", createdBy: userId, appliedAt: now });
+  await db.insert(companyNotes).values({ companyId, kind: "note", userId, text: "Nenhuma linha ativou: a empresa volta a ficar sem carteira" });
+}
+
+/** Abrir uma pendência numa linha (Catálogos, secção 5): bloqueia a passagem a Ativa até ser resolvida. */
+export async function openPendency(db: Db, user: PublicUser, lineId: string, input: { typeId: string; detail?: string | null; extState?: string | null; extNetwork?: string | null }) {
+  const { line, sale } = await loadLine(db, user, lineId);
+  if (!["sold", "activating"].includes(line.state)) throw new AuthError(409, "Só se abrem pendências em linhas por ativar.");
+  const cfg = await getSetting(db, "sales");
+  const type = cfg.pendencyTypes.find((t) => t.id === input.typeId && t.active);
+  if (!type) throw new AuthError(400, "Escolha o tipo de pendência.");
+  if (type.id === "other" && !input.detail?.trim()) throw new AuthError(400, "No tipo «Outro», escreva o detalhe.");
+  const ext = type.exteriors ? { state: input.extState ?? "", network: input.extNetwork ?? "" } : undefined;
+  if (ext && (!cfg.exteriors.states.some((s) => s.id === ext.state) || !cfg.exteriors.networks.includes(ext.network))) throw new AuthError(400, "Indique o estado de elegibilidade e a rede.");
+  const openedOn = lisbonDay(new Date());
+  const dueOn = pendencyDueDate(type, openedOn, cfg.exteriors, ext);
+  const [p] = await db.insert(pendencies).values({ lineId, companyId: sale.companyId, ownerId: sale.ownerId, typeId: type.id, typeLabel: type.label, detail: input.detail?.trim() || null, extState: ext?.state ?? null, extNetwork: ext?.network ?? null, openedOn, dueOn, createdBy: user.id }).returning();
+  await db.insert(companyNotes).values({ companyId: sale.companyId, kind: "note", userId: user.id, text: `Pendência aberta na linha ${lineText(line)}: ${type.label}${ext ? ` (estado ${ext.state} · ${ext.network})` : ""}${input.detail?.trim() ? ` · ${input.detail.trim()}` : ""}` });
+  return p!;
+}
+
+export async function resolvePendency(db: Db, user: PublicUser, id: string, resolution: string) {
+  const p = await db.query.pendencies.findFirst({ where: eq(pendencies.id, id) });
+  if (!p || (p.ownerId !== user.id && !(await canSee(db, user, p.ownerId)))) throw new AuthError(404, "Pendência não encontrada.");
+  if (p.status !== "open") throw new AuthError(409, "Esta pendência já está resolvida.");
+  if (!resolution.trim()) throw new AuthError(400, "Escreva como ficou resolvida.");
+  const now = new Date();
+  await db.update(pendencies).set({ status: "resolved", resolution: resolution.trim(), resolvedAt: now, resolvedBy: user.id }).where(eq(pendencies.id, id));
+  await db.insert(companyNotes).values({ companyId: p.companyId, kind: "note", userId: user.id, text: `Pendência resolvida: ${p.typeLabel} · ${resolution.trim()}` });
+  return { ok: true };
+}
+
+/** Pendências visíveis, com o estado do prazo (Dentro do prazo / Prazo amanhã / Fora de prazo). */
+export async function listPendencies(db: Db, user: PublicUser, f: { status?: "open" | "resolved" } = {}) {
+  const visible = await visibleUserIds(db, user);
+  const r = await db.execute(sql`select p.id, p.type_id as "typeId", p.type_label as "typeLabel", p.detail, p.ext_state as "extState", p.ext_network as "extNetwork", p.opened_on as "openedOn", p.due_on as "dueOn",
+      p.status, p.resolution, p.resolved_at as "resolvedAt", p.owner_id as "ownerId", u.name as owner, c.id as "companyId", c.name as company, c.nif,
+      l.id as "lineId", l.kind, l.product_name as "productName", l.option, l.quantity
+    from pendencies p join sale_lines l on l.id = p.line_id join companies c on c.id = p.company_id join users u on u.id = p.owner_id
+    where true ${f.status ? sql`and p.status = ${f.status}` : sql``}
+      ${visible ? sql`and p.owner_id in (${sql.join(visible.map((w) => sql`${w}::uuid`), sql`, `)})` : sql``}
+    order by (p.status = 'open') desc, p.due_on nulls last, p.created_at desc limit 1000`);
+  const today = lisbonDay(new Date());
+  const tomorrow = lisbonDay(new Date(Date.now() + 86_400_000));
+  return (r.rows as { status: string; dueOn: string | null }[]).map((p) => ({
+    ...p,
+    deadline: p.status !== "open" ? "resolved" : !p.dueOn ? "slot" : p.dueOn < today ? "late" : p.dueOn <= tomorrow ? "soon" : "ok",
+  }));
+}
+
+/** Histórico de uma linha. */
+export async function lineHistory(db: Db, user: PublicUser, lineId: string) {
+  await loadLine(db, user, lineId);
+  const ev = await db.execute(sql`select e.from_state as "fromState", e.to_state as "toState", e.reason, e.note, e.at, u.name as "user" from sale_line_events e left join users u on u.id = e.user_id where e.line_id = ${lineId}::uuid order by e.at`);
+  const ps = await db.select().from(pendencies).where(inArray(pendencies.lineId, [lineId]));
+  return { events: ev.rows, pendencies: ps };
+}

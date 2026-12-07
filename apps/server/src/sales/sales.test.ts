@@ -1,0 +1,90 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { eq, inArray, sql } from "drizzle-orm";
+import { createDb } from "../db/client.js";
+import { companies, companyNotes, saleLines, users } from "../db/schema.js";
+import { toPublic } from "../auth/service.js";
+import { createOpportunity, winOpportunity } from "../opportunities/service.js";
+import { changeLineState, listPendencies, listSaleLines, openPendency, registerSale, resolvePendency } from "./service.js";
+
+const url = process.env.DATABASE_URL;
+
+describe.skipIf(!url)("Vendas (Arranque B)", () => {
+  const { db, pool } = createDb(url ?? "postgres://x@localhost/x");
+  const tag = String(Date.now()).slice(-6);
+  type U = typeof users.$inferSelect;
+  let ana: U, bia: U, adm: U;
+  const ids: string[] = [];
+  let n = 0;
+  async function wonOpp(owner: U) {
+    const [c] = await db.insert(companies).values({ nif: `3${tag}${String(++n).padStart(2, "0")}`, name: `Venda ${tag} ${n}`, nameKey: `venda ${tag} ${n}`, accountType: "prospect" }).returning();
+    ids.push(c!.id);
+    const o = await createOpportunity(db, toPublic(owner), { companyId: c!.id });
+    await winOpportunity(db, toPublic(owner), o.id, { soldTypes: { NN: 145 }, nosOp: `71${tag}`.slice(0, 7), l2b: { monthly: 145, contractMonths: 24 } });
+    return { companyId: c!.id, oppId: o.id };
+  }
+
+  beforeAll(async () => {
+    const mk = (nm: string, role: "sales" | "admin") => db.insert(users).values({ name: `${nm} ${tag}`, email: `${nm}-v${tag}@basecom.pt`, role, passwordHash: "x", mustChangePassword: false }).returning().then((r) => r[0]!);
+    ana = await mk("ana", "sales"); bia = await mk("bia", "sales"); adm = await mk("adm", "admin");
+  });
+  afterAll(async () => {
+    await db.delete(companies).where(inArray(companies.id, ids));
+    await db.execute(sql`delete from audit_log where user_id in ${[ana.id, bia.id, adm.id]}`);
+    await db.delete(users).where(inArray(users.id, [ana.id, bia.id, adm.id]));
+    await pool.end();
+  });
+
+  it("regista a venda com linhas produto × quantidade; só quem pode ver; corrige enquanto tudo «Vendida»", async () => {
+    const { oppId, companyId } = await wonOpp(ana);
+    // Antes de registar: aparece em «Por registar».
+    expect((await listSaleLines(db, toPublic(ana))).toRegister.some((o) => (o as { id: string }).id === oppId)).toBe(true);
+    await expect(registerSale(db, toPublic(bia), oppId, [{ kind: "NN", productId: "4p", option: "1 Gbps", quantity: 1, monthly: 100, contractMonths: 24 }])).rejects.toThrow(/não encontrada/);
+    await expect(registerSale(db, toPublic(ana), oppId, [{ kind: "NN", productId: "4p", quantity: 1, monthly: 100, contractMonths: 24 }])).rejects.toThrow(/velocidade/);
+    await registerSale(db, toPublic(ana), oppId, [
+      { kind: "NN", productId: "4p", option: "1 Gbps", quantity: 1, monthly: 100, contractMonths: 24 },
+      { kind: "NN", productId: "movel", quantity: 3, monthly: 45, contractMonths: 24 },
+    ]);
+    const { lines, toRegister } = await listSaleLines(db, toPublic(ana));
+    const mine = (lines as { companyId: string; productName: string; quantity: number; value: string; state: string }[]).filter((l) => l.companyId === companyId);
+    expect(mine.map((l) => [l.productName, l.quantity, l.value, l.state]).sort()).toEqual([["4P Pro", 1, "100.00", "sold"], ["Móvel", 3, "45.00", "sold"]]);
+    expect(toRegister.some((o) => (o as { id: string }).id === oppId)).toBe(false);
+    expect((await listSaleLines(db, toPublic(bia))).lines.some((l) => (l as { companyId: string }).companyId === companyId)).toBe(false);
+    // Correção: substitui as linhas.
+    await registerSale(db, toPublic(ana), oppId, [{ kind: "NN", productId: "4p", option: "2,5 Gbps", quantity: 1, monthly: 120, contractMonths: 36 }]);
+    const after = (await listSaleLines(db, toPublic(ana))).lines.filter((l) => (l as { companyId: string }).companyId === companyId);
+    expect(after).toHaveLength(1);
+    const notes = await db.select().from(companyNotes).where(eq(companyNotes.companyId, companyId));
+    expect(notes.some((x) => x.text.startsWith("Venda registada · OP"))).toBe(true);
+    expect(notes.some((x) => x.text.startsWith("Venda corrigida"))).toBe(true);
+  });
+
+  it("estados: comercial submete; pendência bloqueia Ativa; Administrador ativa e a linha conta no ciclo da ativação", async () => {
+    const { oppId } = await wonOpp(ana);
+    await registerSale(db, toPublic(ana), oppId, [{ kind: "FID", productId: "3p", option: "1 Gbps", quantity: 1, monthly: 100, contractMonths: 36, monthsLeft: 25 }]);
+    const [line] = await db.execute(sql`select l.id, l.value from sale_lines l join sales s on s.id = l.sale_id where s.opportunity_id = ${oppId}::uuid`).then((r) => r.rows as { id: string; value: string }[]);
+    expect(line!.value).toBe("73.33"); // FID incompleta (exemplo aprovado)
+    await changeLineState(db, toPublic(ana), line!.id, "activating");
+    await expect(changeLineState(db, toPublic(ana), line!.id, "active", { activatedOn: "2026-12-07" })).rejects.toThrow(/Administrador/);
+    const p = await openPendency(db, toPublic(ana), line!.id, { typeId: "exteriors", extState: "C", extNetwork: "DST" });
+    expect(p.dueOn).not.toBeNull();
+    expect((await listPendencies(db, toPublic(ana), { status: "open" })).some((x) => (x as unknown as { id: string }).id === p.id)).toBe(true);
+    await expect(changeLineState(db, toPublic(adm), line!.id, "active", { activatedOn: "2026-12-07" })).rejects.toThrow(/pendência/);
+    await expect(resolvePendency(db, toPublic(ana), p.id, " ")).rejects.toThrow(/resolvida/);
+    await resolvePendency(db, toPublic(ana), p.id, "Técnico instalou a 07/12");
+    await changeLineState(db, toPublic(adm), line!.id, "active", { activatedOn: "2026-12-07" });
+    expect(await db.query.saleLines.findFirst({ where: eq(saleLines.id, line!.id) })).toMatchObject({ state: "active", activatedOn: "2026-12-07", cycle: "C13/2026" });
+    await expect(changeLineState(db, toPublic(adm), line!.id, "deactivated")).rejects.toThrow(/motivo/);
+    await expect(changeLineState(db, toPublic(adm), line!.id, "deactivated", { reason: "Não existe" })).rejects.toThrow(/lista/);
+    await changeLineState(db, toPublic(adm), line!.id, "deactivated", { reason: "Falta de pagamento" });
+  });
+
+  it("se nenhuma linha ativar, a conquista da carteira é anulada", async () => {
+    const { oppId, companyId } = await wonOpp(bia);
+    expect((await db.query.companies.findFirst({ where: eq(companies.id, companyId) }))!.ownerId).toBe(bia.id);
+    await registerSale(db, toPublic(bia), oppId, [{ kind: "NN", productId: "1p", option: "1 Gbps", quantity: 1, monthly: 40, contractMonths: 24 }]);
+    const [line] = (await listSaleLines(db, toPublic(bia))).lines.filter((l) => (l as { companyId: string }).companyId === companyId) as { id: string }[];
+    await changeLineState(db, toPublic(bia), line!.id, "activating");
+    await changeLineState(db, toPublic(adm), line!.id, "not_activated", { reason: "Portabilidade recusada" });
+    expect((await db.query.companies.findFirst({ where: eq(companies.id, companyId) }))!.ownerId).toBeNull();
+  });
+});

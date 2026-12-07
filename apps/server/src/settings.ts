@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { DEFAULT_ATTEMPT_RULES, DEFAULT_OPERATORS, DEFAULT_OPPORTUNITY_RULES, DEFAULT_OUTCOMES, DEFAULT_REASONS, DEFAULT_TASK_TYPES, DEFAULT_MESSAGE_TEMPLATES, DEFAULT_PROPOSAL_CHANNELS, DEFAULT_SIGNATURE, DEFAULT_NOS_MULTIPLIERS, DEFAULT_CAMPAIGN_TAGS, DEFAULT_TAG_MIN_COMPANIES } from "@basecom/shared";
+import { DEFAULT_ATTEMPT_RULES, DEFAULT_OPERATORS, DEFAULT_OPPORTUNITY_RULES, DEFAULT_OUTCOMES, DEFAULT_REASONS, DEFAULT_TASK_TYPES, DEFAULT_MESSAGE_TEMPLATES, DEFAULT_PROPOSAL_CHANNELS, DEFAULT_SIGNATURE, DEFAULT_NOS_MULTIPLIERS, DEFAULT_CAMPAIGN_TAGS, DEFAULT_TAG_MIN_COMPANIES, DEFAULT_PRODUCTS, DEFAULT_SALE_REASONS, DEFAULT_PENDENCY_TYPES, DEFAULT_EXTERIORS, DEFAULT_SALE_VALUE_RULES } from "@basecom/shared";
 import type { Db } from "./db/client.js";
 import { auditLog, settings } from "./db/schema.js";
 import { AuthError } from "./auth/errors.js";
@@ -100,6 +100,24 @@ export const SETTINGS = {
       priorityTags: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
     }),
     defaults: { groups: DEFAULT_CAMPAIGN_TAGS, minCompanies: DEFAULT_TAG_MIN_COMPANIES },
+  },
+  /** Vendas (Arranque B, 07/12): produtos NOS, motivos das mudanças de estado, pendências e regra da FID incompleta. */
+  sales: {
+    schema: z.object({
+      products: z.array(z.object({
+        id: z.string().min(1).max(40), name: z.string().trim().min(1).max(60), active: z.boolean(), quantity: z.boolean(),
+        group: z.enum(["pack", "addon", "central", "mobile", "im", "tv", "digital", "alarm"]),
+        options: z.array(z.string().trim().min(1).max(30)).max(10).optional(), note: z.string().max(120).optional(),
+      })).min(1).max(100),
+      reasons: z.object({
+        not_activated: z.array(z.string().trim().min(1).max(80)).min(1), cancelled: z.array(z.string().trim().min(1).max(80)).min(1),
+        deactivated: z.array(z.string().trim().min(1).max(80)).min(1), badConduct: z.array(z.string().trim().min(1).max(80)).min(1),
+      }),
+      pendencyTypes: z.array(z.object({ id: z.string().min(1).max(40), label: z.string().trim().min(1).max(100), days: z.number().int().min(0).max(120).nullable(), exteriors: z.boolean().optional(), active: z.boolean() })).min(1).max(40),
+      exteriors: z.object({ networks: z.array(z.string().trim().min(1).max(40)).min(1).max(10), states: z.array(z.object({ id: z.string().trim().min(1).max(4), description: z.string().max(200), days: z.array(z.number().int().min(0).max(365).nullable()) })).min(1).max(10) }),
+      fidDivisor: z.number().int().min(1).max(36),
+    }),
+    defaults: { products: DEFAULT_PRODUCTS, reasons: DEFAULT_SALE_REASONS, pendencyTypes: DEFAULT_PENDENCY_TYPES, exteriors: DEFAULT_EXTERIORS, fidDivisor: DEFAULT_SALE_VALUE_RULES.fidDivisor },
   },
   nosRevenue: {
     schema: z.object({ NN: z.number().min(0).max(50), XSell: z.number().min(0).max(50), FID: z.number().min(0).max(50), Upsell: z.number().min(0).max(50) }),

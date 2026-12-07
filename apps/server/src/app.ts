@@ -1,4 +1,5 @@
 import Fastify from "fastify";
+import { salesRoutes } from "./routes/sales.js";
 import cors from "@fastify/cors";
 import { z } from "zod";
 import { AuthError } from "./auth/service.js";
@@ -55,6 +56,7 @@ export function buildApp(deps: { db: Db; encryptionKey: string; logger?: boolean
   app.register(phoneRoutes, { db: deps.db });
   app.register(timeRoutes, { db: deps.db });
   app.register(messageRoutes, { db: deps.db });
+  app.register(salesRoutes, { db: deps.db });
   app.register(staticRoutes, { appDir: process.env.APP_DIR ?? new URL("../public", import.meta.url).pathname, filesDir: process.env.FILES_DIR ?? "/files" });
   return app;
 }

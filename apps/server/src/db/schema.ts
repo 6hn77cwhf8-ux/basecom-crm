@@ -476,3 +476,85 @@ export const incomingCalls = pgTable("incoming_calls", {
   durationSeconds: integer("duration_seconds"),
   endedAt: timestamp("ended_at", { withTimezone: true }),
 }, (t) => [index("incoming_calls_user_idx").on(t.userId, t.ringingAt)]);
+
+/**
+ * Vendas (Arranque B, 07/12/2026): uma venda por oportunidade ganha, com linhas «produto × quantidade».
+ * O comercial regista logo no «Ganha»; os estados seguem o fluxo 3 (Vendida → Em ativação → Ativa → Desativada).
+ */
+export const sales = pgTable("sales", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  opportunityId: uuid("opportunity_id").notNull().references(() => opportunities.id, { onDelete: "cascade" }),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  /** O comercial que fez a venda (as vendas ficam dele mesmo que a carteira mude). */
+  ownerId: uuid("owner_id").notNull().references(() => users.id),
+  /** NC ou FC no momento da venda (FC conta 50 %). */
+  walletKind: text("wallet_kind").notNull(),
+  nosOp: text("nos_op"),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("sales_opportunity_idx").on(t.opportunityId), index("sales_company_idx").on(t.companyId), index("sales_owner_idx").on(t.ownerId)]);
+
+export const saleLines = pgTable("sale_lines", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  saleId: uuid("sale_id").notNull().references(() => sales.id, { onDelete: "cascade" }),
+  /** NN | XSell | FID | Upsell */
+  kind: text("kind").notNull(),
+  productId: text("product_id").notNull(),
+  /** Nome do produto no momento da venda (a lista pode mudar). */
+  productName: text("product_name").notNull(),
+  option: text("option"),
+  quantity: integer("quantity").notNull().default(1),
+  /** Mensalidade nova da linha (total, €/mês). */
+  monthly: numeric("monthly", { precision: 12, scale: 2 }).notNull(),
+  previousMonthly: numeric("previous_monthly", { precision: 12, scale: 2 }),
+  contractMonths: integer("contract_months").notNull(),
+  monthsLeft: integer("months_left"),
+  /** Valor concluído previsto (€/mês) até chegar a Receita Ponderada do RUN. */
+  value: numeric("value", { precision: 12, scale: 2 }).notNull(),
+  /** sold | activating | active | deactivated | cancelled | not_activated */
+  state: text("state").notNull().default("sold"),
+  stateReason: text("state_reason"),
+  submittedAt: timestamp("submitted_at", { withTimezone: true }),
+  activatedOn: date("activated_on"),
+  /** Ciclo da data de ativação (ex.: C13/2026): é aí que a linha conta. */
+  cycle: text("cycle"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("sale_lines_sale_idx").on(t.saleId), index("sale_lines_state_idx").on(t.state)]);
+
+/** Histórico de cada linha: todas as mudanças de estado, com motivo e autor. */
+export const saleLineEvents = pgTable("sale_line_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  lineId: uuid("line_id").notNull().references(() => saleLines.id, { onDelete: "cascade" }),
+  fromState: text("from_state"),
+  toState: text("to_state").notNull(),
+  reason: text("reason"),
+  note: text("note"),
+  userId: uuid("user_id").references(() => users.id),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("sale_line_events_line_idx").on(t.lineId)]);
+
+/** Pendências (Catálogos, secção 5): bloqueiam a passagem da linha a Ativa até serem resolvidas. */
+export const pendencies = pgTable("pendencies", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  lineId: uuid("line_id").notNull().references(() => saleLines.id, { onDelete: "cascade" }),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  /** Comercial responsável (recebe o alerta do prazo). */
+  ownerId: uuid("owner_id").notNull().references(() => users.id),
+  typeId: text("type_id").notNull(),
+  typeLabel: text("type_label").notNull(),
+  detail: text("detail"),
+  /** Rede de Exteriores: estado de elegibilidade (A, C, G) e rede. */
+  extState: text("ext_state"),
+  extNetwork: text("ext_network"),
+  openedOn: date("opened_on").notNull(),
+  /** null = «Próximo slot disponível» (sem prazo). */
+  dueOn: date("due_on"),
+  /** open | resolved */
+  status: text("status").notNull().default("open"),
+  resolution: text("resolution"),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  resolvedBy: uuid("resolved_by").references(() => users.id),
+}, (t) => [index("pendencies_line_idx").on(t.lineId), index("pendencies_owner_idx").on(t.ownerId, t.status)]);
