@@ -16,6 +16,7 @@ import { Agenda } from "./pages/Agenda";
 import { Opportunities } from "./pages/Opportunities";
 import { Carteira } from "./pages/Carteira";
 import { Resumo } from "./pages/Resumo";
+import { Commissions } from "./pages/Commissions";
 import { applyTheme } from "./theme";
 
 const PHASE: Partial<Record<PageId, string>> = {
@@ -102,6 +103,7 @@ export function App() {
         : page === "carteira" ? <Carteira me={user} onOpenCompany={setCompanyId} />
         : page === "oportunidades" ? <Opportunities me={user} onOpenCompany={setCompanyId} />
         : page === "vendas" ? <Sales me={user} onOpenCompany={setCompanyId} />
+        : page === "comissoes" ? <Commissions me={user} />
         : page === "pendencias" ? <Pendencies me={user} onOpenCompany={setCompanyId} />
         : page === "equipa" ? <Team me={user} /> : page === "config" ? <Settings /> : <Placeholder title={label} phase={PHASE[page] ?? "Fase seguinte"} />}
       {user.role !== "admin" && <>

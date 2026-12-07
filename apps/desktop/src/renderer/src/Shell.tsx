@@ -13,7 +13,7 @@ import { applyTheme, type ThemePref } from "./theme";
 import { Modal } from "./pages/Wallet";
 import { SignatureDialog } from "./pages/Signature";
 
-export type PageId = "painel" | "agenda" | "empresas" | "novos" | "recebidas" | "clientesnovos" | "atuais" | "carteira" | "pendencias" | "tickets" | "oportunidades" | "vendas" | "equipa" | "objetivos" | "relatorios" | "config";
+export type PageId = "painel" | "agenda" | "empresas" | "novos" | "recebidas" | "clientesnovos" | "atuais" | "carteira" | "pendencias" | "tickets" | "oportunidades" | "vendas" | "comissoes" | "equipa" | "objetivos" | "relatorios" | "config";
 
 /** Design v2 (guia, secção 4): grupos do menu. O principal não tem título. */
 type NavItem = { id: PageId; label: string; d: string; roles?: Role[]; group: "" | "Clientes" | "Acompanhamento" | "Equipa" | "Configurações" };
@@ -30,6 +30,7 @@ export const NAV: NavItem[] = [
   { id: "pendencias", label: "Pendências", d: "M12 3l10 18H2zM12 10v4M12 17h.01", group: "Acompanhamento" },
   { id: "tickets", label: "Solicitações", d: "M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM14 7v12", group: "Acompanhamento" },
   { id: "vendas", label: "Vendas e ativações", d: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h6M9 16h6", group: "Acompanhamento" },
+  { id: "comissoes", label: "Comissões", d: "M12 3v18M17 7.5C17 5.6 14.8 4.5 12 4.5S7 5.6 7 7.5s2.2 3 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3", group: "Acompanhamento" },
   { id: "equipa", label: "Equipa", d: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-1a6 6 0 0 1 16 0v1", roles: ["admin", "team_lead"], group: "Equipa" },
   { id: "objetivos", label: "Objetivos", d: "M5 21V4M5 4h12l-2 4 2 4H5", group: "Equipa" },
   { id: "relatorios", label: "Relatórios", d: "M4 20V10M10 20V4M16 20v-7M2 20h20", roles: ["admin", "team_lead"], group: "Equipa" },

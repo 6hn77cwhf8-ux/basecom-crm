@@ -57,6 +57,14 @@ export type Reason = { id: string; label: string; effect: "cooldown" | "loyalty_
 export type L2BInput = { monthly?: number; contractMonths?: number; monthsLeft?: number };
 /** «Guardar e fechar» do Em cliente (17 nov): tipos e valor; na proposta, canal, próxima ação e data. */
 export type CloseClient = { saleTypes: Partial<Record<"NN" | "FID" | "XSell" | "Upsell", number>>; channel?: string; followUp?: "call" | "sms" | "email" | "whatsapp"; at?: string; comment?: string; l2b?: L2BInput };
+export type CommissionPerson = {
+  userId: string; name: string; active: boolean; lines: number; points: number; level: number; base: number; raa: number; penalized: boolean;
+  afterPenalty: number; nifs: number; champion: boolean; bonus: number; total: number; value: Record<"NN" | "XSell" | "FID" | "Upsell", number>; nosRevenue?: number;
+};
+export type CommissionsReport = {
+  cycle: string; start: string; end: string; payOn: string; status: "estimated" | "provisional" | "final"; champion: string | null; showRevenue: boolean; people: CommissionPerson[];
+  plan: { pointsPerEuro: Record<"NN" | "XSell" | "FID" | "Upsell", number>; tiers: [number, number][]; perPointAbove: number; raaMin: number; penaltyPct: number; fcFactor: number; championPct: number; championMinNifs: number };
+};
 export type CallLogRow = {
   id: string; dir: "out" | "in"; at: string; number: string | null; userId: string; user: string;
   companyId: string | null; company: string | null; nif: string | null; companies: { id: string; name: string; nif: string }[];
@@ -306,6 +314,7 @@ export const api = {
   phoneAnswer: () => call<{ ok: boolean; id?: string }>("/phone/answer", { method: "POST", body: "{}" }),
   phoneCommand: (id: string) => call<{ status: string; error: string | null }>(`/phone/command/${id}`),
   phoneMute: (on: boolean) => call<{ ok: boolean; on: boolean }>("/phone/mute", { method: "POST", body: JSON.stringify({ on }) }),
+  commissions: (cycle?: string) => call<CommissionsReport & { cycles: string[] }>(`/commissions${cycle ? `?cycle=${encodeURIComponent(cycle)}` : ""}`),
   callLog: (q: { days?: number; ownerId?: string } = {}) => call<{ calls: CallLogRow[] }>(`/call-log?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null && v !== "").map(([k, v]) => [k, String(v)]))}`).then((r) => r.calls),
   receivedCalls: () => call<{ calls: ReceivedCall[] }>("/phone/received").then((r) => r.calls),
   badges: () => call<{ agenda: number; recebidas: number; oportunidades: number; pendencias: number }>("/me/badges"),
