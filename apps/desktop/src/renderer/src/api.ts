@@ -1,3 +1,4 @@
+import type { ExteriorsTable, PendencyType, Product, SaleReasons } from "@basecom/shared";
 /** Endereço do servidor: local em desenvolvimento, crm.basecom.pt em produção. */
 // Ecrãs servidos pelo servidor em /app/ (atualização automática): a API é o próprio servidor.
 export const API_URL: string = import.meta.env.VITE_API_URL || (location.protocol.startsWith("http") && location.pathname.startsWith("/app") ? location.origin : "http://localhost:3000");
@@ -26,6 +27,7 @@ export type Settings = {
   timeLimits: { resultSeconds: number; nextCallSeconds: number; campaignSwitchMinutes: number; trainingMinutes: number; breakMinutes: number; dailyMinutes: number; saturdayMinutes: number; officeMinutes: number; clientAlertMinutes: number; callbackMaxMonths: number; resultAlertSeconds: number; shortCallSeconds: number; nextCallLockSeconds?: number; idleReturnMinutes?: number };
   nosRevenue: { NN: number; XSell: number; FID: number; Upsell: number };
   tags: TagSettings;
+  sales: { products: Product[]; reasons: SaleReasons; pendencyTypes: PendencyType[]; exteriors: ExteriorsTable; fidDivisor: number; pendencyWarnDays: number };
 };
 export type CompanyRow = {
   id: string; nif: string; name: string; accountType: "client" | "prospect"; municipality: string | null; locality: string | null; district: string | null; sector: string | null;

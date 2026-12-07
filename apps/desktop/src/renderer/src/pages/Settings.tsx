@@ -5,8 +5,9 @@ import { btn, btnDark, c, card, ErrorText, fmtDateTime, input, PageHeader } from
 import { Campaigns } from "./Campaigns";
 import { CatalogSettings } from "./CatalogSettings";
 import { TeamsSettings } from "./TeamsSettings";
+import { SalesSettings } from "./SalesSettings";
 
-type Section = "timeLimits" | "nosRevenue" | "tags" | "catalogs" | "messages" | "campaigns" | "teams" | "auth" | "audit";
+type Section = "timeLimits" | "nosRevenue" | "tags" | "catalogs" | "messages" | "campaigns" | "teams" | "sales" | "auth" | "audit";
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "timeLimits", label: "Limites de tempo" },
   { id: "nosRevenue", label: "Receita NOS (multiplicadores)" },
@@ -15,6 +16,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "messages", label: "Mensagens (WhatsApp, SMS, email)" },
   { id: "campaigns", label: "Campanhas e scripts" },
   { id: "teams", label: "Equipas" },
+  { id: "sales", label: "Vendas (produtos, motivos, pendências)" },
   { id: "auth", label: "Segurança e entrada" },
   { id: "audit", label: "Histórico de auditoria" },
 ];
@@ -61,7 +63,7 @@ export function Settings() {
           ))}
           <span style={{ fontSize: 12, color: c.muted, padding: "8px 12px" }}>As restantes secções (ciclos, comissões…) chegam com o Arranque B.</span>
         </nav>
-        {section === "audit" ? <Audit /> : section === "tags" ? <TagSettingsSection /> : section === "catalogs" ? <CatalogSettings /> : section === "messages" ? <MessageSettings /> : section === "teams" ? <TeamsSettings /> : section === "campaigns" ? <Campaigns /> : <Limits key={section} kind={section as NumericKey} />}
+        {section === "audit" ? <Audit /> : section === "tags" ? <TagSettingsSection /> : section === "catalogs" ? <CatalogSettings /> : section === "messages" ? <MessageSettings /> : section === "teams" ? <TeamsSettings /> : section === "campaigns" ? <Campaigns /> : section === "sales" ? <SalesSettings /> : <Limits key={section} kind={section as NumericKey} />}
       </div>
     </>
   );
