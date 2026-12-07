@@ -1,0 +1,76 @@
+import { sql } from "drizzle-orm";
+import { cycleCommissions, cycleForDate, cycleFromIndex, CYCLES_PER_YEAR, nosRevenue, type CommissionLine, type SaleKind } from "@basecom/shared";
+import type { Db } from "../db/client.js";
+import { AuthError, type PublicUser } from "../auth/service.js";
+import { getSetting } from "../settings.js";
+import { visibleUserIds } from "../teams/service.js";
+
+const DAY = 86_400_000;
+
+export function cycleIndex(label: string): number {
+  const m = /^C(\d{1,2})\/(\d{4})$/.exec(label);
+  if (!m) throw new AuthError(400, "Ciclo inválido.");
+  const n = Number(m[1]);
+  if (n < 1 || n > CYCLES_PER_YEAR) throw new AuthError(400, "Ciclo inválido.");
+  return (Number(m[2]) - 2026) * CYCLES_PER_YEAR + n - 1;
+}
+
+/** Estado do resultado: estimado com o ciclo aberto; provisório até N+60; apurado depois. */
+export function cycleStatus(label: string, now = new Date()) {
+  const c = cycleFromIndex(cycleIndex(label));
+  const end = c.end.getTime() + DAY;
+  const payOn = new Date(end - DAY + 60 * DAY);
+  const status = now.getTime() < end ? "estimated" : now.getTime() < payOn.getTime() + DAY ? "provisional" : "final";
+  return { cycle: c.label, start: c.start.toISOString().slice(0, 10), end: c.end.toISOString().slice(0, 10), payOn: payOn.toISOString().slice(0, 10), status };
+}
+
+/**
+ * Comissões de um ciclo (linhas Ativas com ativação nesse ciclo).
+ * O campeão de NIFs é apurado entre todos os comerciais; cada pessoa só vê o que lhe cabe
+ * (comercial: a sua; Chefe de Equipa: a equipa; Administrador: todos). A receita NOS só vai para a gerência.
+ */
+export async function commissionsReport(db: Db, user: PublicUser, label?: string, now = new Date()) {
+  const cycle = label ?? cycleForDate(now).label;
+  const info = cycleStatus(cycle, now);
+  const plan = await getSetting(db, "commissions");
+  const r = await db.execute(sql`select l.kind, l.value, s.wallet_kind as wallet, c.nif, s.owner_id as "ownerId", u.name, u.active
+    from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id join users u on u.id = s.owner_id
+    where l.state = 'active' and l.cycle = ${info.cycle}`);
+  const rows = r.rows as { kind: SaleKind; value: string; wallet: "NC" | "FC"; nif: string | null; ownerId: string; name: string; active: boolean }[];
+  const people = new Map<string, { name: string; active: boolean; lines: CommissionLine[] }>();
+  for (const x of rows) {
+    const p = people.get(x.ownerId) ?? { name: x.name, active: x.active, lines: [] };
+    p.lines.push({ kind: x.kind, value: Number(x.value), wallet: x.wallet, nif: x.nif ?? undefined });
+    people.set(x.ownerId, p);
+  }
+  // Ex-comerciais não recebem comissão (CLAUDE.md) e por isso também não disputam o bónus.
+  const eligible = Object.fromEntries([...people].filter(([, p]) => p.active).map(([id, p]) => [id, p.lines]));
+  const { champion, result } = cycleCommissions(eligible, plan);
+  const visible = await visibleUserIds(db, user);
+  const admin = user.role === "admin";
+  const mult = admin ? await getSetting(db, "nosRevenue") : null;
+  const list = [...people].filter(([id]) => !visible || visible.includes(id)).map(([id, p]) => {
+    const res = result[id];
+    const v = res?.value ?? { NN: 0, XSell: 0, FID: 0, Upsell: 0 };
+    return {
+      userId: id, name: p.name, active: p.active, lines: p.lines.length,
+      ...(res ?? { points: 0, level: 0, base: 0, raa: 0, penalized: false, afterPenalty: 0, nifs: 0, champion: false, bonus: 0, total: 0 }),
+      value: v,
+      ...(admin ? { nosRevenue: p.lines.reduce((a, l) => a + nosRevenue({ [l.kind]: l.value }, l.wallet, mult!), 0) } : {}),
+    };
+  }).sort((a, b) => b.total - a.total || b.points - a.points);
+  // Quem pode ver e não tem vendas no ciclo também aparece (com zero).
+  const users = await db.execute(sql`select id, name from users where active and role in ('sales', 'team_lead')`);
+  for (const u of users.rows as { id: string; name: string }[]) {
+    if (list.some((x) => x.userId === u.id) || (visible && !visible.includes(u.id))) continue;
+    list.push({ userId: u.id, name: u.name, active: true, lines: 0, points: 0, level: 0, base: 0, raa: 0, penalized: false, afterPenalty: 0, nifs: 0, champion: false, bonus: 0, total: 0, value: { NN: 0, XSell: 0, FID: 0, Upsell: 0 }, ...(admin ? { nosRevenue: 0 } : {}) });
+  }
+  const championVisible = champion && (!visible || visible.includes(champion)) ? champion : champion ? "other" : null;
+  return { ...info, plan, champion: championVisible, people: list, showRevenue: admin };
+}
+
+/** Os ciclos para escolher no ecrã: do atual para trás (13). */
+export function recentCycles(now = new Date(), n = CYCLES_PER_YEAR) {
+  const cur = cycleIndex(cycleForDate(now).label);
+  return Array.from({ length: n }, (_, i) => cycleFromIndex(cur - i).label);
+}

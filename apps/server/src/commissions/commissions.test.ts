@@ -1,0 +1,55 @@
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { inArray, sql } from "drizzle-orm";
+import { createDb } from "../db/client.js";
+import { companies, opportunities, saleLines, sales, users } from "../db/schema.js";
+import { toPublic } from "../auth/service.js";
+import { commissionsReport, cycleStatus } from "./service.js";
+
+const url = process.env.DATABASE_URL;
+const CYCLE = "C05/2031"; // ciclo longe do presente, só para este teste
+
+describe.skipIf(!url)("Comissões por ciclo", () => {
+  const { db, pool } = createDb(url ?? "postgres://x@localhost/x");
+  const tag = String(Date.now()).slice(-6);
+  type U = typeof users.$inferSelect;
+  let ana: U, bia: U, adm: U;
+  const ids: string[] = [];
+  let n = 0;
+  async function line(owner: U, kind: string, value: number, wallet = "NC") {
+    const [c] = await db.insert(companies).values({ nif: `4${tag}${String(++n).padStart(2, "0")}`, name: `Com ${tag} ${n}`, nameKey: `com ${tag} ${n}`, accountType: "prospect" }).returning();
+    ids.push(c!.id);
+    const [o] = await db.insert(opportunities).values({ companyId: c!.id, ownerId: owner.id, stage: "won" }).returning();
+    const [s] = await db.insert(sales).values({ opportunityId: o!.id, companyId: c!.id, ownerId: owner.id, walletKind: wallet, createdBy: owner.id }).returning();
+    await db.insert(saleLines).values({ saleId: s!.id, kind, productId: "x", productName: "X", monthly: String(value), contractMonths: 24, value: String(value), state: "active", cycle: CYCLE });
+  }
+  beforeAll(async () => {
+    const mk = (nm: string, role: "sales" | "admin") => db.insert(users).values({ name: `${nm} ${tag}`, email: `${nm}-c${tag}@basecom.pt`, role, passwordHash: "x", mustChangePassword: false }).returning().then((r) => r[0]!);
+    ana = await mk("ana", "sales"); bia = await mk("bia", "sales"); adm = await mk("adm", "admin");
+    // Perfil «Top» do plano para a Ana; a Bia fica abaixo da RAA.
+    await line(ana, "NN", 600); await line(ana, "XSell", 400); await line(ana, "FID", 1300); await line(ana, "Upsell", 50);
+    await line(bia, "NN", 80); await line(bia, "XSell", 160); await line(bia, "FID", 2400);
+  });
+  afterAll(async () => {
+    await db.delete(companies).where(inArray(companies.id, ids));
+    await db.delete(users).where(inArray(users.id, [ana.id, bia.id, adm.id]));
+    await pool.end();
+  });
+
+  it("calcula pelo plano; cada um vê o seu; receita NOS só para o Administrador", async () => {
+    const all = await commissionsReport(db, toPublic(adm), CYCLE);
+    const a = all.people.find((p) => p.userId === ana.id)!;
+    const b = all.people.find((p) => p.userId === bia.id)!;
+    expect(a).toMatchObject({ points: 6125, total: 1887.5, nosRevenue: 8325 });
+    expect(b).toMatchObject({ points: 3360, base: 400, penalized: true, total: 200 });
+    const mine = await commissionsReport(db, toPublic(ana), CYCLE);
+    expect(mine.people.map((p) => p.userId)).toEqual([ana.id]);
+    expect("nosRevenue" in mine.people[0]!).toBe(false);
+    expect(mine.showRevenue).toBe(false);
+  });
+
+  it("estado: estimado, provisório até N+60, apurado", () => {
+    expect(cycleStatus("C13/2026", new Date("2026-12-07T12:00:00Z"))).toMatchObject({ status: "estimated", start: "2026-12-07", end: "2027-01-03", payOn: "2027-03-04" });
+    expect(cycleStatus("C12/2026", new Date("2026-12-07T12:00:00Z")).status).toBe("provisional");
+    expect(cycleStatus("C01/2026", new Date("2026-12-07T12:00:00Z")).status).toBe("final");
+  });
+});

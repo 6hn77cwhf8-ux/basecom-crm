@@ -9,3 +9,4 @@ export * from "./messages.js";
 export * from "./tags.js";
 export * from "./sales.js";
 export * from "./holidays.js";
+export * from "./commissions.js";
