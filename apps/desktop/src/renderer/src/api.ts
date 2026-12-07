@@ -228,6 +228,7 @@ export const api = {
   companyIds: (f: CompanyFilters) => call<{ ids: string[] }>(`/companies/ids${qs(f)}`).then((r) => r.ids),
   companyKpis: () => call<CompanyKpis>("/companies/kpis"),
   filterOptions: () => call<FilterOptions>("/companies/options"),
+  newCompanyTags: () => call<{ tags: string[] }>("/companies/new-tags"),
   company: (id: string) => call<CompanyDetail>(`/companies/${id}`),
   setTheme: (theme: "light" | "dark" | "auto") => call<{ theme: string }>("/me/theme", { method: "PUT", body: JSON.stringify({ theme }) }),
   setPhoto: (userId: string, photo: string | null) => call<{ ok: boolean }>(`/users/${userId}/photo`, { method: "PUT", body: JSON.stringify({ photo }) }),

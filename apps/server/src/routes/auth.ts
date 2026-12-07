@@ -19,7 +19,7 @@ function bearer(req: FastifyRequest): string | null {
  * Enquanto a palavra-passe provisória não for trocada, só deixa trocar a palavra-passe.
  */
 /** As únicas ações do perfil «Carregador de leads». */
-export const LEAD_LOADER_ROUTES = new Set(["GET /auth/me", "POST /auth/password", "POST /auth/logout", "PUT /me/theme", "POST /companies"]);
+export const LEAD_LOADER_ROUTES = new Set(["GET /auth/me", "POST /auth/password", "POST /auth/logout", "PUT /me/theme", "POST /companies", "GET /companies/new-tags"]);
 
 export function requireAuth(db: Db, roles?: PublicUser["role"][], opts: { allowPendingPassword?: boolean } = {}) {
   return async (req: FastifyRequest) => {

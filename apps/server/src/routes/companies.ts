@@ -4,6 +4,7 @@ import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
 import { editL2B, liftDissatisfied, markFormerClient } from "../companies/status.js";
 import { createCompany } from "../companies/create.js";
+import { getSetting, tagNames } from "../settings.js";
 import { setCompanyTags } from "../companies/tags.js";
 import { companyKpis, listCompanyIds, filterOptions, getCompany, listCompanies, quickSearch, SORT_KEYS } from "../companies/service.js";
 import { addContact, editAddress, editContact, auditForeignView, identifyWalletKind, cancelScheduled, listScheduled, scheduleTransfer, setContactStatus, setDoNotContact, setWalletKind, walletHistory } from "../companies/wallet.js";
@@ -25,6 +26,8 @@ export async function companyRoutes(app: FastifyInstance, opts: { db: Db }) {
   app.get("/companies/ids", { preHandler: requireAuth(db, ["admin"]) }, async (req) => ({ ids: await listCompanyIds(db, filters.parse(req.query)) }));
   app.get("/companies/kpis", any, async () => companyKpis(db));
   app.get("/companies/options", any, async () => filterOptions(db));
+  // Só as tags configuradas pelo Administrador (sem dados de empresas): usada pelo Carregador de leads no ecrã Nova empresa.
+  app.get("/companies/new-tags", { preHandler: requireAuth(db) }, async () => ({ tags: tagNames(await getSetting(db, "tags")) }));
   app.get("/search", any, async (req) => ({ results: await quickSearch(db, z.object({ q: z.string().max(100) }).parse(req.query).q) }));
   app.get("/companies/:id", any, async (req) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);

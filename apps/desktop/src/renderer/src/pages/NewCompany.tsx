@@ -38,14 +38,18 @@ export function NewCompanyDialog({ onClose, onOpen, asPage }: { onClose: () => v
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ ok: boolean; text: string } | null>(null);
   // Carregador de leads (asPage): não consulta as listas do CRM; depois de gravar, limpa o formulário para a seguinte.
-  useEffect(() => { if (!asPage) api.filterOptions().then(setOpts).catch(() => setOpts(null)); }, [asPage]);
+  const [pageTags, setPageTags] = useState<string[]>([]);
+  useEffect(() => {
+    if (!asPage) api.filterOptions().then(setOpts).catch(() => setOpts(null));
+    else api.newCompanyTags().then((r) => setPageTags(r.tags)).catch(() => setPageTags([]));
+  }, [asPage]);
   const reset = () => { setF({}); setKind("NN"); setOperator(""); setPhones(["", ""]); setRgu({}); setTags([]); };
   const v = (k: string) => f[k] ?? "";
   const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const t = (k: string) => v(k).trim() || null;
   const num = (k: string) => { const s = v(k).trim().replace(/\s|€/g, "").replace(/\./g, "").replace(",", "."); return s ? Number(s) : null; };
   const nifOk = /^\d{9}$/.test(v("nif").replace(/\s/g, ""));
-  const allTags = [...new Set([...(opts?.tagConfig?.groups.flatMap((g) => g.tags) ?? []), ...(opts?.tags?.map((x) => x.v) ?? [])])];
+  const allTags = [...new Set([...(opts?.tagConfig?.groups.flatMap((g) => g.tags) ?? []), ...(opts?.tags?.map((x) => x.v) ?? []), ...pageTags])];
 
   const save = () => {
     const l2b = num("l2b"); const months = num("months"); const revenue = num("annualRevenue");

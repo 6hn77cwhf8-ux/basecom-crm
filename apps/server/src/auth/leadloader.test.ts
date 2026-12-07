@@ -41,6 +41,9 @@ describe.skipIf(!url)("Carregador de leads", () => {
       const x = await app.inject({ method: "GET", url: u, headers: auth });
       expect([u, x.statusCode]).toEqual([u, 403]);
     }
+    const tags = await app.inject({ method: "GET", url: "/companies/new-tags", headers: auth });
+    expect(tags.statusCode).toBe(200);
+    expect(Object.keys(tags.json())).toEqual(["tags"]);
     expect((await app.inject({ method: "GET", url: "/auth/me", headers: auth })).json().user.role).toBe("lead_loader");
   });
 });
