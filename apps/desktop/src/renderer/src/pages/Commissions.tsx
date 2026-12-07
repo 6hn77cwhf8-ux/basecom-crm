@@ -48,14 +48,13 @@ function Detail({ p, plan }: { p: CommissionPerson; plan: CommissionsReport["pla
   const steps: [string, string, string?][] = [
     [`Escalão${p.level ? ` · Nível ${p.level}` : " · sem nível"}`, fmtEur(p.base), p.points > plan.tiers[plan.tiers.length - 1]![0] ? `inclui ${pts(p.points - plan.tiers[plan.tiers.length - 1]![0])} pontos × ${fmtEur(plan.perPointAbove)}` : undefined],
     [`RAA (NN + Cross-sell) ${fmtEur(p.raa)}`, p.penalized ? `× ${plan.penaltyPct} %` : "cumpre", p.penalized ? `abaixo do mínimo de ${fmtEur(plan.raaMin)}` : `mínimo ${fmtEur(plan.raaMin)}`],
-    [`Campeão de NIFs · ${p.nifs} NIFs`, p.champion ? `+ ${fmtEur(p.bonus)}` : "—", p.champion ? `+${plan.championPct} % sobre o valor depois da RAA` : `precisa de pelo menos ${plan.championMinNifs} NIFs e de ser o primeiro`],
+    [`Campeão de NIFs · ${p.nifs} NIFs`, p.champion ? `+ ${fmtEur(p.bonus)}` : "—", p.champion ? `+${plan.championPct} % sobre o valor depois da RAA` : `precisa de pelo menos ${plan.championMinNifs} NIFs e de ser o primeiro (empate: mais RAA, depois mais NN)`],
   ];
   return (
     <section style={{ ...card, background: c.card, border: `1px solid ${c.line}`, padding: 20, display: "grid", gridTemplateColumns: "minmax(0, 1.2fr) minmax(0, 1fr)", gap: 28 }}>
       <div style={{ display: "flex", flexDirection: "column", gap: 16, minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
           <b style={{ fontSize: 17 }}>{p.name}</b>
-          {!p.active && <Chip tone="neutral">Ex-comercial · sem comissão</Chip>}
           {p.champion && <Chip tone="ok">Campeão de NIFs</Chip>}
         </div>
         <TierBar p={p} plan={plan} />
@@ -138,7 +137,7 @@ export function Commissions({ me }: { me: User }) {
             <tbody>
               {data.people.map((p) => (
                 <tr key={p.userId} onClick={() => setSel(p.userId)} style={{ cursor: "pointer", background: current?.userId === p.userId ? c.brandSoft : undefined }}>
-                  <td style={{ ...td, fontWeight: 700 }}>{p.name}{!p.active && <span style={{ fontWeight: 500, color: c.muted }}> · ex-comercial</span>}</td>
+                  <td style={{ ...td, fontWeight: 700 }}>{p.name}</td>
                   {KINDS.map((k) => <td key={k} style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums", color: p.value[k] ? c.ink : c.muted }}>{fmtEur(p.value[k])}</td>)}
                   <td style={{ ...td, textAlign: "right", fontWeight: 700, fontVariantNumeric: "tabular-nums" }}>{pts(p.points)}</td>
                   <td style={td}>{p.level ? `Nível ${p.level}` : <span style={{ color: c.muted }}>—</span>}</td>

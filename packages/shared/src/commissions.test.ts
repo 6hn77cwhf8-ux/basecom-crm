@@ -48,6 +48,9 @@ describe("Campeão de NIFs", () => {
   it("empate em NIFs: ganha quem tem mais RAA", () => {
     expect(nifChampion([{ id: "a", nifs: 15, raa: 200, afterPenalty: 150 }, { id: "b", nifs: 15, raa: 600, afterPenalty: 150 }])).toBe("b");
   });
+  it("mesmos NIFs e mesma RAA: ganha quem tem mais NN", () => {
+    expect(nifChampion([{ id: "a", nifs: 15, raa: 600, nn: 300, afterPenalty: 150 }, { id: "b", nifs: 15, raa: 600, nn: 450, afterPenalty: 150 }])).toBe("b");
+  });
   it("menos de 15 NIFs ou sem comissão não ganha", () => {
     expect(nifChampion([{ id: "a", nifs: 14, raa: 900, afterPenalty: 700 }])).toBeNull();
     expect(nifChampion([{ id: "a", nifs: 20, raa: 900, afterPenalty: 0 }])).toBeNull();

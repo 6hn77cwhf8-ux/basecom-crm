@@ -97,21 +97,22 @@ export function cycleCommission(lines: CommissionLine[], plan: CommissionPlan = 
 
 /**
  * Campeão de NIFs do ciclo: mais NIFs (NN + XSell), com pelo menos o mínimo e comissão atingida.
- * Empate: ganha quem tem mais RAA. Se continuar empatado, ninguém ganha (caso a decidir pelo Administrador).
+ * Empate: ganha quem tem mais RAA; se a RAA também for igual, ganha quem tem mais NN (decisão de 07/12/2026).
+ * Se mesmo assim continuar empatado, ninguém ganha.
  */
-export function nifChampion(people: { id: string; nifs: number; raa: number; afterPenalty: number }[], plan: CommissionPlan = DEFAULT_COMMISSION_PLAN): string | null {
+export function nifChampion(people: { id: string; nifs: number; raa: number; nn?: number; afterPenalty: number }[], plan: CommissionPlan = DEFAULT_COMMISSION_PLAN): string | null {
   const ok = people.filter((p) => p.nifs >= plan.championMinNifs && p.afterPenalty > 0);
-  ok.sort((a, b) => b.nifs - a.nifs || b.raa - a.raa);
+  ok.sort((a, b) => b.nifs - a.nifs || b.raa - a.raa || (b.nn ?? 0) - (a.nn ?? 0));
   const [a, b] = ok;
   if (!a) return null;
-  if (b && b.nifs === a.nifs && b.raa === a.raa) return null;
+  if (b && b.nifs === a.nifs && b.raa === a.raa && (b.nn ?? 0) === (a.nn ?? 0)) return null;
   return a.id;
 }
 
 /** Comissões de todos os comerciais de um ciclo, com o campeão de NIFs já aplicado. */
 export function cycleCommissions(byPerson: Record<string, CommissionLine[]>, plan: CommissionPlan = DEFAULT_COMMISSION_PLAN, keepChampion?: string | null) {
   const first = Object.fromEntries(Object.entries(byPerson).map(([id, ls]) => [id, cycleCommission(ls, plan)]));
-  const champ = keepChampion !== undefined ? keepChampion : nifChampion(Object.entries(first).map(([id, r]) => ({ id, nifs: r.nifs, raa: r.raa, afterPenalty: r.afterPenalty })), plan);
+  const champ = keepChampion !== undefined ? keepChampion : nifChampion(Object.entries(first).map(([id, r]) => ({ id, nifs: r.nifs, raa: r.raa, nn: r.value.NN, afterPenalty: r.afterPenalty })), plan);
   const result: Record<string, CommissionResult> = {};
   for (const [id, ls] of Object.entries(byPerson)) result[id] = cycleCommission(ls, plan, id === champ);
   return { champion: champ, result };

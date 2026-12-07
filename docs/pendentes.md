@@ -271,3 +271,10 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - **Produtos NOS:** a lista é dada pelo Leonardo. Fica em Configurações e pode ser alterada pelo Administrador.
 - **Quando se regista:** logo no «Ganha». Abre a janela «Registar venda» com as linhas já preenchidas a partir dos tipos e valores da oportunidade.
 - **Registo de chamadas:** entra na próxima atualização (ver secção acima).
+
+## Comissões (07/12/2026)
+
+- Cálculo e ecrã «Comissões» feitos, com os exemplos aprovados como testes.
+- Decidido: as ex-comerciais não estão na equipa do CRM, por isso não aparecem nas comissões (só contam pessoas ativas).
+- Decidido: no Campeão de NIFs, com os mesmos NIFs e a mesma RAA, ganha quem tiver mais NN.
+- Falta: ecrã em Configurações para o plano; NN 8,5× (escalão de volume); congelar o ciclo apurado; conta-corrente com acertos de chargeback (precisa dos ficheiros RUN/CB da NOS).

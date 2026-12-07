@@ -35,7 +35,7 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
   const plan = await getSetting(db, "commissions");
   const r = await db.execute(sql`select l.kind, l.value, s.wallet_kind as wallet, c.nif, s.owner_id as "ownerId", u.name, u.active
     from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id join users u on u.id = s.owner_id
-    where l.state = 'active' and l.cycle = ${info.cycle}`);
+    where l.state = 'active' and l.cycle = ${info.cycle} and u.active`);
   const rows = r.rows as { kind: SaleKind; value: string; wallet: "NC" | "FC"; nif: string | null; ownerId: string; name: string; active: boolean }[];
   const people = new Map<string, { name: string; active: boolean; lines: CommissionLine[] }>();
   for (const x of rows) {
@@ -43,8 +43,8 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
     p.lines.push({ kind: x.kind, value: Number(x.value), wallet: x.wallet, nif: x.nif ?? undefined });
     people.set(x.ownerId, p);
   }
-  // Ex-comerciais não recebem comissão (CLAUDE.md) e por isso também não disputam o bónus.
-  const eligible = Object.fromEntries([...people].filter(([, p]) => p.active).map(([id, p]) => [id, p.lines]));
+  // As ex-comerciais não estão na equipa do CRM (decisão de 07/12/2026): só contam pessoas ativas.
+  const eligible = Object.fromEntries([...people].map(([id, p]) => [id, p.lines]));
   const { champion, result } = cycleCommissions(eligible, plan);
   const visible = await visibleUserIds(db, user);
   const admin = user.role === "admin";
