@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
-import { assertCanOpenCompany, companyScope } from "../companies/access.js";
+import { assertCanOpenCompany, companyScope, submitToLead } from "../companies/access.js";
 import { AuthError } from "../auth/service.js";
 import { editL2B, liftDissatisfied, markFormerClient } from "../companies/status.js";
 import { createCompany } from "../companies/create.js";
@@ -51,6 +51,11 @@ export async function companyRoutes(app: FastifyInstance, opts: { db: Db }) {
   });
   app.get("/wallet/scheduled", admin, async () => ({ changes: await listScheduled(db) }));
   app.post("/wallet/scheduled/:id/cancel", admin, async (req) => { await cancelScheduled(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id); return { ok: true }; });
+  // 07/12/2026: cliente da carteira de um colega — o comercial dá tratamento e submete o pedido ao Chefe de Equipa.
+  app.post("/companies/:id/submit-to-lead", own, async (req) => {
+    const b = z.object({ text: z.string().max(2000) }).parse(req.body);
+    return submitToLead(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id, b.text);
+  });
   app.post("/companies/:id/wallet-kind", own, async (req) => {
     const b = z.object({ kind: z.enum(["NC", "FC"]), reason }).parse(req.body);
     await setWalletKind(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id, b.kind, b.reason);

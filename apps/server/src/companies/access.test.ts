@@ -75,4 +75,16 @@ describe.skipIf(!url)("Carteiras escondidas", () => {
     expect((await get("ana", `/companies/${co.b.id}`)).statusCode).toBe(200);
     expect((await get("bia", `/companies/${co.a.id}`)).statusCode).toBe(403);
   });
+
+  it("viu uma vez, vê sempre; e pode submeter o pedido ao Chefe de Equipa", async () => {
+    await db.delete(incomingCalls).where(sql`${incomingCalls.userId} = ${u.ana.id}::uuid`);
+    expect((await get("ana", `/companies/${co.b.id}`)).statusCode).toBe(200);
+    const post = (path: string, body: unknown) => app.inject({ method: "POST", url: path, headers: { authorization: `Bearer ${tok.ana}` }, payload: body as object });
+    expect((await post(`/companies/${co.b.id}/submit-to-lead`, { text: "ok" })).statusCode).toBe(400);
+    const r = await post(`/companies/${co.b.id}/submit-to-lead`, { text: "Cliente quer mudar o tarifário das 3 linhas" });
+    expect(r.statusCode).toBe(200);
+    const n = await db.execute(sql`select text from notifications where kind = 'wallet_request' and company_id = ${co.b.id}::uuid`);
+    expect(n.rows.length).toBeGreaterThan(0);
+    expect((await get("bia", `/companies/${co.a.id}`)).statusCode).toBe(403);
+  });
 });

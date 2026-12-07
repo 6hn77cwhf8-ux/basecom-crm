@@ -565,3 +565,14 @@ export const pendencies = pgTable("pendencies", {
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   resolvedBy: uuid("resolved_by").references(() => users.id),
 }, (t) => [index("pendencies_line_idx").on(t.lineId), index("pendencies_owner_idx").on(t.ownerId, t.status)]);
+
+/**
+ * Fichas de colegas que um comercial já viu (07/12/2026: «se o comercial viu uma vez, verá sempre»): a empresa ligou-lhe,
+ * teve uma oportunidade ou tarefa, ou o pedido foi-lhe submetido como Chefe de Equipa.
+ */
+export const companyAccess = pgTable("company_access", {
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  reason: text("reason").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("company_access_pk").on(t.companyId, t.userId)]);

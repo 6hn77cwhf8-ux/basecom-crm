@@ -346,3 +346,10 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - **Calendário:** a Agenda tem «Lista | Calendário» (Dia, Semana, Mês). O Gestor Comercial abre no calendário. Arrastar reagenda (pede a justificação); carregar num espaço vazio cria uma tarefa a essa hora. As tarefas não têm duração: no calendário, a Reunião ocupa 1 h e as outras 30 min.
 - **Por decidir:** integração com o Google Calendar (ver resposta ao Leonardo); duração das reuniões; avisos de tempos do Gestor Comercial.
 - **Aguarda:** ficheiros RUN antigos (o Leonardo envia mais à frente) para importar o histórico.
+
+## Fichas de colegas e pedido ao Chefe de Equipa (07/12/2026)
+
+- «Se o comercial viu uma vez, verá sempre»: deixou de haver as 24 h. Se a empresa lhe ligou (ou teve oportunidade, tarefa ou Ligar nessa empresa), a ficha fica aberta para sempre (tabela company_access).
+- Na ficha de uma empresa da carteira de um colega, o GC - Atendimento tem «Submeter ao Chefe de Equipa»: descreve o pedido do cliente; vai aviso ao Chefe de Equipa (sem equipa, ao Administrador), fica nota na ficha e o Chefe passa a ver a ficha.
+- Reunião do Gestor Comercial: 50 min no calendário (Configurações → Limites de tempo).
+- Calendário na app Android: por decidir (ver resposta ao Leonardo).
