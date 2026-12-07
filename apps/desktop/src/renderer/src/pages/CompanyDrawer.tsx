@@ -1,3 +1,4 @@
+import { CompanySales } from "./Sales";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatPhone, orderPhones } from "@basecom/shared";
 import { api, type CompanyDetail, type Contact, type User } from "../api";
@@ -10,7 +11,7 @@ import { MessageDialog } from "./MessageDialog";
 type Tab = "resumo" | "contactos" | "historico" | "oportunidades" | "vendas" | "tickets";
 const TABS: { id: Tab; label: string; later?: string }[] = [
   { id: "resumo", label: "Resumo" }, { id: "contactos", label: "Contactos" }, { id: "historico", label: "Histórico" },
-  { id: "oportunidades", label: "Oportunidades" }, { id: "vendas", label: "Vendas", later: "Arranque B" }, { id: "tickets", label: "Tickets e pendências", later: "Arranque B" },
+  { id: "oportunidades", label: "Oportunidades" }, { id: "vendas", label: "Vendas" }, { id: "tickets", label: "Solicitações", later: "Arranque B" },
 ];
 const PORTAL: Record<string, string> = { CLIENTE: "Cliente", "EX-CLIENTE": "Ex-cliente", PROSPECT: "Prospeto" };
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -203,6 +204,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
             )}
             {tab === "contactos" && <Contacts d={d!} canEdit={canEditContacts} onChange={load} onCall={setCalling} />}
             {tab === "oportunidades" && <CompanyOpps key={oppsKey} id={co.id} onNew={() => setDialog("opp")} />}
+            {tab === "vendas" && <CompanySales companyId={co.id} />}
             {tab === "historico" && <><WalletHistory d={d!} /><History d={d!} /></>}
             {TABS.find((t) => t.id === tab)?.later && (
               <section style={{ ...card, padding: 32, textAlign: "center", color: c.muted }}>Chega no {TABS.find((t) => t.id === tab)!.later}, tal como nas maquetas aprovadas.</section>

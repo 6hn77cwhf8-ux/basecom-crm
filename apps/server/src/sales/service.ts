@@ -50,7 +50,7 @@ export async function registerSale(db: Db, user: PublicUser, opportunityId: stri
   });
 }
 
-type ListFilter = { state?: string; ownerId?: string; q?: string };
+type ListFilter = { state?: string; ownerId?: string; q?: string; companyId?: string };
 
 /** Vendas e ativações: as linhas que a pessoa pode ver (comercial: as suas; Chefe de Equipa: a equipa; Administrador: todas). */
 export async function listSaleLines(db: Db, user: PublicUser, f: ListFilter = {}) {
@@ -67,12 +67,14 @@ export async function listSaleLines(db: Db, user: PublicUser, f: ListFilter = {}
     where true ${f.state ? sql`and l.state = ${f.state}` : sql``}
       ${owners ? sql`and s.owner_id in (${sql.join(owners.map((w) => sql`${w}::uuid`), sql`, `)})` : sql``}
       ${q ? sql`and (c.nif like ${`%${q}%`} or c.name ilike ${`%${q}%`} or s.nos_op like ${`%${q}%`})` : sql``}
+      ${f.companyId ? sql`and s.company_id = ${f.companyId}::uuid` : sql``}
     order by l.created_at desc limit 1000`);
   // Oportunidades ganhas sem venda registada (para não se perder nenhuma).
   const missing = await db.execute(sql`select o.id, o.nos_op as "nosOp", o.closed_at as "closedAt", o.sold_types as "soldTypes", o.sold_value as "soldValue", c.id as "companyId", c.name as company, c.nif, u.name as owner, o.owner_id as "ownerId"
     from opportunities o join companies c on c.id = o.company_id join users u on u.id = o.owner_id
     where o.stage = 'won' and not exists (select 1 from sales s where s.opportunity_id = o.id) and o.closed_at > now() - interval '120 days'
       ${owners ? sql`and o.owner_id in (${sql.join(owners.map((w) => sql`${w}::uuid`), sql`, `)})` : sql``}
+      ${f.companyId ? sql`and o.company_id = ${f.companyId}::uuid` : sql``}
     order by o.closed_at desc limit 200`);
   return { lines: r.rows, toRegister: missing.rows };
 }
@@ -167,13 +169,13 @@ export async function resolvePendency(db: Db, user: PublicUser, id: string, reso
 }
 
 /** Pendências visíveis, com o estado do prazo (Dentro do prazo / Prazo amanhã / Fora de prazo). */
-export async function listPendencies(db: Db, user: PublicUser, f: { status?: "open" | "resolved" } = {}) {
+export async function listPendencies(db: Db, user: PublicUser, f: { status?: "open" | "resolved"; companyId?: string } = {}) {
   const visible = await visibleUserIds(db, user);
   const r = await db.execute(sql`select p.id, p.type_id as "typeId", p.type_label as "typeLabel", p.detail, p.ext_state as "extState", p.ext_network as "extNetwork", p.opened_on as "openedOn", p.due_on as "dueOn",
       p.status, p.resolution, p.resolved_at as "resolvedAt", p.owner_id as "ownerId", u.name as owner, c.id as "companyId", c.name as company, c.nif,
       l.id as "lineId", l.kind, l.product_name as "productName", l.option, l.quantity
     from pendencies p join sale_lines l on l.id = p.line_id join companies c on c.id = p.company_id join users u on u.id = p.owner_id
-    where true ${f.status ? sql`and p.status = ${f.status}` : sql``}
+    where true ${f.status ? sql`and p.status = ${f.status}` : sql``} ${f.companyId ? sql`and p.company_id = ${f.companyId}::uuid` : sql``}
       ${visible ? sql`and p.owner_id in (${sql.join(visible.map((w) => sql`${w}::uuid`), sql`, `)})` : sql``}
     order by (p.status = 'open') desc, p.due_on nulls last, p.created_at desc limit 1000`);
   const today = lisbonDay(new Date());

@@ -320,3 +320,67 @@ export function Pendencies({ me, onOpenCompany }: { me: User; onOpenCompany: (id
     </div>
   );
 }
+
+/** Separador «Vendas» da ficha da empresa: linhas vendidas, estado, ciclo e pendências desta empresa. */
+export function CompanySales({ companyId }: { companyId: string }) {
+  const [data, setData] = useState<{ lines: SaleLineRow[]; toRegister: ToRegister[] } | null>(null);
+  const [pend, setPend] = useState<Pendency[]>([]);
+  const [register, setRegister] = useState<ToRegister | null>(null);
+  const [err, setErr] = useState("");
+  const load = () => {
+    api.sales({ companyId }).then(setData).catch((e) => setErr(e.message));
+    api.pendencies(undefined, companyId).then(setPend).catch(() => undefined);
+  };
+  useEffect(load, [companyId]);
+  if (!data) return <section style={{ ...card, padding: 24, color: c.muted }}>{err ? <ErrorText>{err}</ErrorText> : "A carregar…"}</section>;
+  const active = data.lines.filter((l) => l.state === "active");
+  const open = pend.filter((p) => p.status === "open");
+  const sum = active.reduce((a, l) => a + Number(l.value) * (l.walletKind === "FC" ? 0.5 : 1), 0);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      {data.toRegister.map((o) => (
+        <section key={o.id} style={{ ...card, padding: 14, background: c.brandSoft, display: "flex", alignItems: "center", gap: 12, fontSize: 13 }}>
+          <span style={{ flex: 1 }}><b>Venda por registar</b> · {o.nosOp ? `OP ${o.nosOp} · ` : ""}ganha a {fmtDate(o.closedAt)} · {o.owner}</span>
+          <button style={{ ...btnDark, height: 32 }} onClick={() => setRegister(o)}>Registar venda</button>
+        </section>
+      ))}
+      <div style={{ display: "flex", gap: 10 }}>
+        <Kpi label="Linhas ativas" value={active.length} hint={`${fmtEur(sum)}/mês concluído`} />
+        <Kpi label="Em curso" value={data.lines.filter((l) => l.state === "sold" || l.state === "activating").length} hint="vendidas e em ativação" />
+        <Kpi label="Pendências abertas" value={open.length} hint={open.some((p) => p.deadline === "late") ? "há fora de prazo" : "dentro do prazo"} />
+      </div>
+      <section style={{ ...card, background: c.card, border: `1px solid ${c.line}`, overflowX: "auto" }}>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+          <thead><tr><th style={th}>Linha</th><th style={th}>Tipo</th><th style={{ ...th, textAlign: "right" }}>€/mês</th><th style={{ ...th, textAlign: "right" }}>Valor</th><th style={th}>Estado e ciclo</th><th style={th}>Comercial</th></tr></thead>
+          <tbody>
+            {data.lines.map((l) => (
+              <tr key={l.id}>
+                <td style={td}>{lineLabel(l)}<div style={{ fontSize: 12, color: c.muted }}>{l.nosOp ? `OP ${l.nosOp} · ` : ""}{fmtDate(l.createdAt)} · {l.contractMonths} meses</div></td>
+                <td style={td}><Chip>{l.kind}{l.walletKind === "FC" ? " · FC" : ""}</Chip></td>
+                <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{fmtEur(l.monthly)}</td>
+                <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap", fontWeight: 700 }}>{fmtEur(l.value)}</td>
+                <td style={td}><Chip tone={STATE_TONE[l.state]}>{STATE_LABEL[l.state]}</Chip>{l.stateReason && <div style={{ fontSize: 12, color: c.muted }}>{l.stateReason}</div>}{l.cycle && <div style={{ fontSize: 12, color: c.muted, whiteSpace: "nowrap" }}>{l.cycle} · {fmtDate(l.activatedOn!)}</div>}</td>
+                <td style={{ ...td, whiteSpace: "nowrap" }}>{l.owner}</td>
+              </tr>
+            ))}
+            {!data.lines.length && <tr><td style={{ ...td, color: c.muted, textAlign: "center", padding: 24 }} colSpan={6}>Sem vendas registadas.</td></tr>}
+          </tbody>
+        </table>
+      </section>
+      {pend.length > 0 && (
+        <section style={{ ...card, background: c.card, border: `1px solid ${c.line}`, padding: 14, display: "flex", flexDirection: "column", gap: 8 }}>
+          <b style={{ fontSize: 14 }}>Pendências</b>
+          {pend.map((p) => (
+            <div key={p.id} style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 13, borderTop: `1px solid ${c.line}`, paddingTop: 8 }}>
+              <span style={{ flex: 1 }}><b>{p.typeLabel}</b> · {p.kind} {lineLabel(p)}<div style={{ color: c.muted }}>{p.extState ? `Estado ${p.extState} · ${p.extNetwork}` : p.detail ?? ""}{p.resolution ? ` · ${p.resolution}` : ""}</div></span>
+              <span style={{ whiteSpace: "nowrap", color: c.muted }}>{p.dueOn ? `prazo ${fmtDate(p.dueOn)}` : "Próximo slot"}</span>
+              <Chip tone={DEADLINE[p.deadline][1]}>{DEADLINE[p.deadline][0]}</Chip>
+            </div>
+          ))}
+          <span style={{ fontSize: 12, color: c.muted }}>Para mudar estados ou resolver pendências: Vendas e ativações / Pendências.</span>
+        </section>
+      )}
+      {register && <RegisterSale opp={register} onClose={() => setRegister(null)} onDone={() => { setRegister(null); load(); }} />}
+    </div>
+  );
+}

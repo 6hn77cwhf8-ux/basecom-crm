@@ -28,7 +28,7 @@ export async function salesRoutes(app: FastifyInstance, opts: { db: Db }) {
   app.get("/opportunities/:id/sale", any, async (req) => ({ sale: await saleForOpportunity(db, req.user!, id.parse(req.params).id) }));
   app.post("/opportunities/:id/sale", any, async (req) => registerSale(db, req.user!, id.parse(req.params).id, z.object({ lines: z.array(lineSchema).min(1).max(30) }).parse(req.body).lines));
   app.get("/sales", any, async (req) => {
-    const q = z.object({ state: z.enum(LINE_STATES).optional(), ownerId: z.string().uuid().optional(), q: z.string().max(80).optional() }).parse(req.query);
+    const q = z.object({ state: z.enum(LINE_STATES).optional(), ownerId: z.string().uuid().optional(), q: z.string().max(80).optional(), companyId: z.string().uuid().optional() }).parse(req.query);
     return listSaleLines(db, req.user!, q);
   });
   app.get("/sale-lines/:id", any, async (req) => lineHistory(db, req.user!, id.parse(req.params).id));
@@ -40,6 +40,6 @@ export async function salesRoutes(app: FastifyInstance, opts: { db: Db }) {
     const b = z.object({ typeId: z.string().min(1).max(40), detail: z.string().max(500).nullable().optional(), extState: z.string().max(4).nullable().optional(), extNetwork: z.string().max(40).nullable().optional() }).parse(req.body);
     return openPendency(db, req.user!, id.parse(req.params).id, b);
   });
-  app.get("/pendencies", any, async (req) => ({ pendencies: await listPendencies(db, req.user!, z.object({ status: z.enum(["open", "resolved"]).optional() }).parse(req.query)) }));
+  app.get("/pendencies", any, async (req) => ({ pendencies: await listPendencies(db, req.user!, z.object({ status: z.enum(["open", "resolved"]).optional(), companyId: z.string().uuid().optional() }).parse(req.query)) }));
   app.post("/pendencies/:id/resolve", any, async (req) => resolvePendency(db, req.user!, id.parse(req.params).id, z.object({ resolution: z.string().max(500) }).parse(req.body).resolution));
 }
