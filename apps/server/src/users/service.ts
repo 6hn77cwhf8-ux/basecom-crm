@@ -4,9 +4,9 @@ import type { Db } from "../db/client.js";
 import { auditLog, sessions, users } from "../db/schema.js";
 import { AuthError, hashPassword } from "../auth/service.js";
 
-export type Role = "admin" | "team_lead" | "sales";
+export type Role = "admin" | "team_lead" | "sales" | "lead_loader";
 const tempPassword = () => randomBytes(9).toString("base64url");
-const ROLE_PT: Record<Role, string> = { admin: "Administrador", team_lead: "Chefe de Equipa", sales: "Comercial" };
+const ROLE_PT: Record<Role, string> = { admin: "Administrador", team_lead: "Chefe de Equipa", sales: "Comercial", lead_loader: "Carregador de leads" };
 
 async function audit(db: Db, by: string, action: string, targetId: string, details?: string) {
   await db.insert(auditLog).values({ userId: by, action, entity: "user", entityId: targetId, details });

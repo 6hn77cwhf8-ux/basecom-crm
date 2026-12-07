@@ -7,9 +7,8 @@ import { CatalogSettings } from "./CatalogSettings";
 import { TeamsSettings } from "./TeamsSettings";
 import { SalesSettings } from "./SalesSettings";
 import { HolidaySettings } from "./HolidaySettings";
-import { LeadLoaderSettings } from "./LeadLoaderSettings";
 
-type Section = "timeLimits" | "nosRevenue" | "tags" | "catalogs" | "messages" | "campaigns" | "teams" | "sales" | "holidays" | "leads" | "auth" | "audit";
+type Section = "timeLimits" | "nosRevenue" | "tags" | "catalogs" | "messages" | "campaigns" | "teams" | "sales" | "holidays" | "auth" | "audit";
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "timeLimits", label: "Limites de tempo" },
   { id: "nosRevenue", label: "Receita NOS (multiplicadores)" },
@@ -20,7 +19,6 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "teams", label: "Equipas" },
   { id: "sales", label: "Vendas (produtos, motivos, pendências)" },
   { id: "holidays", label: "Feriados (dias úteis)" },
-  { id: "leads", label: "Carregador de leads (AI)" },
   { id: "auth", label: "Segurança e entrada" },
   { id: "audit", label: "Histórico de auditoria" },
 ];
@@ -67,7 +65,7 @@ export function Settings() {
           ))}
           <span style={{ fontSize: 12, color: c.muted, padding: "8px 12px" }}>As restantes secções (ciclos, comissões…) chegam com o Arranque B.</span>
         </nav>
-        {section === "audit" ? <Audit /> : section === "tags" ? <TagSettingsSection /> : section === "catalogs" ? <CatalogSettings /> : section === "messages" ? <MessageSettings /> : section === "teams" ? <TeamsSettings /> : section === "campaigns" ? <Campaigns /> : section === "sales" ? <SalesSettings /> : section === "holidays" ? <HolidaySettings /> : section === "leads" ? <LeadLoaderSettings /> : <Limits key={section} kind={section as NumericKey} />}
+        {section === "audit" ? <Audit /> : section === "tags" ? <TagSettingsSection /> : section === "catalogs" ? <CatalogSettings /> : section === "messages" ? <MessageSettings /> : section === "teams" ? <TeamsSettings /> : section === "campaigns" ? <Campaigns /> : section === "sales" ? <SalesSettings /> : section === "holidays" ? <HolidaySettings /> : <Limits key={section} kind={section as NumericKey} />}
       </div>
     </>
   );

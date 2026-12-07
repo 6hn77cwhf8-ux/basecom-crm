@@ -3,7 +3,8 @@ import { pgTable, uuid, text, timestamp, pgEnum, boolean, integer, jsonb, numeri
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
 /** Perfis aprovados (Fase 02, matriz de permissões). */
-export const roleEnum = pgEnum("role", ["admin", "team_lead", "sales"]);
+/** lead_loader (07/12/2026): «Carregador de leads» — só cria empresas novas; não vê nem tira dados. */
+export const roleEnum = pgEnum("role", ["admin", "team_lead", "sales", "lead_loader"]);
 
 export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -558,21 +559,3 @@ export const pendencies = pgTable("pendencies", {
   resolvedAt: timestamp("resolved_at", { withTimezone: true }),
   resolvedBy: uuid("resolved_by").references(() => users.id),
 }, (t) => [index("pendencies_line_idx").on(t.lineId), index("pendencies_owner_idx").on(t.ownerId, t.status)]);
-
-/**
- * Chaves de integração (07/12/2026): o «Carregador de leads» (computador com AI) cria empresas novas pela API.
- * Só guarda o resumo (hash) da chave; a chave vê-se uma vez, quando o Administrador a cria.
- */
-export const apiKeys = pgTable("api_keys", {
-  id: uuid("id").primaryKey().defaultRandom(),
-  name: text("name").notNull(),
-  keyHash: text("key_hash").notNull().unique(),
-  /** Primeiros caracteres, para o Administrador reconhecer a chave na lista. */
-  prefix: text("prefix").notNull(),
-  /** Máximo de empresas novas por dia (proteção contra um robô descontrolado). */
-  dailyLimit: integer("daily_limit").notNull().default(500),
-  createdBy: uuid("created_by").notNull().references(() => users.id),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
-  revokedAt: timestamp("revoked_at", { withTimezone: true }),
-});

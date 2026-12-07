@@ -10,7 +10,7 @@ export function Login({ onDone }: { onDone: (u: User) => void }) {
   const [email, setEmail] = useState(() => { try { return localStorage.getItem("bc_email") ?? ""; } catch { return ""; } });
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
-  const [step, setStep] = useState<LoginStep | null>(null);
+  const [step, setStep] = useState<Exclude<LoginStep, { step: "done" }> | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -18,7 +18,7 @@ export function Login({ onDone }: { onDone: (u: User) => void }) {
     setBusy(true); setError("");
     try { await fn(); } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
-  const submitPassword = (e: FormEvent) => { e.preventDefault(); try { localStorage.setItem("bc_email", email.trim()); } catch { /* sem armazenamento */ } run(async () => setStep(await api.login(email, password))); };
+  const submitPassword = (e: FormEvent) => { e.preventDefault(); try { localStorage.setItem("bc_email", email.trim()); } catch { /* sem armazenamento */ } run(async () => { const r = await api.login(email, password); if (r.step === "done") onDone(r.user); else setStep(r); }); };
   const submitCode = (e: FormEvent) => { e.preventDefault(); if (step) run(async () => onDone(await api.confirmCode(step.challengeToken, code))); };
   const back = () => { setStep(null); setCode(""); setError(""); };
 

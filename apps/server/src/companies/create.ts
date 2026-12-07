@@ -1,5 +1,4 @@
 import { eq } from "drizzle-orm";
-import { z } from "zod";
 import { cleanNif, isValidNif, normalizeCompanyName, normalizePhone, splitSalutation } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { auditLog, companies, companyContacts, companyNotes } from "../db/schema.js";
@@ -15,18 +14,7 @@ export type NewCompanyInput = {
   size?: string | null; employeesBand?: string | null; economicGroup?: string | null; annualRevenue?: number | null; locationsPotential?: string | null;
   foundedOn?: string | null; product?: string | null; technology?: string | null; portalStatus?: string | null; nosExitMonth?: string | null;
   nboCampaign?: string | null; tags?: string[]; rgu?: Record<string, number> | null;
-  /** Origem (coluna «Fontes»): por omissão «Criada no CRM». */
-  source?: string;
 };
-
-const s = z.string().max(200).nullable().optional();
-/** Campos aceites ao criar uma empresa (janela «Nova empresa» e Carregador de leads). */
-export const newCompanySchema = z.object({ nif: z.string().max(20), name: z.string().max(200), kind: z.enum(["NN", "NC", "FC"]), phones: z.array(z.string().max(30)).max(10).optional(), email: s, decisor: s,
-      address: s, postalCode: s, locality: s, municipality: s, district: s, sector: s, operator: s, l2bMonthly: z.number().min(0).max(100_000).nullable().optional(),
-      loyaltyMonths: z.number().int().min(0).max(120).nullable().optional(), loyaltyEnd: z.string().date().nullable().optional(), note: z.string().max(1000).nullable().optional(),
-      title: s, decisor2: s, title2: s, email2: s, size: s, employeesBand: s, economicGroup: s, annualRevenue: z.number().min(0).max(1e12).nullable().optional(),
-      locationsPotential: s, foundedOn: z.string().date().nullable().optional(), product: s, technology: s, portalStatus: s, nosExitMonth: s, nboCampaign: s,
-      tags: z.array(z.string().max(60)).max(30).optional(), rgu: z.record(z.enum(["VM", "DM", "IM", "VF", "DF", "IF", "TV", "IT", "Alarmes"]), z.number().int().min(0).max(10_000)).nullable().optional() });
 
 /**
  * Criar uma empresa no CRM (20 nov): qualquer perfil; NN, NC ou FC; NIF válido e sem duplicados (se já existir,
@@ -68,7 +56,7 @@ export async function createCompany(db: Db, by: PublicUser, input: NewCompanyInp
       annualRevenue: input.annualRevenue != null ? String(input.annualRevenue) : null, locationsPotential: t(input.locationsPotential),
       foundedOn: t(input.foundedOn), product: t(input.product), technology: t(input.technology), nosExitMonth: t(input.nosExitMonth),
       nboCampaign: t(input.nboCampaign), rgu: Object.keys(rgu).length ? rgu : null, tags,
-      sources: input.source ?? "Criada no CRM", addressEditedAt: input.address || input.postalCode ? new Date() : null,
+      sources: "Criada no CRM", addressEditedAt: input.address || input.postalCode ? new Date() : null,
     }).returning({ id: companies.id });
     for (const [i, p] of phones.entries()) {
       await tx.insert(companyContacts).values({ companyId: co!.id, kind: "phone", value: p.n!.national, phoneType: p.n!.type, isPrimary: i === 0, personName: i === 0 ? dec?.name ?? null : null, salutation: i === 0 ? dec?.salutation ?? null : null });

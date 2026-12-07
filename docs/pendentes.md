@@ -279,9 +279,11 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - Decidido: no Campeão de NIFs, com os mesmos NIFs e a mesma RAA, ganha quem tiver mais NN.
 - Falta: ecrã em Configurações para o plano; NN 8,5× (escalão de volume); congelar o ciclo apurado; conta-corrente com acertos de chargeback (precisa dos ficheiros RUN/CB da NOS).
 
-## Carregador de leads (07/12/2026)
+## Perfil «Carregador de leads» (07/12/2026)
 
-- Configurações › Carregador de leads (AI): o Administrador cria uma chave (vista uma vez), com limite diário; pode desativá-la.
-- O computador com AI envia `POST /leads` com o cabeçalho `X-API-Key` (até 100 empresas por pedido, os mesmos campos da «Nova empresa").
-- Decisão do Leonardo: as leads entram diretamente (sem aprovação), sem carteira e sem campanha; origem «Carregador de leads · <nome da chave>».
+- Decisão do Leonardo: um acesso para o computador com AI, na aplicação do Windows, cujo único ecrã é a «Nova empresa".
+- Entra **sem 2FA** (decisão do Leonardo; exceção à regra geral, porque o perfil só cria empresas).
+- O servidor recusa tudo o resto (lista de empresas, pesquisa, fichas, contactos, exportações, chamadas, vendas…). Ao criar, só fica a saber se o NIF já existia.
+- As empresas entram sem carteira, sem campanha e sem aprovação prévia.
+- Cria-se em Equipa › novo utilizador, perfil «Carregador de leads».
 - A «Nova empresa» passou a ter todos os campos da importação por Excel.

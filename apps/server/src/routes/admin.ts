@@ -8,7 +8,7 @@ import { AuthError } from "../auth/service.js";
 import { AUDIT_GROUPS, type AuditGroup, createUser, listAudit, listSessions, listUsers, resetPassword, resetTotp, revokeSession, updateUser } from "../users/service.js";
 import { getAllSettings, getSetting, setSetting, SETTINGS, type SettingKey } from "../settings.js";
 
-const role = z.enum(["admin", "team_lead", "sales"]);
+const role = z.enum(["admin", "team_lead", "sales", "lead_loader"]);
 const date = z.string().date().nullable().optional().transform((v) => (v ? new Date(`${v}T00:00:00Z`) : v === null ? null : undefined));
 
 /** Gestão de utilizadores, configurações e auditoria: só o Administrador. */

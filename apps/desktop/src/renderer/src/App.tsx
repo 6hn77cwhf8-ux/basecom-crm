@@ -17,6 +17,7 @@ import { Opportunities } from "./pages/Opportunities";
 import { Carteira } from "./pages/Carteira";
 import { Resumo } from "./pages/Resumo";
 import { Commissions } from "./pages/Commissions";
+import { LeadLoaderHome } from "./pages/LeadLoaderHome";
 import { applyTheme } from "./theme";
 
 const PHASE: Partial<Record<PageId, string>> = {
@@ -47,7 +48,7 @@ export function App() {
   const lastState = useRef<string | null | undefined>(undefined);
   const [stateNotice, setStateNotice] = useState("");
   useEffect(() => {
-    if (!user || user.mustChangePassword) return;
+    if (!user || user.mustChangePassword || user.role === "lead_loader") return;
     const beat = () => api.heartbeat().then((r) => {
       const prev = lastState.current;
       lastState.current = r.state;
@@ -65,7 +66,7 @@ export function App() {
   // 27 nov: «A trabalhar» parado fora do Ligar (ex.: nas Oportunidades) sem mexer: ao fim de X min volta sozinho ao Ligar.
   const pageRef = useRef(page); pageRef.current = page;
   useEffect(() => {
-    if (!user || user.role === "admin") return;
+    if (!user || user.role === "admin" || user.role === "lead_loader") return;
     let limitMs = 3 * 60_000; let last = Date.now();
     api.catalogs().then((c) => { const m = Number(c.timeLimits.idleReturnMinutes ?? 3); limitMs = m > 0 ? m * 60_000 : 0; }).catch(() => undefined);
     const touch = () => { last = Date.now(); };
@@ -87,6 +88,8 @@ export function App() {
   // 20 nov: o Administrador começa no Pipeline (não usa o Ligar); os outros no Ligar.
   if (!user) return <Login onDone={(u) => { setUser(u); if (u.theme) applyTheme(u.theme); setPage(u.role === "admin" ? "oportunidades" : "novos"); }} />;
   if (user.mustChangePassword) return <ChangePassword onLogout={logout} onDone={() => setUser({ ...user, mustChangePassword: false })} />;
+
+  if (user.role === "lead_loader") return <LeadLoaderHome user={user} onLogout={logout} />;
 
   const label = NAV.find((n) => n.id === page)?.label ?? "";
   return (

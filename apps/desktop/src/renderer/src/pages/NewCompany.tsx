@@ -26,7 +26,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
  * Nova empresa (20 nov; 07/12/2026: todos os campos da importação por Excel). Qualquer perfil, NN / NC / FC.
  * Fica sem carteira e sem campanha. Se o NIF já existir no CRM, abre a ficha da empresa que já lá está.
  */
-export function NewCompanyDialog({ onClose, onOpen }: { onClose: () => void; onOpen: (id: string, existed: boolean) => void }) {
+export function NewCompanyDialog({ onClose, onOpen, asPage }: { onClose: () => void; onOpen: (id: string, existed: boolean) => void; asPage?: boolean }) {
   const [f, setF] = useState<Record<string, string>>({});
   const [kind, setKind] = useState<NewCompany["kind"]>("NN");
   const [operator, setOperator] = useState("");
@@ -36,7 +36,10 @@ export function NewCompanyDialog({ onClose, onOpen }: { onClose: () => void; onO
   const [opts, setOpts] = useState<FilterOptions | null>(null);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => { api.filterOptions().then(setOpts).catch(() => setOpts(null)); }, []);
+  const [done, setDone] = useState<{ ok: boolean; text: string } | null>(null);
+  // Carregador de leads (asPage): não consulta as listas do CRM; depois de gravar, limpa o formulário para a seguinte.
+  useEffect(() => { if (!asPage) api.filterOptions().then(setOpts).catch(() => setOpts(null)); }, [asPage]);
+  const reset = () => { setF({}); setKind("NN"); setOperator(""); setPhones(["", ""]); setRgu({}); setTags([]); };
   const v = (k: string) => f[k] ?? "";
   const set = (k: string) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const t = (k: string) => v(k).trim() || null;
@@ -67,7 +70,12 @@ export function NewCompanyDialog({ onClose, onOpen }: { onClose: () => void; onO
       operator: kind === "NN" ? operator || null : "NOS", l2bMonthly: l2b, loyaltyMonths: months, loyaltyEnd: t("loyaltyEnd"),
       product: t("product"), technology: t("technology"), portalStatus: t("portalStatus"), nosExitMonth: t("nosExitMonth"), nboCampaign: t("nboCampaign"),
       rgu: Object.keys(rguNum).length ? rguNum : null, tags, note: t("note"),
-    }).then((r) => onOpen(r.id, r.existed)).catch((e) => setErr(e.message)).finally(() => setBusy(false));
+    }).then((r) => {
+      if (!asPage) return onOpen(r.id, r.existed);
+      const name = v("name").trim();
+      if (r.existed) setDone({ ok: false, text: `O NIF ${v("nif").replace(/\s/g, "")} já existe no CRM: não foi criada de novo.` });
+      else { setDone({ ok: true, text: `Empresa criada: ${name}.` }); reset(); }
+    }).catch((e) => setErr(e.message)).finally(() => setBusy(false));
   };
 
   const row = (cols: string) => ({ display: "grid", gridTemplateColumns: cols, gap: 12, alignItems: "end" }) as const;
@@ -78,9 +86,9 @@ export function NewCompanyDialog({ onClose, onOpen }: { onClose: () => void; onO
   const titleSel = (k: string) => (
     <Field label="Título"><select style={full} value={v(k)} onChange={set(k)}><option value="">—</option>{TITLES.map((x) => <option key={x}>{x}</option>)}</select></Field>
   );
-  return (
-    <Modal title="Nova empresa" onClose={onClose} width={820}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 14, maxHeight: "72vh", overflowY: "auto", paddingRight: 6 }}>
+  const body = (
+    <>
+      <div style={{ display: "flex", flexDirection: "column", gap: 14, ...(asPage ? {} : { maxHeight: "72vh", overflowY: "auto" as const }), paddingRight: 6 }}>
         {list("nc-sectors", opts?.sectors)}{list("nc-districts", opts?.districts)}{list("nc-municipalities", opts?.municipalities)}
         {list("nc-sizes", opts?.sizes)}{list("nc-products", opts?.products)}{list("nc-tech", opts?.technologies)}{list("nc-portal", opts?.portalStatuses)}
         {list("nc-nbo", opts?.nboCampaigns?.map((x) => x.v))}
@@ -175,16 +183,19 @@ export function NewCompanyDialog({ onClose, onOpen }: { onClose: () => void; onO
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {allTags.map((x) => <button key={x} type="button" style={pill(tags.includes(x))} onClick={() => setTags(tags.includes(x) ? tags.filter((y) => y !== x) : [...tags, x])}>{x}</button>)}
             </div>
-          ) : <span style={{ fontSize: 13, color: c.muted }}>Sem tags configuradas.</span>}
+          ) : !asPage && <span style={{ fontSize: 13, color: c.muted }}>Sem tags configuradas.</span>}
           <Field label="Nota"><textarea style={{ ...full, height: 64, padding: 10, resize: "vertical" }} value={v("note")} onChange={set("note")} /></Field>
         </Section>
-        <p style={{ margin: 0, fontSize: 12, color: c.muted }}>Só o NIF e o nome são obrigatórios. Fica sem carteira e sem campanha. Se o NIF já existir no CRM, abre a ficha que já existe.</p>
+        <p style={{ margin: 0, fontSize: 12, color: c.muted }}>Só o NIF e o nome são obrigatórios. Fica sem carteira e sem campanha. {asPage ? "Se o NIF já existir no CRM, não é criada de novo." : "Se o NIF já existir no CRM, abre a ficha que já existe."}</p>
         <ErrorText>{err}</ErrorText>
       </div>
+      {done && <div role="status" style={{ padding: "12px 16px", borderRadius: 12, fontWeight: 700, background: done.ok ? c.okSoft : c.dangerSoft, color: done.ok ? c.ok : c.danger }}>{done.text}</div>}
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 12 }}>
-        <button type="button" style={btn} onClick={onClose}>Voltar</button>
-        <button type="button" style={btnDark} disabled={busy || !nifOk || v("name").trim().length < 2} onClick={save}>{busy ? "A criar…" : "Criar e abrir a ficha"}</button>
+        {!asPage && <button type="button" style={btn} onClick={onClose}>Voltar</button>}
+        {asPage && <button type="button" style={btn} onClick={() => { reset(); setDone(null); setErr(""); }}>Limpar</button>}
+        <button type="button" style={btnDark} disabled={busy || !nifOk || v("name").trim().length < 2} onClick={() => { setDone(null); save(); }}>{busy ? "A criar…" : asPage ? "Criar empresa" : "Criar e abrir a ficha"}</button>
       </div>
-    </Modal>
+    </>
   );
+  return asPage ? body : <Modal title="Nova empresa" onClose={onClose} width={820}>{body}</Modal>;
 }

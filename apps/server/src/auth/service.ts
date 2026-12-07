@@ -12,7 +12,7 @@ const CHALLENGE_MINUTES = 5;
 const MAX_CODE_ATTEMPTS = 5;
 export const MIN_PASSWORD_LENGTH = 10;
 
-export type PublicUser = { id: string; name: string; email: string; role: "admin" | "team_lead" | "sales"; mustChangePassword: boolean; theme: string; photo: string | null; jobTitle: string | null; mobile: string | null; workEmail: string | null };
+export type PublicUser = { id: string; name: string; email: string; role: "admin" | "team_lead" | "sales" | "lead_loader"; mustChangePassword: boolean; theme: string; photo: string | null; jobTitle: string | null; mobile: string | null; workEmail: string | null };
 import { AuthError } from "./errors.js";
 export { AuthError };
 
@@ -27,7 +27,16 @@ async function audit(db: Db, userId: string | null, action: string, details?: st
   await db.insert(auditLog).values({ userId, action, entity: "user", entityId: userId, details });
 }
 
-export async function login(db: Db, key: string, email: string, password: string) {
+async function openSession(db: Db, user: typeof users.$inferSelect, device?: string) {
+  const { token, hash: tokenHash } = newToken();
+  const { sessionHours } = await getSetting(db, "auth");
+  const expiresAt = new Date(Date.now() + sessionHours * 3_600_000);
+  await db.insert(sessions).values({ tokenHash, userId: user.id, device: device ?? null, expiresAt });
+  await audit(db, user.id, "login", device);
+  return { token, expiresAt, user: toPublic(user) };
+}
+
+export async function login(db: Db, key: string, email: string, password: string, device?: string) {
   const user = await db.query.users.findFirst({ where: eq(users.email, email.trim().toLowerCase()) });
   if (!user || !user.active || !user.passwordHash) {
     await audit(db, null, "login_falhado", `email: ${email}`);
@@ -45,6 +54,8 @@ export async function login(db: Db, key: string, email: string, password: string
     throw new AuthError(401, WRONG);
   }
   await db.update(users).set({ failedLogins: 0, lockedUntil: null }).where(eq(users.id, user.id));
+  // Carregador de leads (decisão do Leonardo, 07/12/2026): entra sem 2FA — só pode criar empresas novas.
+  if (user.role === "lead_loader") return { step: "done" as const, ...(await openSession(db, user, device)) };
   const { token, hash: tokenHash } = newToken();
   if (user.totpEnabled) {
     await db.insert(authChallenges).values({ tokenHash, userId: user.id, expiresAt: minutes(CHALLENGE_MINUTES) });
@@ -77,12 +88,7 @@ export async function confirmTotp(db: Db, key: string, challengeToken: string, c
     await db.update(users).set({ totpSecretEnc: ch.pendingTotpSecretEnc, totpEnabled: true }).where(eq(users.id, user.id));
     await audit(db, user.id, "2fa_ativada");
   }
-  const { token, hash: tokenHash } = newToken();
-  const { sessionHours } = await getSetting(db, "auth");
-  const expiresAt = new Date(Date.now() + sessionHours * 3_600_000);
-  await db.insert(sessions).values({ tokenHash, userId: user.id, device: device ?? null, expiresAt });
-  await audit(db, user.id, "login", device);
-  return { token, expiresAt, user: toPublic(user) };
+  return openSession(db, user, device);
 }
 
 export async function userForToken(db: Db, token: string): Promise<PublicUser | null> {

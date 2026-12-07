@@ -17,7 +17,7 @@ export type SaleLineRow = { id: string; kind: string; productName: string; optio
 export type ToRegister = { id: string; nosOp: string | null; closedAt: string; soldTypes: Record<string, number> | null; soldValue: string | null; companyId: string; company: string; nif: string; owner: string; ownerId: string };
 export type Pendency = { id: string; typeId: string; typeLabel: string; detail: string | null; extState: string | null; extNetwork: string | null; openedOn: string; dueOn: string | null; status: "open" | "resolved"; resolution: string | null; resolvedAt: string | null; ownerId: string; owner: string; companyId: string; company: string; nif: string; lineId: string; kind: string; productName: string; option: string | null; quantity: number; deadline: "ok" | "soon" | "late" | "slot" | "resolved" };
 
-export type Role = "admin" | "team_lead" | "sales";
+export type Role = "admin" | "team_lead" | "sales" | "lead_loader";
 export type User = { id: string; name: string; email: string; role: Role; mustChangePassword: boolean; theme?: "light" | "dark" | "auto"; photo?: string | null; jobTitle?: string | null; mobile?: string | null; workEmail?: string | null };
 export type TeamMember = { photo?: string | null; jobTitle?: string | null; mobile?: string | null; workEmail?: string | null; id: string; name: string; email: string; role: Role; active: boolean; hiredAt: string | null; totpEnabled: boolean; mustChangePassword: boolean; locked: boolean };
 export type AuditEntry = { id: string; action: string; userName: string; targetName: string | null; details: string | null; at: string };
@@ -57,7 +57,6 @@ export type Reason = { id: string; label: string; effect: "cooldown" | "loyalty_
 export type L2BInput = { monthly?: number; contractMonths?: number; monthsLeft?: number };
 /** «Guardar e fechar» do Em cliente (17 nov): tipos e valor; na proposta, canal, próxima ação e data. */
 export type CloseClient = { saleTypes: Partial<Record<"NN" | "FID" | "XSell" | "Upsell", number>>; channel?: string; followUp?: "call" | "sms" | "email" | "whatsapp"; at?: string; comment?: string; l2b?: L2BInput };
-export type ApiKeyRow = { id: string; name: string; prefix: string; dailyLimit: number; createdBy: string; createdAt: string; lastUsedAt: string | null; revokedAt: string | null; today: number; total: number };
 export type CommissionPerson = {
   userId: string; name: string; active: boolean; lines: number; points: number; level: number; base: number; raa: number; penalized: boolean;
   afterPenalty: number; nifs: number; champion: boolean; bonus: number; total: number; value: Record<"NN" | "XSell" | "FID" | "Upsell", number>; nosRevenue?: number;
@@ -172,10 +171,12 @@ const qs = (o: Record<string, unknown>) => {
   return s ? `?${s}` : "";
 };
 
-export const ROLE_LABEL: Record<Role, string> = { admin: "Administrador", team_lead: "Chefe de Equipa", sales: "Comercial" };
+export const ROLE_LABEL: Record<Role, string> = { admin: "Administrador", team_lead: "Chefe de Equipa", sales: "Comercial", lead_loader: "Carregador de leads" };
 export type LoginStep =
   | { step: "totp"; challengeToken: string }
-  | { step: "enroll"; challengeToken: string; qrDataUrl: string; secret: string };
+  | { step: "enroll"; challengeToken: string; qrDataUrl: string; secret: string }
+  /** Carregador de leads: entra sem 2FA. */
+  | { step: "done"; token: string; user: User };
 
 let token: string | null = sessionStorage.getItem("basecom_token");
 
@@ -195,7 +196,11 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  login: (email: string, password: string) => call<LoginStep>("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
+  login: async (email: string, password: string) => {
+    const r = await call<LoginStep>("/auth/login", { method: "POST", body: JSON.stringify({ email, password, device: navigator.userAgent.slice(0, 120) }) });
+    if (r.step === "done") { token = r.token; sessionStorage.setItem("basecom_token", r.token); }
+    return r;
+  },
   confirmCode: async (challengeToken: string, code: string) => {
     const r = await call<{ token: string; user: User }>("/auth/totp", { method: "POST", body: JSON.stringify({ challengeToken, code, device: navigator.userAgent.slice(0, 120) }) });
     token = r.token;
@@ -319,9 +324,6 @@ export const api = {
   phoneAnswer: () => call<{ ok: boolean; id?: string }>("/phone/answer", { method: "POST", body: "{}" }),
   phoneCommand: (id: string) => call<{ status: string; error: string | null }>(`/phone/command/${id}`),
   phoneMute: (on: boolean) => call<{ ok: boolean; on: boolean }>("/phone/mute", { method: "POST", body: JSON.stringify({ on }) }),
-  apiKeys: () => call<{ keys: ApiKeyRow[] }>("/api-keys").then((r) => r.keys),
-  createApiKey: (name: string, dailyLimit: number) => call<{ id: string; key: string }>("/api-keys", { method: "POST", body: JSON.stringify({ name, dailyLimit }) }),
-  revokeApiKey: (id: string) => call(`/api-keys/${id}`, { method: "DELETE" }),
   commissions: (cycle?: string) => call<CommissionsReport & { cycles: string[] }>(`/commissions${cycle ? `?cycle=${encodeURIComponent(cycle)}` : ""}`),
   callLog: (q: { days?: number; ownerId?: string } = {}) => call<{ calls: CallLogRow[] }>(`/call-log?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null && v !== "").map(([k, v]) => [k, String(v)]))}`).then((r) => r.calls),
   receivedCalls: () => call<{ calls: ReceivedCall[] }>("/phone/received").then((r) => r.calls),

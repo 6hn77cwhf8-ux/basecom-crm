@@ -1,0 +1,1 @@
+ALTER TYPE "public"."role" ADD VALUE 'lead_loader';

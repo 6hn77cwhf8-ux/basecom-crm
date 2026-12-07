@@ -18,6 +18,9 @@ function bearer(req: FastifyRequest): string | null {
  * Com `roles`, responde 403 a quem não tem um desses perfis.
  * Enquanto a palavra-passe provisória não for trocada, só deixa trocar a palavra-passe.
  */
+/** As únicas ações do perfil «Carregador de leads». */
+export const LEAD_LOADER_ROUTES = new Set(["GET /auth/me", "POST /auth/password", "POST /auth/logout", "PUT /me/theme", "POST /companies"]);
+
 export function requireAuth(db: Db, roles?: PublicUser["role"][], opts: { allowPendingPassword?: boolean } = {}) {
   return async (req: FastifyRequest) => {
     const token = bearer(req);
@@ -25,6 +28,8 @@ export function requireAuth(db: Db, roles?: PublicUser["role"][], opts: { allowP
     if (!user) throw new AuthError(401, "Sessão terminada. Entre novamente.");
     if (user.mustChangePassword && !opts.allowPendingPassword) throw new AuthError(403, "Tem de alterar a palavra-passe provisória.");
     if (roles && !roles.includes(user.role)) throw new AuthError(403, "Não tem permissão para esta ação.");
+    // Carregador de leads (07/12/2026): só cria empresas novas; tudo o resto (ver, pesquisar, exportar) é recusado.
+    if (user.role === "lead_loader" && !LEAD_LOADER_ROUTES.has(`${req.method} ${req.routeOptions.url}`)) throw new AuthError(403, "Este acesso só permite criar empresas novas.");
     req.user = user;
   };
 }
@@ -35,8 +40,8 @@ export async function authRoutes(app: FastifyInstance, opts: { db: Db; encryptio
 
 
   app.post("/auth/login", async (req) => {
-    const body = z.object({ email: z.string().email(), password: z.string().min(1) }).parse(req.body);
-    return login(db, encryptionKey, body.email, body.password);
+    const body = z.object({ email: z.string().email(), password: z.string().min(1), device: z.string().max(120).optional() }).parse(req.body);
+    return login(db, encryptionKey, body.email, body.password, body.device);
   });
 
   app.post("/auth/totp", async (req) => {
