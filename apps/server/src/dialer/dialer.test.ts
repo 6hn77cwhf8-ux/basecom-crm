@@ -282,6 +282,22 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
     await db.update(campaignEntries).set({ status: "removed" }).where(eq(campaignEntries.campaignId, k.id));
   });
 
+  it("Reunião por zona: com dois comerciais de rua vai para o da zona da empresa; sem zona, pede a escolha", async () => {
+    const mk = (n: string, zones: string[]) => db.insert(users).values({ name: `${n} ${tag}`, email: `${n}-z${tag}@basecom.pt`, role: "sales", fieldSales: true, zones, passwordHash: "x", mustChangePassword: false }).returning().then((r) => r[0]!);
+    const norte = await mk("Norte", [district.toUpperCase()]); const sul = await mk("Sul", ["Faro"]);
+    try {
+      const coId = await company(68);
+      const m = { mode: "meeting" as const, at: new Date(Date.now() + 86400_000).toISOString(), address: "Rua Inventada 2", decisor: "Sr. Teste", phone: "910000001", kind: "NN" as const };
+      expect((await scheduleFieldMeeting(db, toPublic(ana), coId, m)).summary).toContain(norte.name);
+      expect((await scheduleFieldMeeting(db, toPublic(ana), coId, { ...m, userId: sul.id })).summary).toContain(sul.name);
+      await db.update(users).set({ zones: [] }).where(eq(users.id, norte.id));
+      await expect(scheduleFieldMeeting(db, toPublic(ana), coId, m)).rejects.toThrow(/escolha/);
+    } finally {
+      await db.execute(sql`delete from tasks where assigned_to in (${norte.id}::uuid, ${sul.id}::uuid)`);
+      await db.delete(users).where(inArray(users.id, [norte.id, sul.id]));
+    }
+  });
+
   it("Agendar reunião (comercial de rua): campos obrigatórios; só a reunião na Agenda dele, sem mexer na oportunidade nem na carteira", async () => {
     const [rua] = await db.insert(users).values({ name: `0 Rua ${tag}`, email: `rua-d${tag}@basecom.pt`, role: "sales", fieldSales: true, passwordHash: "x", mustChangePassword: false }).returning();
     try {

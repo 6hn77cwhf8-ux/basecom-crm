@@ -9,6 +9,8 @@ import { DatePicker } from "./DatePicker";
 
 export function Team({ me }: { me: User }) {
   const isAdmin = me.role === "admin";
+  // Zonas do Comercial de rua (07/12/2026): distritos, concelhos ou localidades, separados por vírgulas.
+  const [zoning, setZoning] = useState<{ id: string; text: string } | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
   const [list, setList] = useState<TeamMember[]>([]);
   const [error, setError] = useState("");
@@ -63,6 +65,14 @@ export function Team({ me }: { me: User }) {
                       <label title="Carregar a foto" style={{ fontSize: 12, fontWeight: 500, color: c.muted, textDecoration: "underline", cursor: "pointer" }}>foto
                         <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) act(() => resizePhoto(f).then((ph) => api.setPhoto(u.id, ph))); }} />
                       </label>
+                    )}
+                    {isAdmin && u.fieldSales && zoning?.id !== u.id && <button title="Zonas do Comercial de rua: as reuniões das empresas destas zonas vão para ele" onClick={() => setZoning({ id: u.id, text: (u.zones ?? []).join(", ") })} style={{ border: 0, background: "none", padding: 0, fontSize: 12, fontWeight: 500, color: u.zones?.length ? c.muted : c.brand, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" }}>{u.zones?.length ? `zonas: ${u.zones.join(", ")}` : "zonas"}</button>}
+                    {zoning?.id === u.id && (
+                      <form style={{ display: "flex", gap: 6 }} onSubmit={(e) => { e.preventDefault(); act(() => api.updateUser(u.id, { zones: zoning.text.split(",").map((z) => z.trim()).filter(Boolean) })).then(() => setZoning(null)); }}>
+                        <input autoFocus aria-label={`Zonas de ${u.name}`} placeholder="Ex.: Porto, Braga, Vila Nova de Gaia" style={{ ...input, height: 30, width: 280 }} value={zoning.text} onChange={(e) => setZoning({ id: u.id, text: e.target.value })} />
+                        <button type="submit" style={{ ...btnDark, height: 30, fontSize: 12 }}>Guardar</button>
+                        <button type="button" style={{ ...btn, height: 30, fontSize: 12 }} onClick={() => setZoning(null)}>Cancelar</button>
+                      </form>
                     )}
                     {isAdmin && u.role !== "lead_loader" && <button title={u.mobile ? "Assinatura das mensagens" : "Sem assinatura: carregue para preencher"} onClick={() => setSigning(u)} style={{ border: 0, background: "none", padding: 0, fontSize: 12, fontWeight: 500, color: u.mobile ? c.muted : c.brand, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" }}>assinatura</button>}
                   </span>

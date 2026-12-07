@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { api, type FieldMeeting } from "../api";
+import { api, type FieldMeeting, type FieldSalesList } from "../api";
 import { btn, btnDark, c, ErrorText, Field, input } from "../ui";
 import { DatePicker } from "./DatePicker";
 
@@ -9,10 +9,10 @@ import { DatePicker } from "./DatePicker";
  * Dá em qualquer chamada e em qualquer fase: no Ligar, na ficha, durante a chamada, na oportunidade e no Em cliente.
  * Só cria a tarefa (e a nota na ficha); a oportunidade e a carteira ficam como estão.
  */
-export type MeetingDraft = { mode: "meeting" | "call"; at: string; address: string; decisor: string; phone: string; kind: "NC" | "NN" | "FC" | null; note: string };
-export const emptyMeeting = (p: { phone?: string; decisor?: string } = {}): MeetingDraft => ({ mode: "meeting", at: "", address: "", decisor: p.decisor ?? "", phone: p.phone ?? "", kind: null, note: "" });
+export type MeetingDraft = { mode: "meeting" | "call"; at: string; address: string; decisor: string; phone: string; kind: "NC" | "NN" | "FC" | null; note: string; userId: string };
+export const emptyMeeting = (p: { phone?: string; decisor?: string } = {}): MeetingDraft => ({ mode: "meeting", at: "", address: "", decisor: p.decisor ?? "", phone: p.phone ?? "", kind: null, note: "", userId: "" });
 export const meetingReady = (m: MeetingDraft) => !!m.at && new Date(m.at) > new Date() && !!m.address.trim() && !!m.decisor.trim() && !!m.phone.trim() && !!m.kind;
-export const meetingValue = (m: MeetingDraft): FieldMeeting => ({ mode: m.mode, at: new Date(m.at).toISOString(), address: m.address.trim(), decisor: m.decisor.trim(), phone: m.phone.trim(), kind: m.kind!, note: m.note.trim() || undefined });
+export const meetingValue = (m: MeetingDraft): FieldMeeting => ({ mode: m.mode, at: new Date(m.at).toISOString(), address: m.address.trim(), decisor: m.decisor.trim(), phone: m.phone.trim(), kind: m.kind!, note: m.note.trim() || undefined, userId: m.userId || undefined });
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; };
@@ -28,8 +28,12 @@ export function MeetingFields({ value: m, onChange, companyId }: { value: Meetin
       onChange({ ...m, address: m.address || a, decisor: m.decisor || dec });
     }).catch(() => undefined);
   }, [companyId]);
+  // Por zona (07/12/2026): com mais de um comercial de rua, vem escolhido o da zona da empresa; pode mudar-se.
+  const [field, setField] = useState<FieldSalesList | null>(null);
+  useEffect(() => { if (companyId) api.fieldSales(companyId).then(setField).catch(() => undefined); }, [companyId]);
+  useEffect(() => { if (field?.suggestedId && !m.userId) onChange({ ...m, userId: field.suggestedId }); }, [field]);
   const pill = (on: boolean) => ({ ...btn, height: 36, fontSize: 14, fontWeight: on ? 700 : 500, background: on ? c.button : c.card, color: on ? c.onInk : c.ink });
-  const field = { ...input, background: c.card };
+  const field_ = { ...input, background: c.card };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 16, background: c.fill, borderRadius: 18 }}>
       <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
@@ -43,12 +47,20 @@ export function MeetingFields({ value: m, onChange, companyId }: { value: Meetin
           <div role="radiogroup" aria-label="Tipologia" style={{ display: "flex", gap: 6 }}>{(["NC", "NN", "FC"] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={m.kind === k} style={pill(m.kind === k)} onClick={() => onChange({ ...m, kind: k })}>{k}</button>)}</div>
         </Field>
       </div>
-      <Field label="Morada da reunião"><input style={field} value={m.address} onChange={(e) => onChange({ ...m, address: e.target.value })} placeholder="Rua, n.º, código postal, localidade" /></Field>
+      {field && field.users.length > 1 && (
+        <Field label="Comercial de rua">
+          <select aria-label="Comercial de rua" style={field_} value={m.userId} onChange={(e) => onChange({ ...m, userId: e.target.value })}>
+            <option value="">Escolher…</option>
+            {field.users.map((u) => <option key={u.id} value={u.id}>{u.name}{u.zones.length ? ` · ${u.zones.join(", ")}` : ""}{u.id === field.suggestedId ? " (zona da empresa)" : ""}</option>)}
+          </select>
+        </Field>
+      )}
+      <Field label="Morada da reunião"><input style={field_} value={m.address} onChange={(e) => onChange({ ...m, address: e.target.value })} placeholder="Rua, n.º, código postal, localidade" /></Field>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-        <div style={{ flex: "1 1 220px" }}><Field label="Decisor (pessoa a contactar)"><input style={field} value={m.decisor} onChange={(e) => onChange({ ...m, decisor: e.target.value })} /></Field></div>
-        <div style={{ flex: "1 1 180px" }}><Field label="Contacto direto"><input style={field} value={m.phone} onChange={(e) => onChange({ ...m, phone: e.target.value })} inputMode="tel" /></Field></div>
+        <div style={{ flex: "1 1 220px" }}><Field label="Decisor (pessoa a contactar)"><input style={field_} value={m.decisor} onChange={(e) => onChange({ ...m, decisor: e.target.value })} /></Field></div>
+        <div style={{ flex: "1 1 180px" }}><Field label="Contacto direto"><input style={field_} value={m.phone} onChange={(e) => onChange({ ...m, phone: e.target.value })} inputMode="tel" /></Field></div>
       </div>
-      <Field label="Nota para o comercial (opcional)"><textarea style={{ ...field, height: 56, padding: 10, resize: "vertical" }} value={m.note} onChange={(e) => onChange({ ...m, note: e.target.value })} /></Field>
+      <Field label="Nota para o comercial (opcional)"><textarea style={{ ...field_, height: 56, padding: 10, resize: "vertical" }} value={m.note} onChange={(e) => onChange({ ...m, note: e.target.value })} /></Field>
       <span style={{ fontSize: 13, color: c.muted }}>Vai para a Agenda do Comercial de rua. A oportunidade e a carteira ficam como estão.</span>
     </div>
   );

@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "zones" text[] DEFAULT '{}' NOT NULL;

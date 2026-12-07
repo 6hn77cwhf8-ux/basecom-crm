@@ -15,7 +15,7 @@ async function audit(db: Db, by: string, action: string, targetId: string, detai
 export async function listUsers(db: Db) {
   const rows = await db.query.users.findMany({ orderBy: [desc(users.active), users.name] });
   return rows.map((u) => ({
-    id: u.id, name: u.name, email: u.email, role: u.role, fieldSales: u.role === "sales" && u.fieldSales, active: u.active, hiredAt: u.hiredAt, photo: u.photo, jobTitle: u.jobTitle, mobile: u.mobile, workEmail: u.workEmail,
+    id: u.id, name: u.name, email: u.email, role: u.role, fieldSales: u.role === "sales" && u.fieldSales, zones: u.zones, active: u.active, hiredAt: u.hiredAt, photo: u.photo, jobTitle: u.jobTitle, mobile: u.mobile, workEmail: u.workEmail,
     totpEnabled: u.totpEnabled, mustChangePassword: u.mustChangePassword,
     locked: !!u.lockedUntil && u.lockedUntil > new Date(), createdAt: u.createdAt,
   }));
@@ -31,12 +31,13 @@ export async function createUser(db: Db, by: string, input: { name: string; emai
   return { id: u!.id, tempPassword: password };
 }
 
-export async function updateUser(db: Db, by: string, id: string, patch: { name?: string; role?: Role; fieldSales?: boolean; active?: boolean; hiredAt?: Date | null }) {
+export async function updateUser(db: Db, by: string, id: string, patch: { name?: string; role?: Role; fieldSales?: boolean; zones?: string[]; active?: boolean; hiredAt?: Date | null }) {
   if (id === by && (patch.active === false || (patch.role && patch.role !== "admin"))) {
     throw new AuthError(400, "Não pode desativar nem retirar o perfil de Administrador à sua própria conta.");
   }
   // Só um Comercial pode ser «de rua»: ao mudar para outro perfil, deixa de o ser.
   if (patch.role && patch.role !== "sales") patch = { ...patch, fieldSales: false };
+  if (patch.zones) patch = { ...patch, zones: [...new Set(patch.zones.map((z) => z.trim()).filter(Boolean))] };
   await db.update(users).set(patch).where(eq(users.id, id));
   if (patch.active === false) await revokeAllSessions(db, id);
   await audit(db, by, "utilizador_alterado", id, JSON.stringify(patch));

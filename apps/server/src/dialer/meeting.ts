@@ -8,11 +8,29 @@ import { AuthError, type PublicUser } from "../auth/service.js";
  * Dá em qualquer chamada e em qualquer fase (Ligar, ficha, oportunidade, Em cliente) e como resultado da chamada.
  * Só cria a tarefa e a nota: a oportunidade e a carteira ficam como estão.
  */
-export type FieldMeeting = { mode: "meeting" | "call"; at: string; address: string; decisor: string; phone: string; kind: "NC" | "NN" | "FC"; note?: string };
+export type FieldMeeting = { mode: "meeting" | "call"; at: string; address: string; decisor: string; phone: string; kind: "NC" | "NN" | "FC"; note?: string;
+  /** Comercial de rua escolhido; sem escolha, vai para o da zona da empresa (ou o único que houver). */
+  userId?: string };
 export const MEETING_MODE = { meeting: "Reunião", call: "Pedido para ligar" } as const;
 
-/** Valida os campos e devolve o comercial de rua (hoje só há um; com vários, o primeiro por nome até haver escolha). */
-export async function checkFieldMeeting(db: Db, m: FieldMeeting | undefined) {
+const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+
+/**
+ * Comerciais de rua ativos e o sugerido para a empresa (07/12/2026: «por zona»). A zona de cada um define-se na Equipa
+ * (distritos, concelhos ou localidades) e compara com o distrito, o concelho e a localidade da empresa.
+ */
+export async function fieldSalesFor(db: Db, companyId: string) {
+  const list = await db.select({ id: users.id, name: users.name, zones: users.zones }).from(users)
+    .where(and(eq(users.role, "sales"), eq(users.fieldSales, true), eq(users.active, true))).orderBy(users.name);
+  const co = await db.query.companies.findFirst({ where: eq(companies.id, companyId) });
+  const places = [co?.district, co?.municipality, co?.locality].map(norm).filter(Boolean);
+  const inZone = list.filter((u) => u.zones.some((z) => places.includes(norm(z))));
+  const suggestedId = inZone.length === 1 ? inZone[0]!.id : list.length === 1 ? list[0]!.id : null;
+  return { users: list, suggestedId };
+}
+
+/** Valida os campos e devolve o comercial de rua: o escolhido, o da zona da empresa ou o único que houver. */
+export async function checkFieldMeeting(db: Db, m: FieldMeeting | undefined, companyId: string) {
   if (!m) throw new AuthError(400, "Preencha os dados da reunião.");
   if (!m.at || Number.isNaN(new Date(m.at).getTime())) throw new AuthError(400, "Indique a data e a hora.");
   if (new Date(m.at) <= new Date()) throw new AuthError(400, "A data e a hora têm de ser no futuro.");
@@ -20,10 +38,12 @@ export async function checkFieldMeeting(db: Db, m: FieldMeeting | undefined) {
   if (!m.decisor?.trim()) throw new AuthError(400, "O decisor é obrigatório.");
   if (!m.phone?.trim()) throw new AuthError(400, "O contacto direto é obrigatório.");
   if (!["NC", "NN", "FC"].includes(m.kind)) throw new AuthError(400, "Escolha a tipologia (NC, NN ou FC).");
-  const r = await db.select({ id: users.id, name: users.name }).from(users)
-    .where(and(eq(users.role, "sales"), eq(users.fieldSales, true), eq(users.active, true))).orderBy(users.name);
-  if (!r[0]) throw new AuthError(400, "Não há nenhum Comercial de rua ativo. Peça ao Administrador para criar o acesso.");
-  return r[0];
+  const { users: list, suggestedId } = await fieldSalesFor(db, companyId);
+  if (!list.length) throw new AuthError(400, "Não há nenhum Comercial de rua ativo. Peça ao Administrador para criar o acesso.");
+  const id = m.userId ?? suggestedId;
+  const u = list.find((x) => x.id === id);
+  if (!u) throw new AuthError(400, m.userId ? "Esse Comercial de rua não está ativo." : "Nenhum Comercial de rua tem esta zona: escolha a quem vai a reunião.");
+  return { id: u.id, name: u.name };
 }
 
 /** Cria a tarefa na Agenda do comercial de rua e a nota na ficha. Devolve o texto para o resumo. */
@@ -40,6 +60,6 @@ export async function writeFieldMeeting(db: Db, user: PublicUser, companyId: str
 export async function scheduleFieldMeeting(db: Db, user: PublicUser, companyId: string, m: FieldMeeting, callId?: string) {
   const co = await db.query.companies.findFirst({ where: eq(companies.id, companyId) });
   if (!co) throw new AuthError(404, "Empresa não encontrada.");
-  const field = await checkFieldMeeting(db, m);
+  const field = await checkFieldMeeting(db, m, companyId);
   return { summary: await db.transaction((tx) => writeFieldMeeting(tx as unknown as Db, user, companyId, m, field, callId)) };
 }

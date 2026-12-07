@@ -6,7 +6,7 @@ import { assertCanOpenCompany } from "../companies/access.js";
 import { AuthError } from "../auth/service.js";
 import { auditLog } from "../db/schema.js";
 import { closeCallWithoutResult, followUpEntry, companyScriptView, discardCall, skipEntry, completeTask, dialerAssignments, myDialerCampaign, setDialerCampaign, endCall, entryView, myTasks, nextEntry, releaseEntry, saveResult, startCall } from "../dialer/service.js";
-import { scheduleFieldMeeting } from "../dialer/meeting.js";
+import { fieldSalesFor, scheduleFieldMeeting } from "../dialer/meeting.js";
 
 /** Power Dialer, chamadas e Agenda: todos os perfis (cada um sobre o seu trabalho). */
 export async function dialerRoutes(app: FastifyInstance, opts: { db: Db }) {
@@ -15,7 +15,7 @@ export async function dialerRoutes(app: FastifyInstance, opts: { db: Db }) {
   const id = z.object({ id: z.string().uuid() });
   const day = z.string().date();
   const instant = z.string().datetime({ offset: true });
-  const meetingSchema = z.object({ mode: z.enum(["meeting", "call"]), at: instant, address: z.string().trim().max(300), decisor: z.string().trim().max(120), phone: z.string().trim().max(40), kind: z.enum(["NC", "NN", "FC"]), note: z.string().max(1000).optional() });
+  const meetingSchema = z.object({ mode: z.enum(["meeting", "call"]), at: instant, address: z.string().trim().max(300), decisor: z.string().trim().max(120), phone: z.string().trim().max(40), kind: z.enum(["NC", "NN", "FC"]), note: z.string().max(1000).optional(), userId: z.string().uuid().optional() });
 
   const admin = { preHandler: requireAuth(db, ["admin"]) };
   // Comercial de rua (07/12/2026): sem o Ligar automático. Liga pela ficha da empresa como os outros.
@@ -65,6 +65,11 @@ export async function dialerRoutes(app: FastifyInstance, opts: { db: Db }) {
     return saveResult(db, req.user!, id.parse(req.params).id, b);
   });
   // 07/12/2026: «Agendar reunião (comercial de rua)» em qualquer fase (ficha, chamada, oportunidade, Em cliente).
+  app.get("/companies/:id/field-sales", any, async (req) => {
+    const companyId = id.parse(req.params).id;
+    await assertCanOpenCompany(db, req.user!, companyId);
+    return fieldSalesFor(db, companyId);
+  });
   app.post("/companies/:id/field-meeting", any, async (req) => {
     const companyId = id.parse(req.params).id;
     await assertCanOpenCompany(db, req.user!, companyId);

@@ -25,7 +25,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { db: Db }) {
   });
 
   app.patch("/users/:id", admin, async (req) => {
-    const b = z.object({ name: z.string().min(2).max(120).optional(), role: role.optional(), fieldSales: z.boolean().optional(), active: z.boolean().optional(), hiredAt: date }).parse(req.body);
+    const b = z.object({ name: z.string().min(2).max(120).optional(), role: role.optional(), fieldSales: z.boolean().optional(), zones: z.array(z.string().max(60)).max(50).optional(), active: z.boolean().optional(), hiredAt: date }).parse(req.body);
     await updateUser(db, req.user!.id, id.parse(req.params).id, b);
     return { ok: true };
   });

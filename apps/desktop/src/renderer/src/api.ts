@@ -19,7 +19,7 @@ export type Pendency = { id: string; typeId: string; typeLabel: string; detail: 
 
 export type Role = "admin" | "team_lead" | "sales" | "lead_loader";
 export type User = { id: string; name: string; email: string; role: Role; fieldSales?: boolean; mustChangePassword: boolean; theme?: "light" | "dark" | "auto"; photo?: string | null; jobTitle?: string | null; mobile?: string | null; workEmail?: string | null };
-export type TeamMember = { photo?: string | null; jobTitle?: string | null; mobile?: string | null; workEmail?: string | null; id: string; name: string; email: string; role: Role; fieldSales?: boolean; active: boolean; hiredAt: string | null; totpEnabled: boolean; mustChangePassword: boolean; locked: boolean };
+export type TeamMember = { photo?: string | null; jobTitle?: string | null; mobile?: string | null; workEmail?: string | null; id: string; name: string; email: string; role: Role; fieldSales?: boolean; zones?: string[]; active: boolean; hiredAt: string | null; totpEnabled: boolean; mustChangePassword: boolean; locked: boolean };
 export type AuditEntry = { id: string; action: string; userName: string; targetName: string | null; details: string | null; at: string };
 export type Settings = {
   messages: { templates: { id: string; label: string; text: string; active: boolean }[]; signature?: string };
@@ -103,7 +103,8 @@ export type DialerEntry = {
 };
 export type ResultInput = { outcomeId: string; reasonId?: string; comment?: string; date?: string; at?: string; forMe?: boolean; nextAction?: string; services?: string; decisorName?: string; competitor?: { operator?: string; renewalDate?: string; text?: string }; walletKind?: "NC" | "FC" | "NN"; followUp?: "call" | "sms" | "email" | "whatsapp"; newDecisor?: { salutation?: string | null; name: string }; opCode?: string; saleTypes?: Partial<Record<"NN" | "FID" | "XSell" | "Upsell", number>>; l2b?: L2BInput; meeting?: FieldMeeting };
 /** 07/12/2026: «Agendar reunião (comercial de rua)». */
-export type FieldMeeting = { mode: "meeting" | "call"; at: string; address: string; decisor: string; phone: string; kind: "NC" | "NN" | "FC"; note?: string };
+export type FieldMeeting = { mode: "meeting" | "call"; at: string; address: string; decisor: string; phone: string; kind: "NC" | "NN" | "FC"; note?: string; userId?: string };
+export type FieldSalesList = { users: { id: string; name: string; zones: string[] }[]; suggestedId: string | null };
 export type Task = { id: string; type: string; dueAt: string; description: string | null; companyId: string; company: string; nif: string; status: string };
 export type AgendaTask = { id: string; type: string; dueAt: string; description: string | null; origin: string; status: string; opportunityId: string | null; companyId: string; company: string; nif: string; municipality: string | null; assignedName: string; assignedTo: string; phone: string | null };
 export type MyDay = { refusals: number; incoming: IncomingStats; ponto: Ponto; oppsLate: number; oppsWarn: number; calls: number; effective: number; proposals: number; sales: number; breakUsed: number; breakLimit: number; worked: number; loggedIn: number; received: number | null; late: number; points: { cycle: string; confirmed: number; forecast: number; next: { points: number; bonus: number } | null }; clientSeconds: number; officeSeconds: number; officeLimit: number; supportSeconds: number; next: { id: string; dueAt: string; type: string; company: string; companyId: string }[] };
@@ -231,7 +232,7 @@ export const api = {
   changePassword: (current: string, next: string) => call("/auth/password", { method: "POST", body: JSON.stringify({ current, next }) }),
   users: () => call<{ users: TeamMember[] }>("/users").then((r) => r.users),
   createUser: (u: { name: string; email: string; role: Role; fieldSales?: boolean; hiredAt: string | null }) => call<{ id: string; tempPassword: string }>("/users", { method: "POST", body: JSON.stringify(u) }),
-  updateUser: (id: string, patch: Partial<{ name: string; role: Role; fieldSales: boolean; active: boolean; hiredAt: string | null }>) => call(`/users/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  updateUser: (id: string, patch: Partial<{ name: string; role: Role; fieldSales: boolean; zones: string[]; active: boolean; hiredAt: string | null }>) => call(`/users/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
   resetPassword: (id: string) => call<{ tempPassword: string }>(`/users/${id}/reset-password`, { method: "POST", body: "{}" }),
   resetTotp: (id: string) => call(`/users/${id}/reset-2fa`, { method: "POST", body: "{}" }),
   settings: () => call<{ settings: Settings }>("/settings").then((r) => r.settings),
@@ -309,6 +310,7 @@ export const api = {
   opportunities: (q: { ownerId?: string; closed?: boolean } = {}) => call<{ opportunities: Opportunity[] }>(`/opportunities${qs({ ownerId: q.ownerId, closed: q.closed ? "1" : undefined })}`).then((r) => r.opportunities),
   companyOpportunities: (id: string) => call<{ opportunities: { id: string; stage: string; stageLabel: string; services: string | null; createdAt: string; closedAt: string | null; lastActivityAt: string; nosOp: string | null; saleTypes?: Record<string, number> | null }[] }>(`/companies/${id}/opportunities`).then((r) => r.opportunities),
   createOpportunity: (b: { companyId: string; stage?: string; services?: string }) => call("/opportunities", { method: "POST", body: JSON.stringify(b) }),
+  fieldSales: (companyId: string) => call<FieldSalesList>(`/companies/${companyId}/field-sales`),
   fieldMeeting: (companyId: string, meeting: FieldMeeting, callId?: string) => call<{ summary: string }>(`/companies/${companyId}/field-meeting`, { method: "POST", body: JSON.stringify({ meeting, callId }) }),
   moveOpportunity: (id: string, stage: string, comment?: string, nosOp?: string) => call(`/opportunities/${id}/stage`, { method: "POST", body: JSON.stringify({ stage, comment, nosOp }) }),
   opportunityActivity: (id: string, text: string) => call(`/opportunities/${id}/activity`, { method: "POST", body: JSON.stringify({ text }) }),

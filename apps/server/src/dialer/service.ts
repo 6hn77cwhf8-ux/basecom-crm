@@ -406,7 +406,7 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
   if (workKind && !OP_CODE.test(input.opCode?.trim() ?? "")) throw new AuthError(400, "Indique a OP (7 algarismos), como no programa da NOS.");
   // Em negociação: o valor da proposta é obrigatório (sem valor não se contabiliza).
   if (outcome.effect === "negotiating") { const e = saleTypesError(input.saleTypes ?? {}); if (e) throw new AuthError(400, e); }
-  const field = outcome.effect === "field_meeting" ? await checkFieldMeeting(db, input.meeting) : undefined;
+  const field = outcome.effect === "field_meeting" ? await checkFieldMeeting(db, input.meeting, call.companyId) : undefined;
   if (reason && OPERATOR_REASONS.includes(reason.effect)) {
     if (!input.competitor?.operator) throw new AuthError(400, "Indique a operadora atual do cliente.");
     if (!input.date) throw new AuthError(400, "Indique a data de fim da fidelização.");
