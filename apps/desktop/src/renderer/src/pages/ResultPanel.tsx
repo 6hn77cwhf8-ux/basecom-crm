@@ -72,6 +72,18 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
       if (o.services) setServices((v) => v || o.services!);
     }).catch(() => undefined);
   }, [company.id]);
+  // 07/12/2026: «Agendar reunião (comercial de rua)» — reunião ou pedido para ligar, na Agenda do comercial de rua.
+  const [mt, setMt] = useState<{ mode: "meeting" | "call"; at: string; address: string; decisor: string; phone: string; kind: "NC" | "NN" | "FC" | null; note: string }>(
+    { mode: "meeting", at: "", address: "", decisor: company.decisor ?? "", phone: company.phone ?? "", kind: null, note: "" });
+  const isMeeting = outcome?.effect === "field_meeting";
+  useEffect(() => {
+    if (!isMeeting || !company.id || mt.address) return;
+    api.company(company.id).then((d) => {
+      const a = [d.company.address, [d.company.postalCode, d.company.locality].filter(Boolean).join(" ")].filter(Boolean).join(", ");
+      if (a) setMt((m) => (m.address ? m : { ...m, address: a }));
+    }).catch(() => undefined);
+  }, [isMeeting, company.id]);
+  const meetingReady = !!mt.at && new Date(mt.at) > new Date() && !!mt.address.trim() && !!mt.decisor.trim() && !!mt.phone.trim() && !!mt.kind;
   const [now, setNow] = useState(Date.now());
   useEffect(() => { setOutcome(options.length === 1 ? options[0]! : null); setReason(null); }, [group]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
@@ -95,7 +107,7 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
   const saleTypes = typesToNumbers(types);
   const typesErr = withTypes ? saleTypesError(saleTypes) : null;
   const ready = (!askL2B || l2bReady(l2b, { contract: recentNos, left: true })) && !typesErr && (!workKind || opValid(op)) && (!askKind || !!kind) && (!byOperator || (!!comp.operator && !!date)) && !!outcome && (eff !== "not_interested" || !!reason) && (reason?.effect !== "other" || comment.trim().length > 0)
-    && (eff !== "call_later" || !!at) && (!["interested", "negotiating"].includes(eff ?? "") || (!!at && !!followUp));
+    && (eff !== "field_meeting" || meetingReady) && (eff !== "call_later" || !!at) && (!["interested", "negotiating"].includes(eff ?? "") || (!!at && !!followUp));
   // SMS «Tentámos ligar»: só no «Não atendeu» do 1.º não atende, para telemóveis.
   const showSms = !!triedSms && eff === "no_answer" && /^9\d{8}$/.test(triedSms.to.replace(/\D/g, ""));
   useEffect(() => {
@@ -123,6 +135,7 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
       opCode: workKind ? op : undefined,
       saleTypes: withTypes ? saleTypes : undefined,
       l2b: askL2B ? l2bValue(l2b) : undefined,
+      meeting: eff === "field_meeting" ? { mode: mt.mode, at: toIso(mt.at)!, address: mt.address.trim(), decisor: mt.decisor.trim(), phone: mt.phone.trim(), kind: mt.kind!, note: mt.note.trim() || undefined } : undefined,
     });
   }
   useEffect(() => {
@@ -224,6 +237,28 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
           <span style={{ color: c.muted }}> · os valores já vêm preenchidos; altere só o que mudou.</span>
         </div>
       )}
+      {eff === "field_meeting" && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 12, padding: 16, background: c.fill, borderRadius: 18 }}>
+          <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
+            <Field label="Tipo">
+              <div role="radiogroup" aria-label="Tipo" style={{ display: "flex", gap: 6 }}>{([["meeting", "Reunião"], ["call", "Pedido para ligar"]] as const).map(([k, l]) => <button key={k} type="button" role="radio" aria-checked={mt.mode === k} style={pill(mt.mode === k)} onClick={() => setMt({ ...mt, mode: k })}>{l}</button>)}</div>
+            </Field>
+            <Field label={mt.mode === "meeting" ? "Data e hora da reunião" : "Data e hora para ligar"}>
+              <DatePicker withTime value={mt.at} onChange={(v) => setMt({ ...mt, at: v })} width={260} ariaLabel="Data e hora da reunião" min={toLocal(new Date()).slice(0, 10)} />
+            </Field>
+            <Field label="Tipologia">
+              <div role="radiogroup" aria-label="Tipologia" style={{ display: "flex", gap: 6 }}>{(["NC", "NN", "FC"] as const).map((k) => <button key={k} type="button" role="radio" aria-checked={mt.kind === k} style={pill(mt.kind === k)} onClick={() => setMt({ ...mt, kind: k })}>{k}</button>)}</div>
+            </Field>
+          </div>
+          <Field label="Morada da reunião"><input style={{ ...input, background: c.card }} value={mt.address} onChange={(e) => setMt({ ...mt, address: e.target.value })} placeholder="Rua, n.º, código postal, localidade" /></Field>
+          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+            <div style={{ flex: "1 1 220px" }}><Field label="Decisor (pessoa a contactar)"><input style={{ ...input, background: c.card }} value={mt.decisor} onChange={(e) => setMt({ ...mt, decisor: e.target.value })} /></Field></div>
+            <div style={{ flex: "1 1 180px" }}><Field label="Contacto direto"><input style={{ ...input, background: c.card }} value={mt.phone} onChange={(e) => setMt({ ...mt, phone: e.target.value })} inputMode="tel" /></Field></div>
+          </div>
+          <Field label="Nota para o comercial (opcional)"><textarea style={{ ...input, background: c.card, height: 56, padding: 10, resize: "vertical" }} value={mt.note} onChange={(e) => setMt({ ...mt, note: e.target.value })} /></Field>
+          <span style={{ fontSize: 13, color: c.muted }}>Vai para a Agenda do Comercial de rua. A oportunidade e a carteira ficam como estão.</span>
+        </div>
+      )}
       {eff === "negotiating" && <Field label="Serviços propostos"><input style={input} value={services} onChange={(e) => setServices(e.target.value)} placeholder="Ex.: 4 linhas móveis + internet fixa" /></Field>}
       {withTypes && <SaleTypesPicker types={types} setTypes={setTypes} walletKind={kind === "NN" ? "NC" : kind ?? walletKind ?? "NC"} />}
       {workKind && (
@@ -241,7 +276,7 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
           <span style={{ fontSize: 12, color: c.muted }}>Pode alterar o texto. O modelo muda-se em Configurações → Mensagens rápidas.</span>
         </div>
       )}
-      {!workKind && <Field label={reason?.effect === "other" ? "Comentários (obrigatório no motivo «Outro»)" : "Comentários"}>
+      {!workKind && eff !== "field_meeting" && <Field label={reason?.effect === "other" ? "Comentários (obrigatório no motivo «Outro»)" : "Comentários"}>
         <textarea style={{ ...input, height: 64, padding: 10, resize: "vertical" }} value={comment} onChange={(e) => setComment(e.target.value)} />
       </Field>}
 

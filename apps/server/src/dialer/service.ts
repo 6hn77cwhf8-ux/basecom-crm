@@ -368,7 +368,17 @@ export type ResultInput = {
   followUp?: FollowUp;
   /** 25 nov: informação do cliente (L2B) — obrigatória na recusa depois de proposta e em «Fidelizado recentemente». */
   l2b?: L2BInput;
+  /** 07/12/2026: «Agendar reunião (comercial de rua)» — reunião ou pedido para ligar, na Agenda do comercial de rua. */
+  meeting?: FieldMeeting;
 };
+export type FieldMeeting = { mode: "meeting" | "call"; at: string; address: string; decisor: string; phone: string; kind: "NC" | "NN" | "FC"; note?: string };
+const MEETING_MODE = { meeting: "Reunião", call: "Pedido para ligar" } as const;
+
+/** Comerciais de rua ativos (hoje só há um; com vários, fica o primeiro por nome até haver escolha). */
+async function fieldSalesUser(db: Db) {
+  const r = await db.select({ id: users.id, name: users.name }).from(users).where(and(eq(users.role, "sales"), eq(users.fieldSales, true), eq(users.active, true))).orderBy(users.name);
+  return r[0];
+}
 /** Resultados que pedem a OP e abrem o trabalho em cliente. */
 export const CLIENT_WORK: Record<string, WorkKind> = { proposal_sent: "proposal", sale: "sale" };
 
@@ -399,6 +409,19 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
   if (workKind && !OP_CODE.test(input.opCode?.trim() ?? "")) throw new AuthError(400, "Indique a OP (7 algarismos), como no programa da NOS.");
   // Em negociação: o valor da proposta é obrigatório (sem valor não se contabiliza).
   if (outcome.effect === "negotiating") { const e = saleTypesError(input.saleTypes ?? {}); if (e) throw new AuthError(400, e); }
+  const mt = input.meeting;
+  let field: { id: string; name: string } | undefined;
+  if (outcome.effect === "field_meeting") {
+    if (!mt) throw new AuthError(400, "Preencha os dados da reunião.");
+    if (!mt.at || Number.isNaN(new Date(mt.at).getTime())) throw new AuthError(400, "Indique a data e a hora.");
+    if (new Date(mt.at) <= new Date()) throw new AuthError(400, "A data e a hora têm de ser no futuro.");
+    if (!mt.address?.trim()) throw new AuthError(400, "A morada é obrigatória.");
+    if (!mt.decisor?.trim()) throw new AuthError(400, "O decisor é obrigatório.");
+    if (!mt.phone?.trim()) throw new AuthError(400, "O contacto direto é obrigatório.");
+    if (!["NC", "NN", "FC"].includes(mt.kind)) throw new AuthError(400, "Escolha a tipologia (NC, NN ou FC).");
+    field = await fieldSalesUser(db);
+    if (!field) throw new AuthError(400, "Não há nenhum Comercial de rua ativo. Peça ao Administrador para criar o acesso.");
+  }
   if (reason && OPERATOR_REASONS.includes(reason.effect)) {
     if (!input.competitor?.operator) throw new AuthError(400, "Indique a operadora atual do cliente.");
     if (!input.date) throw new AuthError(400, "Indique a data de fim da fidelização.");
@@ -615,6 +638,17 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
         await tx.update(companies).set({ doNotContact: true, updatedAt: now }).where(eq(companies.id, co.id));
         await tx.insert(auditLog).values({ userId: user.id, action: "nao_contactar_marcado", entity: "company", entityId: co.id, details: input.comment?.trim() || "Pedido do cliente numa chamada" });
         await leaveAllCampaigns(); summary.push("Bloqueada para todas as campanhas"); break;
+      case "field_meeting": {
+        // 07/12/2026: só a reunião na Agenda do comercial de rua; a oportunidade e a carteira ficam como estão.
+        const m = mt!;
+        const label = MEETING_MODE[m.mode];
+        const desc = [`${label} marcada por ${user.name}`, `Tipologia: ${m.kind}`, `Morada: ${m.address.trim()}`, `Decisor: ${m.decisor.trim()}`, `Contacto direto: ${m.phone.trim()}`, m.note?.trim() && `Nota: ${m.note.trim()}`].filter(Boolean).join(" · ");
+        await task(m.mode === "meeting" ? "Reunião" : "Ligar", new Date(m.at), desc, field!.id);
+        await tx.insert(companyNotes).values({ companyId: co.id, kind: "note", userId: user.id, text: `${label} para ${field!.name} a ${new Date(m.at).toLocaleString("pt-PT", { timeZone: "Europe/Lisbon", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })} · ${desc}` });
+        await setEntry({ status: "done" });
+        summary.push(`${label} na Agenda de ${field!.name}`);
+        break;
+      }
       case "other_wallet":
         // Não altera o responsável; o responsável é informado com uma tarefa.
         if (co.ownerId && co.ownerId !== user.id) await task("Outro", now, `Contacto registado por ${user.name}: ${note}`, co.ownerId);

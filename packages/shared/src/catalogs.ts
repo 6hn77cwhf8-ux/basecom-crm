@@ -22,7 +22,9 @@ export type OutcomeEffect =
   | "not_interested"
   | "interested" | "proposal_sent" | "negotiating"
   | "sale"
-  | "company_closed" | "do_not_contact" | "other_wallet";
+  | "company_closed" | "do_not_contact" | "other_wallet"
+  /** 07/12/2026: reunião (ou pedido para ligar) para o comercial de rua; só cria a tarefa na Agenda dele. */
+  | "field_meeting";
 
 export type Outcome = { id: string; label: string; group: OutcomeGroup; effect: OutcomeEffect; active: boolean };
 
@@ -37,6 +39,7 @@ export const DEFAULT_OUTCOMES: Outcome[] = [
   { id: "interested", label: "Interessado", group: "proposal", effect: "interested", active: true },
   { id: "proposal_sent", label: "Proposta enviada", group: "proposal", effect: "proposal_sent", active: true },
   { id: "negotiating", label: "Em negociação", group: "proposal", effect: "negotiating", active: true },
+  { id: "field_meeting", label: "Agendar reunião (comercial de rua)", group: "proposal", effect: "field_meeting", active: true },
   { id: "sale", label: "Venda fechada", group: "sale", effect: "sale", active: true },
   { id: "company_closed", label: "Empresa encerrada", group: "other", effect: "company_closed", active: true },
   { id: "do_not_contact", label: "Não contactar / Oposição", group: "other", effect: "do_not_contact", active: true },

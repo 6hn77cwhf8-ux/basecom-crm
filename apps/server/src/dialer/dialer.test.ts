@@ -267,4 +267,31 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
       await db.update(campaignEntries).set({ nextAt: null }).where(inArray(campaignEntries.campaignId, [campaignId, k2.id]));
     }
   });
+  it("Agendar reunião (comercial de rua): campos obrigatórios; só a reunião na Agenda dele, sem mexer na oportunidade nem na carteira", async () => {
+    const [rua] = await db.insert(users).values({ name: `0 Rua ${tag}`, email: `rua-d${tag}@basecom.pt`, role: "sales", fieldSales: true, passwordHash: "x", mustChangePassword: false }).returning();
+    try {
+      const coId = await company(55);
+      const start = async () => { const c = await startCall(db, toPublic(ana), { companyId: coId, source: "new" }); await endCall(db, toPublic(ana), c.id); return c.id; };
+      const at = new Date(Date.now() + 3 * 86400_000).toISOString();
+      const ok = { mode: "meeting" as const, at, address: "Rua Inventada 1, Lisboa", decisor: "Sr. Exemplo", phone: "910000000", kind: "NC" as const, note: "Levar proposta" };
+      const c1 = await start();
+      await expect(saveResult(db, toPublic(ana), c1, { outcomeId: "field_meeting", meeting: { ...ok, address: " " } })).rejects.toThrow(/morada/i);
+      await expect(saveResult(db, toPublic(ana), c1, { outcomeId: "field_meeting", meeting: { ...ok, decisor: "" } })).rejects.toThrow(/decisor/i);
+      await expect(saveResult(db, toPublic(ana), c1, { outcomeId: "field_meeting", meeting: { ...ok, phone: "" } })).rejects.toThrow(/contacto/i);
+      const r = await saveResult(db, toPublic(ana), c1, { outcomeId: "field_meeting", meeting: ok });
+      expect(r.summary.join()).toContain(`Reunião na Agenda de 0 Rua ${tag}`);
+      const [tk] = await db.select().from(tasks).where(eq(tasks.companyId, coId));
+      expect(tk).toMatchObject({ type: "Reunião", assignedTo: rua!.id, status: "open" });
+      expect(tk!.dueAt.toISOString()).toBe(at);
+      expect(tk!.description).toContain("Tipologia: NC · Morada: Rua Inventada 1, Lisboa · Decisor: Sr. Exemplo · Contacto direto: 910000000 · Nota: Levar proposta");
+      expect(await db.select().from(opportunities).where(eq(opportunities.companyId, coId))).toHaveLength(0);
+      expect((await db.query.companies.findFirst({ where: eq(companies.id, coId) }))!.ownerId).toBeNull();
+      // Pedido para ligar: tarefa «Ligar».
+      await saveResult(db, toPublic(ana), await start(), { outcomeId: "field_meeting", meeting: { ...ok, mode: "call" } });
+      expect((await db.select().from(tasks).where(eq(tasks.companyId, coId))).map((x) => x.type).sort()).toEqual(["Ligar", "Reunião"]);
+    } finally {
+      await db.execute(sql`delete from tasks where assigned_to = ${rua!.id}::uuid`);
+      await db.delete(users).where(eq(users.id, rua!.id));
+    }
+  });
 });

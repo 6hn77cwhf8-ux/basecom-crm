@@ -71,7 +71,7 @@ export const SETTINGS = {
       outcomes: z.array(z.object({
         id: z.string().min(1), label: z.string().min(1).max(80), active: z.boolean(),
         group: z.enum(["refuse", "callback", "noanswer", "proposal", "sale", "other"]),
-        effect: z.enum(["no_answer", "busy", "voicemail", "wrong_number", "decisor_absent", "call_later", "not_interested", "interested", "proposal_sent", "negotiating", "sale", "company_closed", "do_not_contact", "other_wallet"]),
+        effect: z.enum(["no_answer", "busy", "voicemail", "wrong_number", "decisor_absent", "call_later", "not_interested", "interested", "proposal_sent", "negotiating", "sale", "company_closed", "do_not_contact", "other_wallet", "field_meeting"]),
       })).min(1),
       attempts: z.object({
         noAnswerRetryMinutes: z.number().int().min(1).max(1440), busyRetryMinutes: z.number().int().min(1).max(1440),
@@ -163,7 +163,14 @@ export type SettingValue<K extends SettingKey> = z.infer<(typeof SETTINGS)[K]["s
 export async function getSetting<K extends SettingKey>(db: Db, key: K): Promise<SettingValue<K>> {
   const row = await db.query.settings.findFirst({ where: eq(settings.key, key) });
   const parsed = SETTINGS[key].schema.safeParse(row?.value);
-  return (parsed.success ? parsed.data : SETTINGS[key].defaults) as SettingValue<K>;
+  const v = (parsed.success ? parsed.data : SETTINGS[key].defaults) as SettingValue<K>;
+  // Resultados novos (ex.: «Agendar reunião», 07/12/2026) aparecem também nos catálogos já gravados.
+  if (key === "catalogs") {
+    const c = v as SettingValue<"catalogs">;
+    const missing = DEFAULT_OUTCOMES.filter((d) => !c.outcomes.some((o) => o.id === d.id));
+    if (missing.length) return { ...c, outcomes: [...c.outcomes, ...missing] } as SettingValue<K>;
+  }
+  return v;
 }
 
 export async function getAllSettings(db: Db) {

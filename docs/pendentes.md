@@ -330,3 +330,9 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - Pedido do Leonardo: quando se volta a contactar o cliente de uma oportunidade em curso e ele não dá a resposta final, o CRM não pode pedir outra vez os valores.
 - O resultado da chamada (Ligar, Agenda, ficha, chamada recebida) reconhece a oportunidade em curso dessa empresa e traz já preenchidos a OP, os tipos, os valores e os serviços. Mostra «Oportunidade em curso (etapa) · OP · valores»; só se altera o que mudou.
 - O «Guardar e fechar» do «Em cliente» já trazia os valores da proposta.
+
+## Agendar reunião (comercial de rua) — 07/12/2026
+
+- Novo resultado no grupo «Proposta»: **Agendar reunião (comercial de rua)**. Pede: Reunião ou Pedido para ligar, data e hora, tipologia (NC/NN/FC), morada (vem da ficha), decisor, contacto direto (obrigatórios) e nota para o comercial (opcional).
+- Cria só a tarefa na Agenda do Comercial de rua (Reunião ou Ligar); não mexe na oportunidade nem na carteira. Fica nota no histórico da empresa.
+- Hoje vai sempre para o único Comercial de rua ativo. **Por decidir:** quando houver mais do que um, como se escolhe (por zona? escolha na chamada?).
