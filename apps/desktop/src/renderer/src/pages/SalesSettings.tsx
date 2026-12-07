@@ -132,10 +132,10 @@ function Exteriors({ v, up }: P) {
   };
   return (
     <>
-      <Hint>Prazo em dias úteis por estado de elegibilidade e rede. Vazio = «Próximo slot» (sem prazo e sem avisos).</Hint>
+      <Hint>Para a pendência «Aguarda Rede de Exteriores» (a equipa técnica tem de ir ao local): prazo em dias úteis conforme o estado de elegibilidade da morada (A, C, G) e a rede. Vazio = «Próximo slot» (sem prazo e sem avisos).</Hint>
       <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}>
         <thead><tr><th style={th}>Estado</th><th style={th}>Descrição</th>{ex.networks.map((n, k) => (
-          <th key={k} style={th}><input aria-label={`Rede ${k + 1}`} style={{ ...small, width: 92, fontWeight: 600, fontSize: 12 }} title={n} value={n} onChange={(e) => up({ exteriors: { ...ex, networks: ex.networks.map((x, j) => (j === k ? e.target.value : x)) } })} /></th>
+          <th key={k} style={th}><textarea aria-label={`Rede ${k + 1}`} rows={2} style={{ ...input, width: 92, height: 44, padding: "4px 6px", fontSize: 12, fontWeight: 600, lineHeight: "17px", resize: "none", textAlign: "center" }} value={n} onChange={(e) => up({ exteriors: { ...ex, networks: ex.networks.map((x, j) => (j === k ? e.target.value.replace(/\n/g, " ") : x)) } })} /></th>
         ))}</tr></thead>
         <tbody>
           {ex.states.map((s, si) => (

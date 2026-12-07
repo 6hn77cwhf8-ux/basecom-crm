@@ -57,12 +57,12 @@ describe("estados da linha (Fluxos, fluxo 3)", () => {
 describe("prazos das pendências (dias úteis)", () => {
   it("salta o fim de semana", () => {
     expect(addWorkingDays("2026-12-04", 1)).toBe("2026-12-07"); // sexta → segunda
-    expect(addWorkingDays("2026-12-07", 3)).toBe("2026-12-10");
+    expect(addWorkingDays("2026-12-07", 3)).toBe("2026-12-11"); // 8/12 é feriado
   });
   it("Rede de Exteriores: estado C na DST = 21 dias úteis; A na NOS = próximo slot (sem prazo)", () => {
     const ext = DEFAULT_PENDENCY_TYPES.find((t) => t.exteriors)!;
-    expect(pendencyDueDate(ext, "2026-12-07", undefined, { state: "C", network: "DST" })).toBe("2027-01-05");
+    expect(pendencyDueDate(ext, "2026-12-07", undefined, { state: "C", network: "DST" })).toBe("2027-01-12");
     expect(pendencyDueDate(ext, "2026-12-07", undefined, { state: "A", network: "NOS / XGS NOS" })).toBeNull();
-    expect(pendencyDueDate(DEFAULT_PENDENCY_TYPES[0]!, "2026-12-07")).toBe("2026-12-10");
+    expect(pendencyDueDate(DEFAULT_PENDENCY_TYPES[0]!, "2026-12-07")).toBe("2026-12-11");
   });
 });

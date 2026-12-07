@@ -1,3 +1,4 @@
+import { DEFAULT_HOLIDAYS, isWorkingDay, type HolidayConfig } from "./holidays.js";
 /**
  * Vendas (Arranque B). Regras aprovadas: Fluxos (fluxo 3 e 4), Catálogos operacionais (secções 4 e 5),
  * Regras de faturação (valor concluído e FID incompleta) e decisões do Leonardo de 05 e 07/12/2026.
@@ -146,26 +147,25 @@ export const DEFAULT_EXTERIORS: ExteriorsTable = {
   ],
 };
 
-/** Soma N dias úteis (segunda a sexta) a uma data «AAAA-MM-DD». Feriados não contam (ainda não há calendário). */
-export function addWorkingDays(isoDay: string, n: number): string {
-  const d = new Date(`${isoDay}T12:00:00Z`);
+/** Soma N dias úteis (segunda a sexta, sem feriados) a uma data «AAAA-MM-DD». */
+export function addWorkingDays(isoDay: string, n: number, holidays: HolidayConfig | null = DEFAULT_HOLIDAYS): string {
+  let d = isoDay;
   let left = n;
   while (left > 0) {
-    d.setUTCDate(d.getUTCDate() + 1);
-    const dow = d.getUTCDay();
-    if (dow !== 0 && dow !== 6) left--;
+    const x = new Date(`${d}T12:00:00Z`); x.setUTCDate(x.getUTCDate() + 1); d = x.toISOString().slice(0, 10);
+    if (isWorkingDay(d, holidays)) left--;
   }
-  return d.toISOString().slice(0, 10);
+  return d;
 }
 
 /** Prazo de uma pendência: data «AAAA-MM-DD», ou null quando é «Próximo slot disponível». */
-export function pendencyDueDate(type: PendencyType, openedOn: string, exteriors: ExteriorsTable = DEFAULT_EXTERIORS, ext?: { state: string; network: string }): string | null {
+export function pendencyDueDate(type: PendencyType, openedOn: string, exteriors: ExteriorsTable = DEFAULT_EXTERIORS, ext?: { state: string; network: string }, holidays: HolidayConfig | null = DEFAULT_HOLIDAYS): string | null {
   if (type.exteriors) {
     const row = exteriors.states.find((s) => s.id === ext?.state);
     const col = exteriors.networks.indexOf(ext?.network ?? "");
     if (!row || col < 0) return null;
     const days = row.days[col];
-    return days == null ? null : addWorkingDays(openedOn, days);
+    return days == null ? null : addWorkingDays(openedOn, days, holidays);
   }
-  return type.days == null ? null : addWorkingDays(openedOn, type.days);
+  return type.days == null ? null : addWorkingDays(openedOn, type.days, holidays);
 }

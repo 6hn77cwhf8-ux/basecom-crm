@@ -149,7 +149,7 @@ export async function openPendency(db: Db, user: PublicUser, lineId: string, inp
   const ext = type.exteriors ? { state: input.extState ?? "", network: input.extNetwork ?? "" } : undefined;
   if (ext && (!cfg.exteriors.states.some((s) => s.id === ext.state) || !cfg.exteriors.networks.includes(ext.network))) throw new AuthError(400, "Indique o estado de elegibilidade e a rede.");
   const openedOn = lisbonDay(new Date());
-  const dueOn = pendencyDueDate(type, openedOn, cfg.exteriors, ext);
+  const dueOn = pendencyDueDate(type, openedOn, cfg.exteriors, ext, await getSetting(db, "holidays"));
   const [p] = await db.insert(pendencies).values({ lineId, companyId: sale.companyId, ownerId: sale.ownerId, typeId: type.id, typeLabel: type.label, detail: input.detail?.trim() || null, extState: ext?.state ?? null, extNetwork: ext?.network ?? null, openedOn, dueOn, createdBy: user.id }).returning();
   await db.insert(companyNotes).values({ companyId: sale.companyId, kind: "note", userId: user.id, text: `Pendência aberta na linha ${lineText(line)}: ${type.label}${ext ? ` (estado ${ext.state} · ${ext.network})` : ""}${input.detail?.trim() ? ` · ${input.detail.trim()}` : ""}` });
   return p!;
@@ -178,7 +178,7 @@ export async function listPendencies(db: Db, user: PublicUser, f: { status?: "op
     order by (p.status = 'open') desc, p.due_on nulls last, p.created_at desc limit 1000`);
   const today = lisbonDay(new Date());
   const { pendencyWarnDays } = await getSetting(db, "sales");
-  const tomorrow = addWorkingDays(today, pendencyWarnDays);
+  const tomorrow = addWorkingDays(today, pendencyWarnDays, await getSetting(db, "holidays"));
   return (r.rows as { status: string; dueOn: string | null }[]).map((p) => ({
     ...p,
     deadline: p.status !== "open" ? "resolved" : !p.dueOn ? "slot" : p.dueOn < today ? "late" : p.dueOn <= tomorrow ? "soon" : "ok",
@@ -210,7 +210,7 @@ export async function openPendencyCount(db: Db, user: PublicUser) {
 export async function pendencyDeadlineAlerts(db: Db, now = new Date()) {
   const today = lisbonDay(now);
   const { pendencyWarnDays } = await getSetting(db, "sales");
-  const warnOn = addWorkingDays(today, pendencyWarnDays);
+  const warnOn = addWorkingDays(today, pendencyWarnDays, await getSetting(db, "holidays"));
   const r = await db.execute(sql`select p.id, p.due_on as "dueOn", p.owner_id as "ownerId", p.company_id as "companyId", p.type_label as "typeLabel", c.name as company, u.name as owner
     from pendencies p join companies c on c.id = p.company_id join users u on u.id = p.owner_id
     where p.status = 'open' and p.due_on is not null and p.due_on <= ${warnOn}`);

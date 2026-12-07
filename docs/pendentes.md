@@ -257,7 +257,8 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - No sino do CRM. O comercial é avisado na véspera (1 dia útil antes, configurável em Configurações › Vendas › Regras) e no próprio dia.
 - Fora de prazo: avisa o comercial e o Administrador (uma só vez por pendência).
 - O menu «Pendências» mostra o número de pendências abertas, como notificação.
-- «Próximo slot» (sem prazo) não avisa. Os dias úteis ainda não descontam feriados.
+- «Próximo slot» (sem prazo) não avisa.
+- **Feriados (07/12/2026):** os dias úteis descontam os feriados nacionais (incl. Sexta-feira Santa e Corpo de Deus), o S. João (24/06), 24/12 e 31/12. Configurável em Configurações › Feriados (fixos, móveis e dias soltos).
 
 ## Arranque B — Vendas (05/12/2026 · decidido, em construção)
 - **Ordem:** primeiro as Vendas (registar a venda, Vendas e ativações, Pendências e Solicitações). A seguir, os ficheiros NOS (export de processos 1870 e RUN/CB) e depois as comissões e os painéis.
