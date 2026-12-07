@@ -11,9 +11,9 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   role: roleEnum("role").notNull(),
-  /** G Comercial (07/12/2026): perfil Comercial sem o Ligar automático. */
+  /** Gestor Comercial (07/12/2026): perfil Comercial sem o Ligar automático. */
   fieldSales: boolean("field_sales").notNull().default(false),
-  /** G Comercial: zonas (distritos, concelhos ou localidades) para escolher a quem vai uma reunião. */
+  /** Gestor Comercial: zonas (distritos, concelhos ou localidades) para escolher a quem vai uma reunião. */
   zones: text("zones").array().notNull().default([]),
   active: boolean("active").notNull().default(true),
   /** Data de admissão: a fase de carreira muda sozinha a partir dela. */

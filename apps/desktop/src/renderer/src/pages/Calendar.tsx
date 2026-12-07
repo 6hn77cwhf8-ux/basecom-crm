@@ -4,9 +4,9 @@ import type { AgendaTask } from "../api";
 import { btn, btnDark, c, nameCase, segItem, segWrap } from "../ui";
 
 /**
- * Calendário da Agenda (07/12/2026, pedido para o G Comercial): vistas Dia, Semana e Mês, como um calendário Google.
+ * Calendário da Agenda (07/12/2026, pedido para o Gestor Comercial): vistas Dia, Semana e Mês, como um calendário Google.
  * Mostra as tarefas por fazer; carregar num espaço vazio cria uma tarefa a essa hora; arrastar uma tarefa reagenda-a
- * (pede a justificação, como na lista). As tarefas não têm duração: a Reunião ocupa 1 hora e as outras 30 minutos.
+ * (pede a justificação, como na lista). As tarefas não têm duração: a Reunião ocupa a duração das Configurações (50 min) e as outras 30 minutos.
  */
 export type CalView = "day" | "week" | "month";
 
@@ -22,7 +22,9 @@ const startOfWeek = (d: Date) => { const x = startOfDay(d); x.setDate(x.getDate(
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const sameDay = (a: Date, b: Date) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 const hm = (d: Date) => d.toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
-const minutesOf = (t: AgendaTask) => (t.type === "Reunião" ? 60 : 30);
+/** Duração no calendário: a Reunião usa a duração das Configurações (50 min por omissão); as outras 30 min. */
+let MEETING_MIN = 50;
+const minutesOf = (t: AgendaTask) => (t.type === "Reunião" ? MEETING_MIN : 30);
 
 /** Cor por tipo: Reunião em laranja (marca), Ligar em azul, o resto em cinzento; atrasadas com contorno vermelho. */
 function tone(t: AgendaTask) {
@@ -31,13 +33,14 @@ function tone(t: AgendaTask) {
   return { bg: c.fill, bar: c.faint };
 }
 
-export function CalendarView({ rows, view, onView, showOwner, onOpen, onMove, onNew }: {
-  rows: AgendaTask[]; view: CalView; onView: (v: CalView) => void; showOwner: boolean;
+export function CalendarView({ rows, view, onView, showOwner, meetingMinutes, onOpen, onMove, onNew }: {
+  rows: AgendaTask[]; view: CalView; onView: (v: CalView) => void; showOwner: boolean; meetingMinutes?: number;
   onOpen: (t: AgendaTask, at: { x: number; y: number }) => void;
   /** Arrastou para outra hora/dia: o ecrã pede a justificação antes de gravar. */
   onMove: (t: AgendaTask, to: Date) => void;
   onNew: (at: Date) => void;
 }) {
+  MEETING_MIN = meetingMinutes ?? 50;
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [now, setNow] = useState(new Date());
   useEffect(() => { const t = setInterval(() => setNow(new Date()), 60_000); return () => clearInterval(t); }, []);

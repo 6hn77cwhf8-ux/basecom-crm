@@ -42,8 +42,10 @@ export const SETTINGS = {
       nextCallLockSeconds: z.number().int().min(0).max(30).default(3),
       /** 27 nov: «A trabalhar» parado fora do Ligar (sem mexer) volta sozinho ao Ligar ao fim de X minutos (0 = desligado). */
       idleReturnMinutes: z.number().int().min(0).max(60).default(3),
+      /** 07/12/2026: duração de uma reunião do Gestor Comercial no calendário (50 min). */
+      meetingMinutes: z.number().int().min(10).max(240).default(50),
     }),
-    defaults: { resultSeconds: 15, nextCallSeconds: 10, campaignSwitchMinutes: 2, trainingMinutes: 5, breakMinutes: 24, dailyMinutes: 480, saturdayMinutes: 255, officeMinutes: 15, clientAlertMinutes: 10, callbackMaxMonths: 1, resultAlertSeconds: 100, shortCallSeconds: 5, nextCallLockSeconds: 3, idleReturnMinutes: 3 },
+    defaults: { resultSeconds: 15, nextCallSeconds: 10, campaignSwitchMinutes: 2, trainingMinutes: 5, breakMinutes: 24, dailyMinutes: 480, saturdayMinutes: 255, officeMinutes: 15, clientAlertMinutes: 10, callbackMaxMonths: 1, resultAlertSeconds: 100, shortCallSeconds: 5, nextCallLockSeconds: 3, idleReturnMinutes: 3, meetingMinutes: 50 },
   },
   /** Importação da base de empresas (documento «Importação e reconciliação», decisões de 10 nov). */
   importBase: {
@@ -167,8 +169,8 @@ export async function getSetting<K extends SettingKey>(db: Db, key: K): Promise<
   // Resultados novos (ex.: «Agendar reunião», 07/12/2026) aparecem também nos catálogos já gravados.
   if (key === "catalogs") {
     const c = v as SettingValue<"catalogs">;
-    // 07/12/2026: «comercial de rua» passou a «G Comercial» (o nome antigo gravado também muda).
-    const outcomes = c.outcomes.map((o) => (o.id === "field_meeting" && o.label === "Agendar reunião (comercial de rua)" ? { ...o, label: "Agendar reunião (G Comercial)" } : o));
+    // 07/12/2026: «comercial de rua» passou a «Gestor Comercial» (o nome antigo gravado também muda).
+    const outcomes = c.outcomes.map((o) => (o.id === "field_meeting" && ["Agendar reunião (comercial de rua)", "Agendar reunião (G Comercial)"].includes(o.label) ? { ...o, label: "Agendar reunião (Gestor Comercial)" } : o));
     const missing = DEFAULT_OUTCOMES.filter((d) => !outcomes.some((o) => o.id === d.id));
     if (missing.length || outcomes.some((o, i) => o !== c.outcomes[i])) return { ...c, outcomes: [...outcomes, ...missing] } as SettingValue<K>;
   }

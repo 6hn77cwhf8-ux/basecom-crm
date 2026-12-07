@@ -5,7 +5,7 @@ import { btn, btnDark, c, ErrorText, Field, input } from "../ui";
 import { DatePicker } from "./DatePicker";
 
 /**
- * «Agendar reunião (G Comercial)» (07/12/2026): reunião ou pedido para ligar, na Agenda do G Comercial.
+ * «Agendar reunião (Gestor Comercial)» (07/12/2026): reunião ou pedido para ligar, na Agenda do Gestor Comercial.
  * Dá em qualquer chamada e em qualquer fase: no Ligar, na ficha, durante a chamada, na oportunidade e no Em cliente.
  * Só cria a tarefa (e a nota na ficha); a oportunidade e a carteira ficam como estão.
  */
@@ -28,7 +28,7 @@ export function MeetingFields({ value: m, onChange, companyId }: { value: Meetin
       onChange({ ...m, address: m.address || a, decisor: m.decisor || dec });
     }).catch(() => undefined);
   }, [companyId]);
-  // Por zona (07/12/2026): com mais de um G Comercial, vem escolhido o da zona da empresa; pode mudar-se.
+  // Por zona (07/12/2026): com mais de um Gestor Comercial, vem escolhido o da zona da empresa; pode mudar-se.
   const [field, setField] = useState<FieldSalesList | null>(null);
   useEffect(() => { if (companyId) api.fieldSales(companyId).then(setField).catch(() => undefined); }, [companyId]);
   useEffect(() => { if (field?.suggestedId && !m.userId) onChange({ ...m, userId: field.suggestedId }); }, [field]);
@@ -48,8 +48,8 @@ export function MeetingFields({ value: m, onChange, companyId }: { value: Meetin
         </Field>
       </div>
       {field && field.users.length > 1 && (
-        <Field label="G Comercial">
-          <select aria-label="G Comercial" style={field_} value={m.userId} onChange={(e) => onChange({ ...m, userId: e.target.value })}>
+        <Field label="Gestor Comercial">
+          <select aria-label="Gestor Comercial" style={field_} value={m.userId} onChange={(e) => onChange({ ...m, userId: e.target.value })}>
             <option value="">Escolher…</option>
             {field.users.map((u) => <option key={u.id} value={u.id}>{u.name}{u.zones.length ? ` · ${u.zones.join(", ")}` : ""}{u.id === field.suggestedId ? " (zona da empresa)" : ""}</option>)}
           </select>
@@ -61,7 +61,7 @@ export function MeetingFields({ value: m, onChange, companyId }: { value: Meetin
         <div style={{ flex: "1 1 180px" }}><Field label="Contacto direto"><input style={field_} value={m.phone} onChange={(e) => onChange({ ...m, phone: e.target.value })} inputMode="tel" /></Field></div>
       </div>
       <Field label="Nota para o comercial (opcional)"><textarea style={{ ...field_, height: 56, padding: 10, resize: "vertical" }} value={m.note} onChange={(e) => onChange({ ...m, note: e.target.value })} /></Field>
-      <span style={{ fontSize: 13, color: c.muted }}>Vai para a Agenda do G Comercial. A oportunidade e a carteira ficam como estão.</span>
+      <span style={{ fontSize: 13, color: c.muted }}>Vai para a Agenda do Gestor Comercial. A oportunidade e a carteira ficam como estão.</span>
     </div>
   );
 }
@@ -83,7 +83,7 @@ export function FieldMeetingDialog({ companyId, company, phone, decisor, callId,
     <div role="dialog" aria-modal="true" aria-label="Agendar reunião" onClick={onClose} onMouseDown={(e) => e.stopPropagation()} style={{ position: "fixed", inset: 0, zIndex: 95, display: "grid", placeItems: "center", background: "rgba(0,0,0,0.28)" }}>
       <div onClick={(e) => e.stopPropagation()} style={{ background: c.card, borderRadius: 22, width: 680, maxWidth: "94vw", maxHeight: "90vh", overflow: "auto", padding: "24px 26px", display: "flex", flexDirection: "column", gap: 14, boxShadow: c.shadow, boxSizing: "border-box" }}>
         <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <h2 style={{ margin: 0, fontSize: 21, fontWeight: 800, letterSpacing: "-0.3px" }}>Agendar reunião · G Comercial</h2>
+          <h2 style={{ margin: 0, fontSize: 21, fontWeight: 800, letterSpacing: "-0.3px" }}>Agendar reunião · Gestor Comercial</h2>
           <span style={{ fontSize: 14, color: c.muted }}>{company}{callId ? " · a chamada continua; o resultado regista-se no fim, como sempre" : ""}</span>
         </div>
         {done ? <div role="status" style={{ background: c.brandSoft, borderRadius: 14, padding: "12px 14px", fontSize: 15, fontWeight: 600 }}>✓ {done}.</div>

@@ -282,7 +282,7 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
     await db.update(campaignEntries).set({ status: "removed" }).where(eq(campaignEntries.campaignId, k.id));
   });
 
-  it("Reunião por zona: com dois G Comerciais vai para o da zona da empresa; sem zona, pede a escolha", async () => {
+  it("Reunião por zona: com dois Gestores Comerciais vai para o da zona da empresa; sem zona, pede a escolha", async () => {
     const mk = (n: string, zones: string[]) => db.insert(users).values({ name: `${n} ${tag}`, email: `${n}-z${tag}@basecom.pt`, role: "sales", fieldSales: true, zones, passwordHash: "x", mustChangePassword: false }).returning().then((r) => r[0]!);
     const norte = await mk("Norte", [district.toUpperCase()]); const sul = await mk("Sul", ["Faro"]);
     try {
@@ -298,7 +298,7 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
     }
   });
 
-  it("Agendar reunião (G Comercial): campos obrigatórios; só a reunião na Agenda dele, sem mexer na oportunidade nem na carteira", async () => {
+  it("Agendar reunião (Gestor Comercial): campos obrigatórios; só a reunião na Agenda dele, sem mexer na oportunidade nem na carteira", async () => {
     const [rua] = await db.insert(users).values({ name: `0 Rua ${tag}`, email: `rua-d${tag}@basecom.pt`, role: "sales", fieldSales: true, passwordHash: "x", mustChangePassword: false }).returning();
     try {
       const coId = await company(55);

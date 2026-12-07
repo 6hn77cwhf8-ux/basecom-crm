@@ -306,13 +306,13 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - Botão «Carregar Excel» já visível no acesso do carregador, mas desligado («em breve»). Por agora o Leonardo insere à mão.
 - Ideia para o futuro: todas as importações de dados poderão passar a ser automáticas.
 
-## Perfil «G Comercial» (07/12/2026 · construído)
+## Perfil «Gestor Comercial» (07/12/2026 · construído)
 
-- Pedido do Leonardo: um acesso «G Comercial», sem o Ligar automático.
+- Pedido do Leonardo: um acesso «Gestor Comercial», sem o Ligar automático.
 - É um Comercial em tudo (Oportunidades, Agenda, Carteira, Empresas, Vendas, Pendências, Comissões, mesma visibilidade e 2FA), mas sem o ecrã «Ligar». O servidor recusa-lhe o Ligar automático e não lhe pode ser atribuída campanha do Ligar.
 - Entra em Oportunidades. Não é mandado de volta ao Ligar quando está parado.
 - **Liga na mesma** (pedido do Leonardo): botão «Ligar» na ficha e nos contactos, pela app BASECOM do telemóvel, com o registo do resultado. Chamadas a entrar: abre a janela da chamada com a empresa (não o script do Ligar).
-- Escolhe-se em Equipa › Perfil «G Comercial» (também ao criar um utilizador).
+- Escolhe-se em Equipa › Perfil «Gestor Comercial» (também ao criar um utilizador).
 - Por confirmar: barra de estados e ponto (A trabalhar, Office, Intervalo, Em cliente) e chamadas a entrar pelo telemóvel; por agora fica igual ao Comercial, menos as chamadas a entrar, que vivem no ecrã Ligar.
 
 ## Carteiras escondidas (07/12/2026 · decidido · construído)
@@ -331,18 +331,18 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - O resultado da chamada (Ligar, Agenda, ficha, chamada recebida) reconhece a oportunidade em curso dessa empresa e traz já preenchidos a OP, os tipos, os valores e os serviços. Mostra «Oportunidade em curso (etapa) · OP · valores»; só se altera o que mudou.
 - O «Guardar e fechar» do «Em cliente» já trazia os valores da proposta.
 
-## Agendar reunião (G Comercial) — 07/12/2026
+## Agendar reunião (Gestor Comercial) — 07/12/2026
 
-- Novo resultado no grupo «Proposta»: **Agendar reunião (G Comercial)**. Pede: Reunião ou Pedido para ligar, data e hora, tipologia (NC/NN/FC), morada (vem da ficha), decisor, contacto direto (obrigatórios) e nota para o comercial (opcional).
-- Cria só a tarefa na Agenda do G Comercial (Reunião ou Ligar); não mexe na oportunidade nem na carteira. Fica nota no histórico da empresa.
+- Novo resultado no grupo «Proposta»: **Agendar reunião (Gestor Comercial)**. Pede: Reunião ou Pedido para ligar, data e hora, tipologia (NC/NN/FC), morada (vem da ficha), decisor, contacto direto (obrigatórios) e nota para o comercial (opcional).
+- Cria só a tarefa na Agenda do Gestor Comercial (Reunião ou Ligar); não mexe na oportunidade nem na carteira. Fica nota no histórico da empresa.
 - 07/12: dá em qualquer chamada e em qualquer fase — botão «Agendar reunião» na ficha, na barra da chamada, no feedback da chamada, no Ligar, na oportunidade e no Em cliente (barra e cartão). Durante a chamada não a termina: o resultado regista-se no fim, como sempre.
-- Hoje vai sempre para o único G Comercial ativo. **Por decidir:** quando houver mais do que um, como se escolhe (por zona? escolha na chamada?).
+- Hoje vai sempre para o único Gestor Comercial ativo. **Por decidir:** quando houver mais do que um, como se escolhe (por zona? escolha na chamada?).
 
-## G Comercial — zonas, Ligar e calendário (07/12/2026)
+## Gestor Comercial — zonas, Ligar e calendário (07/12/2026)
 
-- **Zonas:** na Equipa, cada G Comercial tem «zonas» (distritos, concelhos ou localidades, separados por vírgulas). A reunião vai para o da zona da empresa (compara com distrito, concelho e localidade); com mais de um, a janela mostra a escolha. Sem nenhum na zona, pede para escolher.
+- **Zonas:** na Equipa, cada Gestor Comercial tem «zonas» (distritos, concelhos ou localidades, separados por vírgulas). A reunião vai para o da zona da empresa (compara com distrito, concelho e localidade); com mais de um, a janela mostra a escolha. Sem nenhum na zona, pede para escolher.
 - **Ligar:** as empresas da carteira de um colega deixam de aparecer no Ligar (só ao dono da carteira).
-- **Estados e ponto:** o G Comercial já tem a barra de estados e o ponto, como os outros.
-- **Calendário:** a Agenda tem «Lista | Calendário» (Dia, Semana, Mês). O G Comercial abre no calendário. Arrastar reagenda (pede a justificação); carregar num espaço vazio cria uma tarefa a essa hora. As tarefas não têm duração: no calendário, a Reunião ocupa 1 h e as outras 30 min.
-- **Por decidir:** integração com o Google Calendar (ver resposta ao Leonardo); duração das reuniões; avisos de tempos do G Comercial.
+- **Estados e ponto:** o Gestor Comercial já tem a barra de estados e o ponto, como os outros.
+- **Calendário:** a Agenda tem «Lista | Calendário» (Dia, Semana, Mês). O Gestor Comercial abre no calendário. Arrastar reagenda (pede a justificação); carregar num espaço vazio cria uma tarefa a essa hora. As tarefas não têm duração: no calendário, a Reunião ocupa 1 h e as outras 30 min.
+- **Por decidir:** integração com o Google Calendar (ver resposta ao Leonardo); duração das reuniões; avisos de tempos do Gestor Comercial.
 - **Aguarda:** ficheiros RUN antigos (o Leonardo envia mais à frente) para importar o histórico.

@@ -11,7 +11,7 @@ describe("catálogos aprovados", () => {
     expect(OUTCOME_GROUPS.map((g) => g.label)).toEqual(["Recusa", "Callback", "Não atende", "Proposta", "Venda", "Outro"]);
     expect(by("callback")).toEqual(["Ligar mais tarde", "Decisor ausente"]);
     expect(by("noanswer")).toEqual(["Não atendeu", "Ocupado", "Caixa de correio / Voicemail", "Número errado ou inexistente"]);
-    expect(by("proposal")).toEqual(["Interessado", "Proposta enviada", "Em negociação", "Agendar reunião (G Comercial)"]);
+    expect(by("proposal")).toEqual(["Interessado", "Proposta enviada", "Em negociação", "Agendar reunião (Gestor Comercial)"]);
     expect(by("other")).toEqual(["Empresa encerrada", "Não contactar / Oposição", "Empresa de outra carteira"]);
   });
 

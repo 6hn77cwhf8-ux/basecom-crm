@@ -73,7 +73,7 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
       if (o.services) setServices((v) => v || o.services!);
     }).catch(() => undefined);
   }, [company.id]);
-  // 07/12/2026: «Agendar reunião (G Comercial)» — reunião ou pedido para ligar, na Agenda do G Comercial.
+  // 07/12/2026: «Agendar reunião (Gestor Comercial)» — reunião ou pedido para ligar, na Agenda do Gestor Comercial.
   const [mt, setMt] = useState<MeetingDraft>(emptyMeeting({ phone: company.phone, decisor: company.decisor }));
   const [now, setNow] = useState(Date.now());
   useEffect(() => { setOutcome(options.length === 1 ? options[0]! : null); setReason(null); }, [group]);

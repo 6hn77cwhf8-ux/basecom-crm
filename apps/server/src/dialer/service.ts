@@ -186,7 +186,7 @@ export async function myDialerCampaign(db: Db, user: PublicUser) {
 export async function setDialerCampaign(db: Db, by: PublicUser, userId: string, campaignId: string | null) {
   const u = await db.query.users.findFirst({ where: eq(users.id, userId) });
   if (!u) throw new AuthError(404, "Utilizador não encontrado.");
-  if (u.fieldSales && campaignId) throw new AuthError(400, "O G Comercial não usa o Ligar automático.");
+  if (u.fieldSales && campaignId) throw new AuthError(400, "O Gestor Comercial não usa o Ligar automático.");
   let label = "nenhuma";
   if (campaignId) {
     const k = await db.query.campaigns.findFirst({ where: eq(campaigns.id, campaignId) });
@@ -373,7 +373,7 @@ export type ResultInput = {
   followUp?: FollowUp;
   /** 25 nov: informação do cliente (L2B) — obrigatória na recusa depois de proposta e em «Fidelizado recentemente». */
   l2b?: L2BInput;
-  /** 07/12/2026: «Agendar reunião (G Comercial)» — reunião ou pedido para ligar, na Agenda do G Comercial. */
+  /** 07/12/2026: «Agendar reunião (Gestor Comercial)» — reunião ou pedido para ligar, na Agenda do Gestor Comercial. */
   meeting?: FieldMeeting;
 };
 /** Resultados que pedem a OP e abrem o trabalho em cliente. */
@@ -624,7 +624,7 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
         await tx.insert(auditLog).values({ userId: user.id, action: "nao_contactar_marcado", entity: "company", entityId: co.id, details: input.comment?.trim() || "Pedido do cliente numa chamada" });
         await leaveAllCampaigns(); summary.push("Bloqueada para todas as campanhas"); break;
       case "field_meeting":
-        // 07/12/2026: só a reunião na Agenda do G Comercial; a oportunidade e a carteira ficam como estão.
+        // 07/12/2026: só a reunião na Agenda do Gestor Comercial; a oportunidade e a carteira ficam como estão.
         summary.push(await writeFieldMeeting(t, user, co.id, input.meeting!, field!, callId));
         await setEntry({ status: "done" });
         break;

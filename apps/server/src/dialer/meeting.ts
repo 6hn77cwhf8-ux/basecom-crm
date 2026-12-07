@@ -4,19 +4,19 @@ import { companies, companyNotes, tasks, users } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 
 /**
- * «Agendar reunião (G Comercial)» (07/12/2026): reunião ou pedido para ligar, na Agenda do G Comercial.
+ * «Agendar reunião (Gestor Comercial)» (07/12/2026): reunião ou pedido para ligar, na Agenda do Gestor Comercial.
  * Dá em qualquer chamada e em qualquer fase (Ligar, ficha, oportunidade, Em cliente) e como resultado da chamada.
  * Só cria a tarefa e a nota: a oportunidade e a carteira ficam como estão.
  */
 export type FieldMeeting = { mode: "meeting" | "call"; at: string; address: string; decisor: string; phone: string; kind: "NC" | "NN" | "FC"; note?: string;
-  /** G Comercial escolhido; sem escolha, vai para o da zona da empresa (ou o único que houver). */
+  /** Gestor Comercial escolhido; sem escolha, vai para o da zona da empresa (ou o único que houver). */
   userId?: string };
 export const MEETING_MODE = { meeting: "Reunião", call: "Pedido para ligar" } as const;
 
 const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
 
 /**
- * G Comerciais ativos e o sugerido para a empresa (07/12/2026: «por zona»). A zona de cada um define-se na Equipa
+ * Gestores Comerciais ativos e o sugerido para a empresa (07/12/2026: «por zona»). A zona de cada um define-se na Equipa
  * (distritos, concelhos ou localidades) e compara com o distrito, o concelho e a localidade da empresa.
  */
 export async function fieldSalesFor(db: Db, companyId: string) {
@@ -29,7 +29,7 @@ export async function fieldSalesFor(db: Db, companyId: string) {
   return { users: list, suggestedId };
 }
 
-/** Valida os campos e devolve o G Comercial: o escolhido, o da zona da empresa ou o único que houver. */
+/** Valida os campos e devolve o Gestor Comercial: o escolhido, o da zona da empresa ou o único que houver. */
 export async function checkFieldMeeting(db: Db, m: FieldMeeting | undefined, companyId: string) {
   if (!m) throw new AuthError(400, "Preencha os dados da reunião.");
   if (!m.at || Number.isNaN(new Date(m.at).getTime())) throw new AuthError(400, "Indique a data e a hora.");
@@ -39,14 +39,14 @@ export async function checkFieldMeeting(db: Db, m: FieldMeeting | undefined, com
   if (!m.phone?.trim()) throw new AuthError(400, "O contacto direto é obrigatório.");
   if (!["NC", "NN", "FC"].includes(m.kind)) throw new AuthError(400, "Escolha a tipologia (NC, NN ou FC).");
   const { users: list, suggestedId } = await fieldSalesFor(db, companyId);
-  if (!list.length) throw new AuthError(400, "Não há nenhum G Comercial ativo. Peça ao Administrador para criar o acesso.");
+  if (!list.length) throw new AuthError(400, "Não há nenhum Gestor Comercial ativo. Peça ao Administrador para criar o acesso.");
   const id = m.userId ?? suggestedId;
   const u = list.find((x) => x.id === id);
-  if (!u) throw new AuthError(400, m.userId ? "Esse G Comercial não está ativo." : "Nenhum G Comercial tem esta zona: escolha a quem vai a reunião.");
+  if (!u) throw new AuthError(400, m.userId ? "Esse Gestor Comercial não está ativo." : "Nenhum Gestor Comercial tem esta zona: escolha a quem vai a reunião.");
   return { id: u.id, name: u.name };
 }
 
-/** Cria a tarefa na Agenda do G Comercial e a nota na ficha. Devolve o texto para o resumo. */
+/** Cria a tarefa na Agenda do Gestor Comercial e a nota na ficha. Devolve o texto para o resumo. */
 export async function writeFieldMeeting(db: Db, user: PublicUser, companyId: string, m: FieldMeeting, field: { id: string; name: string }, callId?: string) {
   const label = MEETING_MODE[m.mode];
   const desc = [`${label} marcada por ${user.name}`, `Tipologia: ${m.kind}`, `Morada: ${m.address.trim()}`, `Decisor: ${m.decisor.trim()}`, `Contacto direto: ${m.phone.trim()}`, m.note?.trim() && `Nota: ${m.note.trim()}`].filter(Boolean).join(" · ");

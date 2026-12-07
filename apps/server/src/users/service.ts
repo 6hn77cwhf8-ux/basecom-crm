@@ -27,7 +27,7 @@ export async function createUser(db: Db, by: string, input: { name: string; emai
   if (await db.query.users.findFirst({ where: eq(users.email, email) })) throw new AuthError(409, "Já existe um utilizador com este email.");
   const password = tempPassword();
   const [u] = await db.insert(users).values({ name: input.name.trim(), email, role: input.role, fieldSales: input.role === "sales" && !!input.fieldSales, hiredAt: input.hiredAt ?? null, passwordHash: await hashPassword(password) }).returning();
-  await audit(db, by, "utilizador_criado", u!.id, `${input.name} · ${input.role === "sales" && input.fieldSales ? "G Comercial" : ROLE_PT[input.role]}`);
+  await audit(db, by, "utilizador_criado", u!.id, `${input.name} · ${input.role === "sales" && input.fieldSales ? "Gestor Comercial" : ROLE_PT[input.role]}`);
   return { id: u!.id, tempPassword: password };
 }
 
