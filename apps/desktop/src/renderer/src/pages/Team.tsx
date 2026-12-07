@@ -64,7 +64,7 @@ export function Team({ me }: { me: User }) {
                         <input type="file" accept="image/*" style={{ display: "none" }} onChange={(e) => { const f = e.target.files?.[0]; if (f) act(() => resizePhoto(f).then((ph) => api.setPhoto(u.id, ph))); }} />
                       </label>
                     )}
-                    {isAdmin && <button title={u.mobile ? "Assinatura das mensagens" : "Sem assinatura: carregue para preencher"} onClick={() => setSigning(u)} style={{ border: 0, background: "none", padding: 0, fontSize: 12, fontWeight: 500, color: u.mobile ? c.muted : c.brand, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" }}>assinatura</button>}
+                    {isAdmin && u.role !== "lead_loader" && <button title={u.mobile ? "Assinatura das mensagens" : "Sem assinatura: carregue para preencher"} onClick={() => setSigning(u)} style={{ border: 0, background: "none", padding: 0, fontSize: 12, fontWeight: 500, color: u.mobile ? c.muted : c.brand, textDecoration: "underline", cursor: "pointer", fontFamily: "inherit" }}>assinatura</button>}
                   </span>
                 </td>
                 <td style={{ padding: "10px 12px" }}>
@@ -77,12 +77,12 @@ export function Team({ me }: { me: User }) {
                 <td style={{ padding: "10px 12px" }}>{u.email}</td>
                 <td style={{ padding: "10px 12px" }}>{fmtDate(u.hiredAt)}</td>
                 <td style={{ padding: "10px 12px" }}>{!u.active ? <Chip>Inativo</Chip> : u.locked ? <Chip tone="bad">Bloqueado</Chip> : u.mustChangePassword ? <Chip tone="warn">Por ativar</Chip> : <Chip tone="ok">Ativo</Chip>}</td>
-                <td style={{ padding: "10px 12px" }}>{u.totpEnabled ? <Chip tone="ok">Ativa</Chip> : <Chip tone="warn">Por ativar</Chip>}</td>
+                <td style={{ padding: "10px 12px" }}>{u.role === "lead_loader" ? <span title="O Carregador de leads entra sem 2FA: só pode criar empresas novas." style={{ fontSize: 13, color: c.muted }}>Não usa</span> : u.totpEnabled ? <Chip tone="ok">Ativa</Chip> : <Chip tone="warn">Por ativar</Chip>}</td>
                 {isAdmin && (
                   <td style={{ padding: "8px 12px", textAlign: "right", whiteSpace: "nowrap" }}>
                     {u.id !== me.id && <>
                       <button style={{ ...btn, height: 30, fontSize: 12, marginLeft: 6 }} onClick={() => act(async () => { const r = await api.resetPassword(u.id); setSecret({ who: u.name, password: r.tempPassword }); })}>Repor palavra-passe</button>
-                      <button style={{ ...btn, height: 30, fontSize: 12, marginLeft: 6 }} title="Telemóvel perdido ou trocado" onClick={() => act(() => api.resetTotp(u.id))}>Repor 2FA</button>
+                      {u.role !== "lead_loader" && <button style={{ ...btn, height: 30, fontSize: 12, marginLeft: 6 }} title="Telemóvel perdido ou trocado" onClick={() => act(() => api.resetTotp(u.id))}>Repor 2FA</button>}
                       <button style={{ ...btn, height: 30, fontSize: 12, marginLeft: 6 }} onClick={() => act(() => api.updateUser(u.id, { active: !u.active }))}>{u.active ? "Desativar" : "Reativar"}</button>
                     </>}
                   </td>
