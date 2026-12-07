@@ -36,6 +36,8 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
   // 03 dez: empresas com uma tag prioritária (ex.: «Empresa nova» na importação) passam à frente de tudo — incluindo
   // callbacks — para todas as comerciais, seja qual for a campanha em que estão. As tentativas seguintes continuam
   // prioritárias (à hora definida nas regras de tentativas) até haver resultado ou esgotar.
+  // 07/12/2026: as empresas da carteira de um colega não aparecem no Ligar (ficam só para o dono da carteira).
+  const walletOk = sql`(c.owner_id is null or c.owner_id = ${user.id}::uuid)`;
   const prio = (await getSetting(db, "tags")).priorityTags ?? [];
   if (prio.length) {
     const p = await db.execute(sql`update campaign_entries set locked_by = ${user.id}::uuid, locked_until = ${minutes(LOCK_MINUTES)}
@@ -46,6 +48,7 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
           and (e.next_at is null or e.next_at <= now())
           and (e.locked_until is null or e.locked_until < now() or e.locked_by = ${user.id}::uuid)
           and ${callableNow}
+          and ${walletOk}
           and not exists (select 1 from campaign_entries o where o.company_id = e.company_id and o.id <> e.id and o.locked_by <> ${user.id}::uuid and o.locked_until > now())
         -- 03 dez: dentro das prioritárias, o callback (ou follow-up) que já chegou à hora vem primeiro.
         order by (e.locked_by = ${user.id}::uuid and e.locked_until >= now()) desc nulls last,
@@ -79,6 +82,7 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
         and (e.next_at is null or e.next_at <= now())
         and (e.locked_until is null or e.locked_until < now() or e.locked_by = ${user.id}::uuid)
         and ${callableNow}
+        and ${walletOk}
         -- A mesma empresa pode estar em várias campanhas: nunca a dá a duas pessoas ao mesmo tempo.
         and not exists (select 1 from campaign_entries o where o.company_id = e.company_id and o.id <> e.id and o.locked_by <> ${user.id}::uuid and o.locked_until > now())
       order by (e.locked_by = ${user.id}::uuid and e.locked_until >= now()) desc nulls last,

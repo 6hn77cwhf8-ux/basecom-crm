@@ -268,6 +268,20 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
       await db.update(campaignEntries).set({ nextAt: null }).where(inArray(campaignEntries.campaignId, [campaignId, k2.id]));
     }
   });
+  it("Empresa na carteira de um colega não aparece no Ligar; na carteira própria aparece", async () => {
+    const mine = await company(66, 1); const theirs = await company(67, 1);
+    const k = await createCampaign(db, toPublic(admin), { name: `Carteiras ${tag}`, mode: "new", filters: { districts: [district] }, memberIds: [ana.id] });
+    campIds.push(k.id);
+    await db.update(campaignEntries).set({ status: "removed" }).where(and(eq(campaignEntries.campaignId, k.id), sql`${campaignEntries.companyId} not in (${mine}::uuid, ${theirs}::uuid)`));
+    await db.update(companies).set({ ownerId: ana.id }).where(eq(companies.id, mine));
+    await db.update(companies).set({ ownerId: bia.id }).where(eq(companies.id, theirs));
+    const n = await nextEntry(db, toPublic(ana), k.id);
+    expect(n!.company.id).toBe(mine);
+    await skipEntry(db, toPublic(ana), n!.entry.id, "teste carteiras");
+    expect(await nextEntry(db, toPublic(ana), k.id)).toBeNull();
+    await db.update(campaignEntries).set({ status: "removed" }).where(eq(campaignEntries.campaignId, k.id));
+  });
+
   it("Agendar reunião (comercial de rua): campos obrigatórios; só a reunião na Agenda dele, sem mexer na oportunidade nem na carteira", async () => {
     const [rua] = await db.insert(users).values({ name: `0 Rua ${tag}`, email: `rua-d${tag}@basecom.pt`, role: "sales", fieldSales: true, passwordHash: "x", mustChangePassword: false }).returning();
     try {
