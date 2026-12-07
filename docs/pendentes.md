@@ -337,3 +337,12 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - Cria só a tarefa na Agenda do Comercial de rua (Reunião ou Ligar); não mexe na oportunidade nem na carteira. Fica nota no histórico da empresa.
 - 07/12: dá em qualquer chamada e em qualquer fase — botão «Agendar reunião» na ficha, na barra da chamada, no feedback da chamada, no Ligar, na oportunidade e no Em cliente (barra e cartão). Durante a chamada não a termina: o resultado regista-se no fim, como sempre.
 - Hoje vai sempre para o único Comercial de rua ativo. **Por decidir:** quando houver mais do que um, como se escolhe (por zona? escolha na chamada?).
+
+## Comercial de rua — zonas, Ligar e calendário (07/12/2026)
+
+- **Zonas:** na Equipa, cada Comercial de rua tem «zonas» (distritos, concelhos ou localidades, separados por vírgulas). A reunião vai para o da zona da empresa (compara com distrito, concelho e localidade); com mais de um, a janela mostra a escolha. Sem nenhum na zona, pede para escolher.
+- **Ligar:** as empresas da carteira de um colega deixam de aparecer no Ligar (só ao dono da carteira).
+- **Estados e ponto:** o Comercial de rua já tem a barra de estados e o ponto, como os outros.
+- **Calendário:** a Agenda tem «Lista | Calendário» (Dia, Semana, Mês). O Comercial de rua abre no calendário. Arrastar reagenda (pede a justificação); carregar num espaço vazio cria uma tarefa a essa hora. As tarefas não têm duração: no calendário, a Reunião ocupa 1 h e as outras 30 min.
+- **Por decidir:** integração com o Google Calendar (ver resposta ao Leonardo); duração das reuniões; avisos de tempos do Comercial de rua.
+- **Aguarda:** ficheiros RUN antigos (o Leonardo envia mais à frente) para importar o histórico.

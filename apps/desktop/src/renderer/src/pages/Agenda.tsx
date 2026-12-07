@@ -2,13 +2,14 @@ import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatPhone } from "@basecom/shared";
 import { api, type AgendaTask, type Catalogs, type ResultInput, type SearchHit, type User } from "../api";
-import { btn, btnDark, c, card, Chip, ErrorText, Field, input, nameCase, PageHeader, RowMenu, segWrap, TOPBAR_PAGE_ID } from "../ui";
+import { btn, btnDark, c, card, Chip, ErrorText, Field, input, nameCase, PageHeader, RowMenu, segItem, segWrap, TOPBAR_PAGE_ID } from "../ui";
 import { Modal } from "./Wallet";
 import { ResultPanel, type Group } from "./ResultPanel";
 import { useCallEnd } from "./Phone";
 import { DatePicker } from "./DatePicker";
 import { MessageDialog } from "./MessageDialog";
 import { CallFeedback } from "./CallFeedback";
+import { CalendarView, TaskPopover, type CalView } from "./Calendar";
 
 const ORIGIN: Record<string, string> = { call: "da chamada", manual: "manual" };
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
@@ -28,7 +29,13 @@ export function Agenda({ me, onOpenCompany }: { me: User; onOpenCompany: (id: st
   const [who, setWho] = useState(isAdmin ? "" : me.id);
   const [cat, setCat] = useState<Catalogs | null>(null);
   const [error, setError] = useState("");
-  const [dialog, setDialog] = useState<{ kind: "new" } | { kind: "reschedule" | "cancel" | "done" | "message"; t: AgendaTask } | null>(null);
+  const [dialog, setDialog] = useState<{ kind: "new"; at?: Date } | { kind: "reschedule" | "cancel" | "done" | "message"; t: AgendaTask; to?: Date } | null>(null);
+  // 07/12/2026: vista de calendário (Dia / Semana / Mês), como um calendário Google; o Comercial de rua abre nela.
+  const [mode, setMode] = useState<"list" | "calendar">(() => { try { const v = localStorage.getItem("agenda_mode"); if (v === "list" || v === "calendar") return v; } catch { /* sem armazenamento */ } return me.fieldSales ? "calendar" : "list"; });
+  const [calView, setCalView] = useState<CalView>(() => { try { const v = localStorage.getItem("agenda_cal_view"); if (v === "day" || v === "week" || v === "month") return v; } catch { /* sem armazenamento */ } return "week"; });
+  const [pop, setPop] = useState<{ t: AgendaTask; at: { x: number; y: number } } | null>(null);
+  const pick = (m: "list" | "calendar") => { setMode(m); try { localStorage.setItem("agenda_mode", m); } catch { /* sem armazenamento */ } };
+  const pickView = (v: CalView) => { setCalView(v); try { localStorage.setItem("agenda_cal_view", v); } catch { /* sem armazenamento */ } };
   const [calling, setCalling] = useState<{ t: AgendaTask; callId: string; phone: string | null; ended: number | null; group: Group; needsKind: boolean; full?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState("all");
@@ -127,6 +134,10 @@ export function Agenda({ me, onOpenCompany }: { me: User; onOpenCompany: (id: st
             </select>
           </label>
         )}
+        <div role="group" aria-label="Vista da Agenda" style={segWrap}>
+          <button aria-pressed={mode === "list"} style={segItem(mode === "list")} onClick={() => pick("list")}>Lista</button>
+          <button aria-pressed={mode === "calendar"} style={segItem(mode === "calendar")} onClick={() => pick("calendar")}>Calendário</button>
+        </div>
         <button style={{ ...btnDark, height: 36 }} onClick={() => setDialog({ kind: "new" })}>+ Nova tarefa</button>
       </>, slot)}
       <div>
@@ -134,6 +145,10 @@ export function Agenda({ me, onOpenCompany }: { me: User; onOpenCompany: (id: st
         <span style={{ fontSize: 15, color: c.muted }}>{total} tarefa{total === 1 ? "" : "s"}{lateN ? ` · ${lateN} atrasada${lateN === 1 ? "" : "s"}` : ""}</span>
       </div>
       <ErrorText>{error}</ErrorText>
+      {mode === "calendar" ? (
+        <CalendarView rows={rows ?? []} view={calView} onView={pickView} showOwner={isAdmin && !who}
+          onOpen={(t, at) => setPop({ t, at })} onMove={(t, to) => setDialog({ kind: "reschedule", t, to })} onNew={(at) => setDialog({ kind: "new", at })} />
+      ) : (
       <div style={{ display: "grid", gridTemplateColumns: "240px minmax(0, 1fr)", gap: 32, alignItems: "start" }}>
         <nav aria-label="Filtro" style={{ ...card, padding: 10, display: "flex", flexDirection: "column", gap: 2 }}>
           {([["all", "Todas", total, c.button], ...groups.map(([t, l, late], i) => [t, t, l.length, late ? c.danger : i === 1 ? c.accent : c.faint])] as [string, string, number, string][]).map(([id, label, n, col]) => (
@@ -174,19 +189,25 @@ export function Agenda({ me, onOpenCompany }: { me: User; onOpenCompany: (id: st
           ))}
         </div>
       </div>
+      )}
+      {pop && <TaskPopover t={pop.t} at={pop.at} mine={pop.t.assignedTo === me.id} onClose={() => setPop(null)} actions={{
+        call: () => { setPop(null); startCall(pop.t); }, sheet: () => { setPop(null); onOpenCompany(pop.t.companyId); },
+        reschedule: () => { setPop(null); setDialog({ kind: "reschedule", t: pop.t }); }, done: () => { setPop(null); setDialog({ kind: "done", t: pop.t }); },
+        cancel: () => { setPop(null); setDialog({ kind: "cancel", t: pop.t }); }, message: () => { setPop(null); setDialog({ kind: "message", t: pop.t }); },
+      }} />}
       {dialog?.kind === "message" && <MessageDialog companyId={dialog.t.companyId} me={me} initialTemplate={dialog.t.type === "Pedir documentos" ? "docs_reminder" : undefined} onClose={() => setDialog(null)} />}
-      {dialog?.kind === "reschedule" && <Reschedule t={dialog.t} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
+      {dialog?.kind === "reschedule" && <Reschedule t={dialog.t} to={dialog.to} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
       {dialog?.kind === "done" && <DoneTask t={dialog.t} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
       {dialog?.kind === "cancel" && <CancelTask t={dialog.t} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
-      {dialog?.kind === "new" && cat && <NewTask types={cat.catalogs.taskTypes} me={me} people={people} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
+      {dialog?.kind === "new" && cat && <NewTask types={cat.catalogs.taskTypes} me={me} people={people} initialAt={dialog.at} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
     </>
   );
 }
 
 const small = { ...btn, height: 32, fontSize: 13, padding: "0 12px" };
 
-function Reschedule({ t, onClose, onDone }: { t: AgendaTask; onClose: () => void; onDone: () => void }) {
-  const [at, setAt] = useState(localInput(new Date(Math.max(Date.now(), new Date(t.dueAt).getTime()) + 86400_000)));
+function Reschedule({ t, to, onClose, onDone }: { t: AgendaTask; to?: Date; onClose: () => void; onDone: () => void }) {
+  const [at, setAt] = useState(localInput(to ?? new Date(Math.max(Date.now(), new Date(t.dueAt).getTime()) + 86400_000)));
   const [reason, setReason] = useState("");
   const [err, setErr] = useState("");
   return (
@@ -239,12 +260,12 @@ function CancelTask({ t, onClose, onDone }: { t: AgendaTask; onClose: () => void
   );
 }
 
-export function NewTask({ types, me, people, onClose, onDone }: { types: string[]; me: User; people: { id: string; name: string }[]; onClose: () => void; onDone: () => void }) {
+export function NewTask({ types, me, people, initialAt, onClose, onDone }: { types: string[]; me: User; people: { id: string; name: string }[]; initialAt?: Date; onClose: () => void; onDone: () => void }) {
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [company, setCompany] = useState<SearchHit | null>(null);
   const [type, setType] = useState(types[0] ?? "Ligar");
-  const [at, setAt] = useState(localInput(new Date(Date.now() + 3600_000)));
+  const [at, setAt] = useState(localInput(initialAt ?? new Date(Date.now() + 3600_000)));
   const [description, setDescription] = useState("");
   const [assignedTo, setAssignedTo] = useState(me.id);
   const [err, setErr] = useState("");
