@@ -296,12 +296,17 @@ function OppPanel({ o, photo, actions, onClose, autoCall, onCalled }: { o: Oppor
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [rev, setRev] = useState(0);
   const [calling, setCalling] = useState(!!autoCall);
+  // «Ver ficha» com o painel aberto (por exemplo durante a chamada): o painel passa para trás da ficha
+  // e volta à frente quando a ficha fecha. A chamada continua.
+  const [behind, setBehind] = useState(false);
   useEffect(() => { if (autoCall) setCalling(true); }, [autoCall]);
   useEffect(() => { api.company(o.companyId).then((d) => setNotes(d.notes.slice(0, 8))).catch(() => setNotes([])); }, [o.companyId, o.stage, rev]);
   // Durante a chamada (e na nota de feedback) o painel não fecha com Escape nem com um clique fora.
   const callingRef = useRef(calling); callingRef.current = calling;
+  const behindRef = useRef(behind); behindRef.current = behind;
   const safeClose = () => { if (!callingRef.current) onClose(); };
-  useEffect(() => { const esc = (e: KeyboardEvent) => { if (e.key === "Escape") safeClose(); }; window.addEventListener("keydown", esc); return () => window.removeEventListener("keydown", esc); }, []);
+  // Com a ficha aberta por cima, o Escape fecha só a ficha.
+  useEffect(() => { const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !behindRef.current) safeClose(); }; window.addEventListener("keydown", esc); return () => window.removeEventListener("keydown", esc); }, []);
   const idx = OPEN.findIndex((s) => s.id === o.stage);
   const row = (k: string, v: ReactNode, i: number) => (
     <div key={k} style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "12px 0", borderTop: i ? `1px solid ${c.line}` : "none", fontSize: 14 }}>
@@ -313,7 +318,7 @@ function OppPanel({ o, photo, actions, onClose, autoCall, onCalled }: { o: Oppor
     <button onClick={fn} style={{ ...(primary ? btnDark : btn), display: "inline-flex", alignItems: "center", gap: 8 }}><Ico d={ICON[key]} />{label}</button>
   );
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={`Oportunidade · ${o.company}`} onClick={safeClose} style={{ position: "fixed", inset: 0, zIndex: 65, background: "rgba(0,0,0,0.28)", display: "flex", justifyContent: "flex-end" }}>
+    <div role="dialog" aria-modal="true" aria-label={`Oportunidade · ${o.company}`} onClick={safeClose} onMouseDown={() => setBehind(false)} style={{ position: "fixed", inset: 0, zIndex: behind ? 45 : 65, background: "rgba(0,0,0,0.28)", display: "flex", justifyContent: "flex-end" }}>
       <aside onClick={(e) => e.stopPropagation()} style={{ width: 640, maxWidth: "94vw", height: "100%", background: c.card, boxShadow: c.shadow, padding: "22px 30px 24px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 18, overflow: "auto" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <button onClick={safeClose} disabled={calling} style={{ ...btnLink, fontSize: 15, display: "inline-flex", alignItems: "center", gap: 6 }}>‹ Oportunidades</button>
@@ -337,7 +342,7 @@ function OppPanel({ o, photo, actions, onClose, autoCall, onCalled }: { o: Oppor
           {pillBtn("activity", "Registar atividade", actions.activity, true)}
           {pillBtn("client", "Em cliente", actions.client)}
           {!calling && pillBtn("call", "Ligar", () => setCalling(true))}
-          {pillBtn("sheet", "Ver ficha", actions.sheet)}
+          {pillBtn("sheet", "Ver ficha", () => { setBehind(true); actions.sheet(); })}
         </div>
         {calling && <OppCall o={o} actions={actions} onDone={() => { setCalling(false); setRev((x) => x + 1); onCalled(); }} />}
         <div style={{ display: "grid", gridTemplateColumns: types.length ? "1fr 1fr" : "1fr", gap: 16 }}>
