@@ -311,6 +311,6 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - Pedido do Leonardo: um acesso «Comercial de rua», sem o Ligar automático.
 - É um Comercial em tudo (Oportunidades, Agenda, Carteira, Empresas, Vendas, Pendências, Comissões, mesma visibilidade e 2FA), mas sem o ecrã «Ligar». O servidor recusa-lhe o Ligar automático e não lhe pode ser atribuída campanha do Ligar.
 - Entra em Oportunidades. Não é mandado de volta ao Ligar quando está parado.
-- Pode ligar pela ficha da empresa, como os outros.
+- **Liga na mesma** (pedido do Leonardo): botão «Ligar» na ficha e nos contactos, pela app BASECOM do telemóvel, com o registo do resultado. Chamadas a entrar: abre a janela da chamada com a empresa (não o script do Ligar).
 - Escolhe-se em Equipa › Perfil «Comercial de rua» (também ao criar um utilizador).
 - Por confirmar: barra de estados e ponto (A trabalhar, Office, Intervalo, Em cliente) e chamadas a entrar pelo telemóvel; por agora fica igual ao Comercial, menos as chamadas a entrar, que vivem no ecrã Ligar.

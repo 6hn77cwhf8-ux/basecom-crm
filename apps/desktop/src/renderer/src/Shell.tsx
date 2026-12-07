@@ -148,7 +148,7 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
       </nav>
       {/* Menu recolhido: o espaço que ficava com os nomes do menu mostra «O meu dia». */}
       {!open && <MyDayPanel onAgenda={() => onNavigate("agenda")} onOpps={() => onNavigate("oportunidades")} onOpenCompany={onOpenCompany} />}
-      <IncomingBanner onOpenCompany={onOpenCompany} bigScript={user.role !== "admin"} />
+      <IncomingBanner onOpenCompany={onOpenCompany} bigScript={user.role !== "admin" && !user.fieldSales} />
       <TaskBanner due={due} onOpenCompany={onOpenCompany} />
       <ShellUpdateNote />
       {user.role !== "sales" && <HelpAlerts onOpenCompany={onOpenCompany} />}
