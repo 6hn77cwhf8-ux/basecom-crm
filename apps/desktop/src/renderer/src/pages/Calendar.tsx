@@ -4,7 +4,7 @@ import type { AgendaTask } from "../api";
 import { btn, btnDark, c, nameCase, segItem, segWrap } from "../ui";
 
 /**
- * Calendário da Agenda (07/12/2026, pedido para o Comercial de rua): vistas Dia, Semana e Mês, como um calendário Google.
+ * Calendário da Agenda (07/12/2026, pedido para o G Comercial): vistas Dia, Semana e Mês, como um calendário Google.
  * Mostra as tarefas por fazer; carregar num espaço vazio cria uma tarefa a essa hora; arrastar uma tarefa reagenda-a
  * (pede a justificação, como na lista). As tarefas não têm duração: a Reunião ocupa 1 hora e as outras 30 minutos.
  */

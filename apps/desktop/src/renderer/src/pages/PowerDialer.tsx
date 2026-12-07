@@ -459,7 +459,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
               </div>
               <span style={{ display: "flex", gap: 16, alignItems: "center", marginTop: 8 }}>
                 <button style={{ ...btnLink, fontSize: 15 }} onClick={() => onOpenCompany(cur.company.id)}>Ver ficha completa</button>
-                <button style={{ ...btnLink, fontSize: 15 }} title="Reunião ou pedido para ligar, na Agenda do Comercial de rua" onClick={() => setMeeting(true)}>Agendar reunião</button>
+                <button style={{ ...btnLink, fontSize: 15 }} title="Reunião ou pedido para ligar, na Agenda do G Comercial" onClick={() => setMeeting(true)}>Agendar reunião</button>
               </span>
               {meeting && <FieldMeetingDialog companyId={cur.company.id} company={nameCase(cur.company.name)} phone={cur.phone ? formatPhone(cur.phone.value) : undefined}
                 decisor={decisor ? `${decisor.salutation ? decisor.salutation + " " : ""}${decisor.name}` : undefined} callId={phase === "ready" || phase === "loading" ? undefined : callId ?? undefined} onClose={() => setMeeting(false)} />}

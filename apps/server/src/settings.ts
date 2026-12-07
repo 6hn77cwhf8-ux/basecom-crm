@@ -167,8 +167,10 @@ export async function getSetting<K extends SettingKey>(db: Db, key: K): Promise<
   // Resultados novos (ex.: «Agendar reunião», 07/12/2026) aparecem também nos catálogos já gravados.
   if (key === "catalogs") {
     const c = v as SettingValue<"catalogs">;
-    const missing = DEFAULT_OUTCOMES.filter((d) => !c.outcomes.some((o) => o.id === d.id));
-    if (missing.length) return { ...c, outcomes: [...c.outcomes, ...missing] } as SettingValue<K>;
+    // 07/12/2026: «comercial de rua» passou a «G Comercial» (o nome antigo gravado também muda).
+    const outcomes = c.outcomes.map((o) => (o.id === "field_meeting" && o.label === "Agendar reunião (comercial de rua)" ? { ...o, label: "Agendar reunião (G Comercial)" } : o));
+    const missing = DEFAULT_OUTCOMES.filter((d) => !outcomes.some((o) => o.id === d.id));
+    if (missing.length || outcomes.some((o, i) => o !== c.outcomes[i])) return { ...c, outcomes: [...outcomes, ...missing] } as SettingValue<K>;
   }
   return v;
 }

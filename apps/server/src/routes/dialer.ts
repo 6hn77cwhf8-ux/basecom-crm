@@ -18,8 +18,8 @@ export async function dialerRoutes(app: FastifyInstance, opts: { db: Db }) {
   const meetingSchema = z.object({ mode: z.enum(["meeting", "call"]), at: instant, address: z.string().trim().max(300), decisor: z.string().trim().max(120), phone: z.string().trim().max(40), kind: z.enum(["NC", "NN", "FC"]), note: z.string().max(1000).optional(), userId: z.string().uuid().optional() });
 
   const admin = { preHandler: requireAuth(db, ["admin"]) };
-  // Comercial de rua (07/12/2026): sem o Ligar automático. Liga pela ficha da empresa como os outros.
-  const dialer = { preHandler: [requireAuth(db), async (req: { user?: { fieldSales?: boolean } }) => { if (req.user?.fieldSales) throw new AuthError(403, "O Comercial de rua não usa o Ligar automático."); }] };
+  // G Comercial (07/12/2026): sem o Ligar automático. Liga pela ficha da empresa como os outros.
+  const dialer = { preHandler: [requireAuth(db), async (req: { user?: { fieldSales?: boolean } }) => { if (req.user?.fieldSales) throw new AuthError(403, "O G Comercial não usa o Ligar automático."); }] };
   app.get("/dialer/my-campaign", dialer, async (req) => ({ campaignId: await myDialerCampaign(db, req.user!) }));
   app.get("/dialer/assignments", admin, async () => ({ users: await dialerAssignments(db) }));
   app.put("/users/:id/dialer-campaign", admin, async (req) => {
@@ -64,7 +64,7 @@ export async function dialerRoutes(app: FastifyInstance, opts: { db: Db }) {
     }).parse(req.body);
     return saveResult(db, req.user!, id.parse(req.params).id, b);
   });
-  // 07/12/2026: «Agendar reunião (comercial de rua)» em qualquer fase (ficha, chamada, oportunidade, Em cliente).
+  // 07/12/2026: «Agendar reunião (G Comercial)» em qualquer fase (ficha, chamada, oportunidade, Em cliente).
   app.get("/companies/:id/field-sales", any, async (req) => {
     const companyId = id.parse(req.params).id;
     await assertCanOpenCompany(db, req.user!, companyId);

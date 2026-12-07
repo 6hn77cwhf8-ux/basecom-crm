@@ -6,7 +6,7 @@ import { AuthError, hashPassword } from "../auth/service.js";
 
 export type Role = "admin" | "team_lead" | "sales" | "lead_loader";
 const tempPassword = () => randomBytes(9).toString("base64url");
-const ROLE_PT: Record<Role, string> = { admin: "Administrador", team_lead: "Chefe de Equipa", sales: "Comercial", lead_loader: "Carregador de leads" };
+const ROLE_PT: Record<Role, string> = { admin: "Administrador", team_lead: "Chefe de Equipa", sales: "GC - Atendimento", lead_loader: "Carregador de leads" };
 
 async function audit(db: Db, by: string, action: string, targetId: string, details?: string) {
   await db.insert(auditLog).values({ userId: by, action, entity: "user", entityId: targetId, details });
@@ -27,7 +27,7 @@ export async function createUser(db: Db, by: string, input: { name: string; emai
   if (await db.query.users.findFirst({ where: eq(users.email, email) })) throw new AuthError(409, "Já existe um utilizador com este email.");
   const password = tempPassword();
   const [u] = await db.insert(users).values({ name: input.name.trim(), email, role: input.role, fieldSales: input.role === "sales" && !!input.fieldSales, hiredAt: input.hiredAt ?? null, passwordHash: await hashPassword(password) }).returning();
-  await audit(db, by, "utilizador_criado", u!.id, `${input.name} · ${input.role === "sales" && input.fieldSales ? "Comercial de rua" : ROLE_PT[input.role]}`);
+  await audit(db, by, "utilizador_criado", u!.id, `${input.name} · ${input.role === "sales" && input.fieldSales ? "G Comercial" : ROLE_PT[input.role]}`);
   return { id: u!.id, tempPassword: password };
 }
 

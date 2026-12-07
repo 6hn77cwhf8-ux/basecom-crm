@@ -114,7 +114,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
                 : <button style={{ ...btnDark, height: 40 }} disabled>Ligar</button>}
               <button style={{ ...btn, height: 40, fontSize: 15 }} onClick={() => setDialog("opp")}>+ Nova oportunidade</button>
               <button style={{ ...btn, height: 40, fontSize: 15 }} onClick={() => setDialog("message")}>Mensagem</button>
-              <button style={{ ...btn, height: 40, fontSize: 15 }} title="Reunião ou pedido para ligar, na Agenda do Comercial de rua" onClick={() => setDialog("meeting")}>Agendar reunião</button>
+              <button style={{ ...btn, height: 40, fontSize: 15 }} title="Reunião ou pedido para ligar, na Agenda do G Comercial" onClick={() => setDialog("meeting")}>Agendar reunião</button>
               <button style={{ ...btn, height: 40, fontSize: 15 }} disabled title={later}>Nova solicitação</button>
               <RowMenu label={co.name} items={[
                 ...(me.role === "admin" ? [["Transferir carteira", () => setDialog("transfer")] as [string, () => void]] : []),

@@ -1,4 +1,4 @@
-/** Perfil «Comercial de rua» (07/12/2026): Comercial sem o Ligar automático. */
+/** Perfil «G Comercial» (07/12/2026): Comercial sem o Ligar automático. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { createDb } from "../db/client.js";
@@ -9,7 +9,7 @@ import { newToken } from "./crypto.js";
 const url = process.env.DATABASE_URL;
 const KEY = Buffer.alloc(32, 7).toString("base64");
 
-describe.skipIf(!url)("Comercial de rua", () => {
+describe.skipIf(!url)("G Comercial", () => {
   const { db, pool } = createDb(url ?? "postgres://x@localhost/x");
   const app = buildApp({ db, encryptionKey: KEY });
   const email = `rua-${String(Date.now()).slice(-6)}@basecom.pt`;

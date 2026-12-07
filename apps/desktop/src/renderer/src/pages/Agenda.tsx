@@ -30,7 +30,7 @@ export function Agenda({ me, onOpenCompany }: { me: User; onOpenCompany: (id: st
   const [cat, setCat] = useState<Catalogs | null>(null);
   const [error, setError] = useState("");
   const [dialog, setDialog] = useState<{ kind: "new"; at?: Date } | { kind: "reschedule" | "cancel" | "done" | "message"; t: AgendaTask; to?: Date } | null>(null);
-  // 07/12/2026: vista de calendário (Dia / Semana / Mês), como um calendário Google; o Comercial de rua abre nela.
+  // 07/12/2026: vista de calendário (Dia / Semana / Mês), como um calendário Google; o G Comercial abre nela.
   const [mode, setMode] = useState<"list" | "calendar">(() => { try { const v = localStorage.getItem("agenda_mode"); if (v === "list" || v === "calendar") return v; } catch { /* sem armazenamento */ } return me.fieldSales ? "calendar" : "list"; });
   const [calView, setCalView] = useState<CalView>(() => { try { const v = localStorage.getItem("agenda_cal_view"); if (v === "day" || v === "week" || v === "month") return v; } catch { /* sem armazenamento */ } return "week"; });
   const [pop, setPop] = useState<{ t: AgendaTask; at: { x: number; y: number } } | null>(null);

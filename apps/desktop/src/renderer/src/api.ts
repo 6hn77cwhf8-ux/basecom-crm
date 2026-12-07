@@ -102,7 +102,7 @@ export type DialerEntry = {
   firstNoAnswer?: boolean;
 };
 export type ResultInput = { outcomeId: string; reasonId?: string; comment?: string; date?: string; at?: string; forMe?: boolean; nextAction?: string; services?: string; decisorName?: string; competitor?: { operator?: string; renewalDate?: string; text?: string }; walletKind?: "NC" | "FC" | "NN"; followUp?: "call" | "sms" | "email" | "whatsapp"; newDecisor?: { salutation?: string | null; name: string }; opCode?: string; saleTypes?: Partial<Record<"NN" | "FID" | "XSell" | "Upsell", number>>; l2b?: L2BInput; meeting?: FieldMeeting };
-/** 07/12/2026: «Agendar reunião (comercial de rua)». */
+/** 07/12/2026: «Agendar reunião (G Comercial)». */
 export type FieldMeeting = { mode: "meeting" | "call"; at: string; address: string; decisor: string; phone: string; kind: "NC" | "NN" | "FC"; note?: string; userId?: string };
 export type FieldSalesList = { users: { id: string; name: string; zones: string[] }[]; suggestedId: string | null };
 export type Task = { id: string; type: string; dueAt: string; description: string | null; companyId: string; company: string; nif: string; status: string };
@@ -175,10 +175,10 @@ const qs = (o: Record<string, unknown>) => {
   return s ? `?${s}` : "";
 };
 
-export const ROLE_LABEL: Record<Role, string> = { admin: "Administrador", team_lead: "Chefe de Equipa", sales: "Comercial", lead_loader: "Carregador de leads" };
-/** Perfis como aparecem no ecrã: o Comercial de rua é um Comercial sem o Ligar automático (07/12/2026). */
+export const ROLE_LABEL: Record<Role, string> = { admin: "Administrador", team_lead: "Chefe de Equipa", sales: "GC - Atendimento", lead_loader: "Carregador de leads" };
+/** Perfis como aparecem no ecrã: o G Comercial é um Comercial sem o Ligar automático (07/12/2026). */
 export type Profile = Role | "field_sales";
-export const PROFILE_LABEL: Record<Profile, string> = { admin: "Administrador", team_lead: "Chefe de Equipa", sales: "Comercial", field_sales: "Comercial de rua", lead_loader: "Carregador de leads" };
+export const PROFILE_LABEL: Record<Profile, string> = { admin: "Administrador", team_lead: "Chefe de Equipa", sales: "GC - Atendimento", field_sales: "G Comercial", lead_loader: "Carregador de leads" };
 export const profileOf = (u: { role: Role; fieldSales?: boolean }): Profile => (u.role === "sales" && u.fieldSales ? "field_sales" : u.role);
 export const profilePatch = (p: Profile): { role: Role; fieldSales: boolean } => (p === "field_sales" ? { role: "sales", fieldSales: true } : { role: p, fieldSales: false });
 export type LoginStep =
