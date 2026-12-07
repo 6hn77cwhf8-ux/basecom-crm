@@ -7,3 +7,4 @@ export * from "./ponto.js";
 export * from "./points.js";
 export * from "./messages.js";
 export * from "./tags.js";
+export * from "./sales.js";
