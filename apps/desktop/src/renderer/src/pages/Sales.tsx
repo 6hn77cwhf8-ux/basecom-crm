@@ -287,22 +287,21 @@ export function Pendencies({ me, onOpenCompany }: { me: User; onOpenCompany: (id
           <span style={{ fontSize: 13, color: c.muted }}>{shown.length} resultados</span>
         </div>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-          <thead><tr><th style={th}>Empresa</th><th style={th}>Linha bloqueada</th><th style={th}>Tipo de pendência</th><th style={th}>Detalhe</th><th style={th}>Aberta</th><th style={th}>Prazo</th><th style={th}>Estado</th><th style={th}>Comercial</th><th style={th} /></tr></thead>
+          <thead><tr><th style={th}>Empresa</th><th style={th}>Linha bloqueada</th><th style={th}>Tipo de pendência</th><th style={th}>Detalhe</th><th style={th}>Prazo</th><th style={th}>Estado</th><th style={th}>Comercial</th><th style={th} /></tr></thead>
           <tbody>
             {shown.map((p) => (
               <tr key={p.id}>
-                <td style={{ ...td, minWidth: 170 }}><button style={{ ...btnLink, color: c.ink, fontWeight: 700, textAlign: "left" }} onClick={() => onOpenCompany(p.companyId)}>{nameCase(p.company)}</button></td>
-                <td style={td}>{p.kind} · {lineLabel(p)}</td>
-                <td style={td}>{p.typeLabel}</td>
-                <td style={{ ...td, color: c.muted, minWidth: 200, maxWidth: 280 }}>{p.extState ? `Estado ${p.extState} · ${p.extNetwork}` : p.detail ?? "—"}{p.resolution && <div style={{ color: c.ok }}>{p.resolution}</div>}</td>
-                <td style={td}>{fmtDate(p.openedOn)}</td>
-                <td style={td}>{p.dueOn ? fmtDate(p.dueOn) : "Próximo slot"}</td>
+                <td style={{ ...td, minWidth: 140, maxWidth: 200 }}><button style={{ ...btnLink, color: c.ink, fontWeight: 700, textAlign: "left" }} onClick={() => onOpenCompany(p.companyId)}>{nameCase(p.company)}</button></td>
+                <td style={{ ...td, maxWidth: 170 }}>{p.kind} · {lineLabel(p)}</td>
+                <td style={{ ...td, maxWidth: 200 }}>{p.typeLabel}</td>
+                <td style={{ ...td, color: c.muted, minWidth: 150, maxWidth: 220 }}>{p.extState ? `Estado ${p.extState} · ${p.extNetwork}` : p.detail ?? "—"}{p.resolution && <div style={{ color: c.ok }}>{p.resolution}</div>}</td>
+                <td style={{ ...td, whiteSpace: "nowrap" }}>{p.dueOn ? fmtDate(p.dueOn) : "Próximo slot"}<div style={{ fontSize: 12, color: c.muted }}>aberta a {fmtDate(p.openedOn)}</div></td>
                 <td style={td}><Chip tone={DEADLINE[p.deadline][1]}>{DEADLINE[p.deadline][0]}</Chip></td>
-                <td style={td}>{p.owner}</td>
-                <td style={td}>{p.status === "open" && <button style={{ ...btn, height: 30, fontSize: 12.5 }} onClick={() => { setText(""); setResolve(p); }}>Resolver</button>}</td>
+                <td style={{ ...td, whiteSpace: "nowrap" }}>{p.owner}</td>
+                <td style={{ ...td, paddingRight: 18 }}>{p.status === "open" && <button style={{ ...btn, height: 30, fontSize: 12.5 }} onClick={() => { setText(""); setResolve(p); }}>Resolver</button>}</td>
               </tr>
             ))}
-            {!shown.length && <tr><td style={{ ...td, color: c.muted, textAlign: "center", padding: 28 }} colSpan={9}>{rows ? "Sem pendências." : "A carregar…"}</td></tr>}
+            {!shown.length && <tr><td style={{ ...td, color: c.muted, textAlign: "center", padding: 28 }} colSpan={8}>{rows ? "Sem pendências." : "A carregar…"}</td></tr>}
           </tbody>
         </table>
       </section>
