@@ -56,6 +56,12 @@ export type Reason = { id: string; label: string; effect: "cooldown" | "loyalty_
 export type L2BInput = { monthly?: number; contractMonths?: number; monthsLeft?: number };
 /** «Guardar e fechar» do Em cliente (17 nov): tipos e valor; na proposta, canal, próxima ação e data. */
 export type CloseClient = { saleTypes: Partial<Record<"NN" | "FID" | "XSell" | "Upsell", number>>; channel?: string; followUp?: "call" | "sms" | "email" | "whatsapp"; at?: string; comment?: string; l2b?: L2BInput };
+export type CallLogRow = {
+  id: string; dir: "out" | "in"; at: string; number: string | null; userId: string; user: string;
+  companyId: string | null; company: string | null; nif: string | null; companies: { id: string; name: string; nif: string }[];
+  source: string | null; campaign: string | null; contact: string | null; outcomeId: string | null;
+  answered: boolean | null; durationSeconds: number | null; missed: boolean; returnedAt: string | null;
+};
 export type ReceivedCall = { id: string; number: string; ringingAt: string; answered: boolean | null; durationSeconds: number | null; endedAt: string | null; returned: boolean; missed: boolean; companies: { id: string; name: string; nif: string }[] };
 export type NewCompany = {
   nif: string; name: string; kind: "NN" | "NC" | "FC"; phones?: string[]; email?: string | null; decisor?: string | null;
@@ -299,8 +305,9 @@ export const api = {
   phoneAnswer: () => call<{ ok: boolean; id?: string }>("/phone/answer", { method: "POST", body: "{}" }),
   phoneCommand: (id: string) => call<{ status: string; error: string | null }>(`/phone/command/${id}`),
   phoneMute: (on: boolean) => call<{ ok: boolean; on: boolean }>("/phone/mute", { method: "POST", body: JSON.stringify({ on }) }),
+  callLog: (q: { days?: number; ownerId?: string } = {}) => call<{ calls: CallLogRow[] }>(`/call-log?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null && v !== "").map(([k, v]) => [k, String(v)]))}`).then((r) => r.calls),
   receivedCalls: () => call<{ calls: ReceivedCall[] }>("/phone/received").then((r) => r.calls),
-  badges: () => call<{ agenda: number; novos: number; oportunidades: number }>("/me/badges"),
+  badges: () => call<{ agenda: number; recebidas: number; oportunidades: number; pendencias: number }>("/me/badges"),
   discardCall: (id: string) => call<{ ok: boolean }>(`/calls/${id}/discard`, { method: "POST", body: "{}" }),
   formerClient: (id: string, reason: string) => call<{ left: string[]; joined: string[] }>(`/companies/${id}/former-client`, { method: "POST", body: JSON.stringify({ reason }) }),
   editL2B: (id: string, b: { l2bMonthly?: number | null; loyaltyMonths?: number | null }) => call<{ left: string[]; joined: string[] }>(`/companies/${id}/l2b`, { method: "PATCH", body: JSON.stringify(b) }),

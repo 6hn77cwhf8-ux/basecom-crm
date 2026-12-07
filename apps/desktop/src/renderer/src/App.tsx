@@ -11,7 +11,7 @@ import { Companies } from "./pages/Companies";
 import { CompanyDrawer } from "./pages/CompanyDrawer";
 import { ImportWizard } from "./pages/ImportWizard";
 import { PowerDialer } from "./pages/PowerDialer";
-import { Received } from "./pages/Received";
+import { CallLog } from "./pages/CallLog";
 import { Agenda } from "./pages/Agenda";
 import { Opportunities } from "./pages/Opportunities";
 import { Carteira } from "./pages/Carteira";
@@ -97,7 +97,7 @@ export function App() {
         : page === "atuais" ? <Companies key="ca" me={user} onOpen={setCompanyId} onImport={() => undefined} preset={{ accountType: "client", title: "Clientes atuais", subtitle: "Empresas clientes NOS" }} />
         : page === "painel" ? <Resumo me={user} onOpenCompany={setCompanyId} onNavigate={(p) => setPage(p)} />
         : page === "novos" ? null
-        : page === "recebidas" ? <Received me={user} onOpenCompany={setCompanyId} />
+        : page === "recebidas" ? <CallLog me={user} onOpenCompany={setCompanyId} />
         : page === "agenda" ? <Agenda me={user} onOpenCompany={setCompanyId} />
         : page === "carteira" ? <Carteira me={user} onOpenCompany={setCompanyId} />
         : page === "oportunidades" ? <Opportunities me={user} onOpenCompany={setCompanyId} />

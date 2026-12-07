@@ -241,7 +241,7 @@ Decidido pelo Claude (o Leonardo pediu para responder às perguntas):
 - Programa do computador 0.16 (instalador novo): caixas por cima de tudo e ecrã proporcional só funcionam depois de reinstalar em cada computador. No navegador e no programa antigo tudo o resto funciona.
 - Por confirmar no uso real: caixas por cima de tudo em Windows e Mac; som dos avisos; recusas deixam de voltar a cair.
 
-## Registo de chamadas (05/12/2026 · decidido · entra na PRÓXIMA atualização)
+## Registo de chamadas (05/12/2026 · decidido · construído a 07/12/2026, entra na próxima atualização)
 Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - **Substitui «Chamadas recebidas».** Um só ecrã com as chamadas feitas (`calls`), as recebidas e as perdidas (`incoming_calls`). Não é preciso tabela nova: o servidor junta as duas (`GET /call-log`).
 - Ícones: ↗ verde feita e atendida · ↗ cinzento feita e não atendida · ↙ azul recebida · ↙ vermelho perdida.
@@ -252,6 +252,12 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - **Perdida → «Por retribuir»** até alguém da empresa ligar para esse número. Depois passa a «Retribuída HH:MM».
 - **Quem vê:** a mesma regra dos tempos. O comercial vê as suas chamadas, o Chefe de Equipa vê as da equipa e o Administrador vê tudo.
 - Maqueta aprovada: dados inventados, 05/12/2026.
+
+## Avisos de prazo das pendências (07/12/2026 · decidido · construído)
+- No sino do CRM. O comercial é avisado na véspera (1 dia útil antes, configurável em Configurações › Vendas › Regras) e no próprio dia.
+- Fora de prazo: avisa o comercial e o Administrador (uma só vez por pendência).
+- O menu «Pendências» mostra o número de pendências abertas, como notificação.
+- «Próximo slot» (sem prazo) não avisa. Os dias úteis ainda não descontam feriados.
 
 ## Arranque B — Vendas (05/12/2026 · decidido, em construção)
 - **Ordem:** primeiro as Vendas (registar a venda, Vendas e ativações, Pendências e Solicitações). A seguir, os ficheiros NOS (export de processos 1870 e RUN/CB) e depois as comissões e os painéis.

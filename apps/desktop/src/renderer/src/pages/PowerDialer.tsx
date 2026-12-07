@@ -296,7 +296,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
           {list.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
         </select>
         {campaign && <span style={{ fontSize: 13, color: c.muted }}>{campaign.dialMode === "preview" ? "Preview" : "Power Dialer"} · {count} feitas nesta sessão · {campaign.ready} prontas de {campaign.pending}</span>}
-        {onReceived && <button onClick={onReceived} style={{ ...btnLink, fontSize: 13 }}>Chamadas recebidas</button>}
+        {onReceived && <button onClick={onReceived} style={{ ...btnLink, fontSize: 13 }}>Registo de chamadas</button>}
         <span style={{ flex: 1 }} />
         {/* Design v2: o seletor de estado fica na barra de topo (o Ligar põe lá o seu, ligado à chamada). */}
         {active && topSlot && createPortal(<WorkStates key={wsKey} role={me.role} disabled={phase === "calling" || phase === "result" || phase === "review"} onChange={(d) => { setWorking(d.state === null || d.state === "working" || d.state === "switch"); setClient(d.client); }} />, topSlot)}
