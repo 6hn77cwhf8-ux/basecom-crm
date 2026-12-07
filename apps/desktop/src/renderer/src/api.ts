@@ -18,8 +18,8 @@ export type ToRegister = { id: string; nosOp: string | null; closedAt: string; s
 export type Pendency = { id: string; typeId: string; typeLabel: string; detail: string | null; extState: string | null; extNetwork: string | null; openedOn: string; dueOn: string | null; status: "open" | "resolved"; resolution: string | null; resolvedAt: string | null; ownerId: string; owner: string; companyId: string; company: string; nif: string; lineId: string; kind: string; productName: string; option: string | null; quantity: number; deadline: "ok" | "soon" | "late" | "slot" | "resolved" };
 
 export type Role = "admin" | "team_lead" | "sales" | "lead_loader";
-export type User = { id: string; name: string; email: string; role: Role; mustChangePassword: boolean; theme?: "light" | "dark" | "auto"; photo?: string | null; jobTitle?: string | null; mobile?: string | null; workEmail?: string | null };
-export type TeamMember = { photo?: string | null; jobTitle?: string | null; mobile?: string | null; workEmail?: string | null; id: string; name: string; email: string; role: Role; active: boolean; hiredAt: string | null; totpEnabled: boolean; mustChangePassword: boolean; locked: boolean };
+export type User = { id: string; name: string; email: string; role: Role; fieldSales?: boolean; mustChangePassword: boolean; theme?: "light" | "dark" | "auto"; photo?: string | null; jobTitle?: string | null; mobile?: string | null; workEmail?: string | null };
+export type TeamMember = { photo?: string | null; jobTitle?: string | null; mobile?: string | null; workEmail?: string | null; id: string; name: string; email: string; role: Role; fieldSales?: boolean; active: boolean; hiredAt: string | null; totpEnabled: boolean; mustChangePassword: boolean; locked: boolean };
 export type AuditEntry = { id: string; action: string; userName: string; targetName: string | null; details: string | null; at: string };
 export type Settings = {
   messages: { templates: { id: string; label: string; text: string; active: boolean }[]; signature?: string };
@@ -172,6 +172,11 @@ const qs = (o: Record<string, unknown>) => {
 };
 
 export const ROLE_LABEL: Record<Role, string> = { admin: "Administrador", team_lead: "Chefe de Equipa", sales: "Comercial", lead_loader: "Carregador de leads" };
+/** Perfis como aparecem no ecrã: o Comercial de rua é um Comercial sem o Ligar automático (07/12/2026). */
+export type Profile = Role | "field_sales";
+export const PROFILE_LABEL: Record<Profile, string> = { admin: "Administrador", team_lead: "Chefe de Equipa", sales: "Comercial", field_sales: "Comercial de rua", lead_loader: "Carregador de leads" };
+export const profileOf = (u: { role: Role; fieldSales?: boolean }): Profile => (u.role === "sales" && u.fieldSales ? "field_sales" : u.role);
+export const profilePatch = (p: Profile): { role: Role; fieldSales: boolean } => (p === "field_sales" ? { role: "sales", fieldSales: true } : { role: p, fieldSales: false });
 export type LoginStep =
   | { step: "totp"; challengeToken: string }
   | { step: "enroll"; challengeToken: string; qrDataUrl: string; secret: string }
@@ -222,8 +227,8 @@ export const api = {
   hasToken: () => token !== null,
   changePassword: (current: string, next: string) => call("/auth/password", { method: "POST", body: JSON.stringify({ current, next }) }),
   users: () => call<{ users: TeamMember[] }>("/users").then((r) => r.users),
-  createUser: (u: { name: string; email: string; role: Role; hiredAt: string | null }) => call<{ id: string; tempPassword: string }>("/users", { method: "POST", body: JSON.stringify(u) }),
-  updateUser: (id: string, patch: Partial<{ name: string; role: Role; active: boolean; hiredAt: string | null }>) => call(`/users/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
+  createUser: (u: { name: string; email: string; role: Role; fieldSales?: boolean; hiredAt: string | null }) => call<{ id: string; tempPassword: string }>("/users", { method: "POST", body: JSON.stringify(u) }),
+  updateUser: (id: string, patch: Partial<{ name: string; role: Role; fieldSales: boolean; active: boolean; hiredAt: string | null }>) => call(`/users/${id}`, { method: "PATCH", body: JSON.stringify(patch) }),
   resetPassword: (id: string) => call<{ tempPassword: string }>(`/users/${id}/reset-password`, { method: "POST", body: "{}" }),
   resetTotp: (id: string) => call(`/users/${id}/reset-2fa`, { method: "POST", body: "{}" }),
   settings: () => call<{ settings: Settings }>("/settings").then((r) => r.settings),

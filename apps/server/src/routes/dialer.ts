@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
+import { AuthError } from "../auth/service.js";
 import { auditLog } from "../db/schema.js";
 import { closeCallWithoutResult, followUpEntry, companyScriptView, discardCall, skipEntry, completeTask, dialerAssignments, myDialerCampaign, setDialerCampaign, endCall, entryView, myTasks, nextEntry, releaseEntry, saveResult, startCall } from "../dialer/service.js";
 
@@ -14,21 +15,23 @@ export async function dialerRoutes(app: FastifyInstance, opts: { db: Db }) {
   const instant = z.string().datetime({ offset: true });
 
   const admin = { preHandler: requireAuth(db, ["admin"]) };
-  app.get("/dialer/my-campaign", any, async (req) => ({ campaignId: await myDialerCampaign(db, req.user!) }));
+  // Comercial de rua (07/12/2026): sem o Ligar automático. Liga pela ficha da empresa como os outros.
+  const dialer = { preHandler: [requireAuth(db), async (req: { user?: { fieldSales?: boolean } }) => { if (req.user?.fieldSales) throw new AuthError(403, "O Comercial de rua não usa o Ligar automático."); }] };
+  app.get("/dialer/my-campaign", dialer, async (req) => ({ campaignId: await myDialerCampaign(db, req.user!) }));
   app.get("/dialer/assignments", admin, async () => ({ users: await dialerAssignments(db) }));
   app.put("/users/:id/dialer-campaign", admin, async (req) => {
     await setDialerCampaign(db, req.user!, id.parse(req.params).id, z.object({ campaignId: z.string().uuid().nullable() }).parse(req.body).campaignId);
     return { ok: true };
   });
-  app.post("/dialer/next", any, async (req) => ({ next: await nextEntry(db, req.user!, z.object({ campaignId: z.string().uuid() }).parse(req.body).campaignId) }));
-  app.get("/dialer/entries/:id", any, async (req) => entryView(db, req.user!, id.parse(req.params).id));
-  app.post("/dialer/entries/:id/skip", any, async (req) => { await skipEntry(db, req.user!, id.parse(req.params).id, z.object({ reason: z.string().max(500) }).parse(req.body).reason); return { ok: true }; });
-  app.post("/dialer/entries/:id/followup", any, async (req) => followUpEntry(db, req.user!, id.parse(req.params).id, new Date(z.object({ at: z.string().datetime() }).parse(req.body).at)));
+  app.post("/dialer/next", dialer, async (req) => ({ next: await nextEntry(db, req.user!, z.object({ campaignId: z.string().uuid() }).parse(req.body).campaignId) }));
+  app.get("/dialer/entries/:id", dialer, async (req) => entryView(db, req.user!, id.parse(req.params).id));
+  app.post("/dialer/entries/:id/skip", dialer, async (req) => { await skipEntry(db, req.user!, id.parse(req.params).id, z.object({ reason: z.string().max(500) }).parse(req.body).reason); return { ok: true }; });
+  app.post("/dialer/entries/:id/followup", dialer, async (req) => followUpEntry(db, req.user!, id.parse(req.params).id, new Date(z.object({ at: z.string().datetime() }).parse(req.body).at)));
   app.post("/calls/:id/no-result", any, async (req) => {
     const b = z.object({ note: z.string().max(500).optional(), opportunityId: z.string().uuid().optional() }).parse(req.body ?? {});
     await closeCallWithoutResult(db, req.user!, id.parse(req.params).id, b.note, b.opportunityId); return { ok: true };
   });
-  app.post("/dialer/entries/:id/release", any, async (req) => { await releaseEntry(db, req.user!, id.parse(req.params).id); return { ok: true }; });
+  app.post("/dialer/entries/:id/release", dialer, async (req) => { await releaseEntry(db, req.user!, id.parse(req.params).id); return { ok: true }; });
   app.post("/calls", any, async (req) => {
     const b = z.object({ companyId: z.string().uuid(), contactId: z.string().uuid().nullable().optional(), entryId: z.string().uuid().nullable().optional(), source: z.enum(["new", "current", "wallet", "ficha", "agenda", "recebida", "retribuir", "cliente", "oportunidade"]), consultedNos: z.boolean().optional(), phone: z.string().max(20).optional() }).parse(req.body);
     return startCall(db, req.user!, b);
@@ -36,7 +39,7 @@ export async function dialerRoutes(app: FastifyInstance, opts: { db: Db }) {
   app.post("/calls/:id/end", any, async (req) => endCall(db, req.user!, id.parse(req.params).id));
   // 20 nov: o Ligar ficou parado no 0 sem marcar — regista o estado do ecrã para se perceber a causa.
   app.get("/companies/:id/script-view", any, async (req) => companyScriptView(db, req.user!, id.parse(req.params).id));
-  app.post("/dialer/stall", any, async (req) => {
+  app.post("/dialer/stall", dialer, async (req) => {
     const b = z.object({ reason: z.string().max(80), state: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional() }).parse(req.body);
     await db.insert(auditLog).values({ userId: req.user!.id, action: "dialer_parado", entity: "user", entityId: req.user!.id, details: `${b.reason} · ${JSON.stringify(b.state ?? {})}`.slice(0, 1000) });
     return { ok: true };

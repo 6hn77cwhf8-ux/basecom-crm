@@ -20,12 +20,12 @@ export async function adminRoutes(app: FastifyInstance, opts: { db: Db }) {
   app.get("/users", { preHandler: requireAuth(db, ["admin", "team_lead"]) }, async () => ({ users: await listUsers(db) }));
 
   app.post("/users", admin, async (req) => {
-    const b = z.object({ name: z.string().min(2).max(120), email: z.string().email(), role, hiredAt: date }).parse(req.body);
+    const b = z.object({ name: z.string().min(2).max(120), email: z.string().email(), role, fieldSales: z.boolean().optional(), hiredAt: date }).parse(req.body);
     return createUser(db, req.user!.id, { ...b, hiredAt: b.hiredAt ?? null });
   });
 
   app.patch("/users/:id", admin, async (req) => {
-    const b = z.object({ name: z.string().min(2).max(120).optional(), role: role.optional(), active: z.boolean().optional(), hiredAt: date }).parse(req.body);
+    const b = z.object({ name: z.string().min(2).max(120).optional(), role: role.optional(), fieldSales: z.boolean().optional(), active: z.boolean().optional(), hiredAt: date }).parse(req.body);
     await updateUser(db, req.user!.id, id.parse(req.params).id, b);
     return { ok: true };
   });

@@ -281,6 +281,13 @@
       "when": 1796664301277,
       "tag": "0039_processos_nos",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1796665705046,
+      "tag": "0040_comercial_de_rua",
+      "breakpoints": true
     }
   ]
 }

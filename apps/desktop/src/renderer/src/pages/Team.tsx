@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { fmtBalance, fmtHours } from "@basecom/shared";
-import { api, ROLE_LABEL, type Role, type TeamMember, type User } from "../api";
+import { api, PROFILE_LABEL, profileOf, profilePatch, ROLE_LABEL, type Profile, type Role, type TeamMember, type User } from "../api";
 import { SignatureDialog } from "./Signature";
 import { btn, btnDark, c, card, Chip, ErrorText, Field, fmtDate, input, PageHeader, td, th, Avatar, resizePhoto } from "../ui";
 import { mmss, STATE_LABEL } from "./WorkState";
@@ -69,10 +69,10 @@ export function Team({ me }: { me: User }) {
                 </td>
                 <td style={{ padding: "10px 12px" }}>
                   {isAdmin && u.id !== me.id ? (
-                    <select aria-label={`Perfil de ${u.name}`} style={{ ...input, height: 32 }} value={u.role} onChange={(e) => act(() => api.updateUser(u.id, { role: e.target.value as Role }))}>
-                      {(Object.keys(ROLE_LABEL) as Role[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+                    <select aria-label={`Perfil de ${u.name}`} style={{ ...input, height: 32 }} value={profileOf(u)} onChange={(e) => act(() => api.updateUser(u.id, profilePatch(e.target.value as Profile)))}>
+                      {(Object.keys(PROFILE_LABEL) as Profile[]).map((r) => <option key={r} value={r}>{PROFILE_LABEL[r]}</option>)}
                     </select>
-                  ) : <Chip tone={u.role === "admin" ? "brand" : "neutral"}>{ROLE_LABEL[u.role]}</Chip>}
+                  ) : <Chip tone={u.role === "admin" ? "brand" : "neutral"}>{PROFILE_LABEL[profileOf(u)]}</Chip>}
                 </td>
                 <td style={{ padding: "10px 12px" }}>{u.email}</td>
                 <td style={{ padding: "10px 12px" }}>{fmtDate(u.hiredAt)}</td>
@@ -101,13 +101,13 @@ export function Team({ me }: { me: User }) {
 function NewUser({ onCancel, onCreated }: { onCancel: () => void; onCreated: (who: string, password: string) => void }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [role, setRole] = useState<Role>("sales");
+  const [role, setRole] = useState<Profile>("sales");
   const [hiredAt, setHiredAt] = useState("");
   const [error, setError] = useState("");
 
   async function submit(e: FormEvent) {
     e.preventDefault(); setError("");
-    try { const r = await api.createUser({ name, email, role, hiredAt: hiredAt || null }); onCreated(name, r.tempPassword); }
+    try { const r = await api.createUser({ name, email, ...profilePatch(role), hiredAt: hiredAt || null }); onCreated(name, r.tempPassword); }
     catch (err) { setError((err as Error).message); }
   }
 
@@ -115,7 +115,7 @@ function NewUser({ onCancel, onCreated }: { onCancel: () => void; onCreated: (wh
     <form onSubmit={submit} style={{ ...card, padding: 18, display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 12, alignItems: "end" }}>
       <Field label="Nome"><input style={input} value={name} onChange={(e) => setName(e.target.value)} required minLength={2} autoFocus /></Field>
       <Field label="Email"><input style={input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></Field>
-      <Field label="Perfil"><select style={input} value={role} onChange={(e) => setRole(e.target.value as Role)}>{(Object.keys(ROLE_LABEL) as Role[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select></Field>
+      <Field label="Perfil"><select style={input} value={role} onChange={(e) => setRole(e.target.value as Profile)}>{(Object.keys(PROFILE_LABEL) as Profile[]).map((r) => <option key={r} value={r}>{PROFILE_LABEL[r]}</option>)}</select></Field>
       <Field label="Data de admissão"><DatePicker value={hiredAt} onChange={setHiredAt} width={200} ariaLabel="Data de admissão" /></Field>
       <div style={{ gridColumn: "1 / -1", display: "flex", gap: 8, justifyContent: "flex-end", alignItems: "center" }}>
         <ErrorText>{error}</ErrorText>

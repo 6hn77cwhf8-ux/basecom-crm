@@ -181,6 +181,7 @@ export async function myDialerCampaign(db: Db, user: PublicUser) {
 export async function setDialerCampaign(db: Db, by: PublicUser, userId: string, campaignId: string | null) {
   const u = await db.query.users.findFirst({ where: eq(users.id, userId) });
   if (!u) throw new AuthError(404, "Utilizador não encontrado.");
+  if (u.fieldSales && campaignId) throw new AuthError(400, "O Comercial de rua não usa o Ligar automático.");
   let label = "nenhuma";
   if (campaignId) {
     const k = await db.query.campaigns.findFirst({ where: eq(campaigns.id, campaignId) });
@@ -195,7 +196,7 @@ export async function setDialerCampaign(db: Db, by: PublicUser, userId: string, 
 
 /** Lista para o Administrador: cada comercial e a campanha onde trabalha. */
 export async function dialerAssignments(db: Db) {
-  const r = await db.execute(sql`select u.id, u.name, u.role, u.dialer_campaign_id as "campaignId" from users u where u.active and u.role <> 'admin' order by u.name`);
+  const r = await db.execute(sql`select u.id, u.name, u.role, u.dialer_campaign_id as "campaignId" from users u where u.active and u.role not in ('admin', 'lead_loader') and not u.field_sales order by u.name`);
   return r.rows as { id: string; name: string; role: string; campaignId: string | null }[];
 }
 

@@ -15,26 +15,28 @@ async function audit(db: Db, by: string, action: string, targetId: string, detai
 export async function listUsers(db: Db) {
   const rows = await db.query.users.findMany({ orderBy: [desc(users.active), users.name] });
   return rows.map((u) => ({
-    id: u.id, name: u.name, email: u.email, role: u.role, active: u.active, hiredAt: u.hiredAt, photo: u.photo, jobTitle: u.jobTitle, mobile: u.mobile, workEmail: u.workEmail,
+    id: u.id, name: u.name, email: u.email, role: u.role, fieldSales: u.role === "sales" && u.fieldSales, active: u.active, hiredAt: u.hiredAt, photo: u.photo, jobTitle: u.jobTitle, mobile: u.mobile, workEmail: u.workEmail,
     totpEnabled: u.totpEnabled, mustChangePassword: u.mustChangePassword,
     locked: !!u.lockedUntil && u.lockedUntil > new Date(), createdAt: u.createdAt,
   }));
 }
 
 /** Cria um utilizador com palavra-passe provisória (mostrada uma única vez). */
-export async function createUser(db: Db, by: string, input: { name: string; email: string; role: Role; hiredAt?: Date | null }) {
+export async function createUser(db: Db, by: string, input: { name: string; email: string; role: Role; fieldSales?: boolean; hiredAt?: Date | null }) {
   const email = input.email.trim().toLowerCase();
   if (await db.query.users.findFirst({ where: eq(users.email, email) })) throw new AuthError(409, "Já existe um utilizador com este email.");
   const password = tempPassword();
-  const [u] = await db.insert(users).values({ name: input.name.trim(), email, role: input.role, hiredAt: input.hiredAt ?? null, passwordHash: await hashPassword(password) }).returning();
-  await audit(db, by, "utilizador_criado", u!.id, `${input.name} · ${ROLE_PT[input.role]}`);
+  const [u] = await db.insert(users).values({ name: input.name.trim(), email, role: input.role, fieldSales: input.role === "sales" && !!input.fieldSales, hiredAt: input.hiredAt ?? null, passwordHash: await hashPassword(password) }).returning();
+  await audit(db, by, "utilizador_criado", u!.id, `${input.name} · ${input.role === "sales" && input.fieldSales ? "Comercial de rua" : ROLE_PT[input.role]}`);
   return { id: u!.id, tempPassword: password };
 }
 
-export async function updateUser(db: Db, by: string, id: string, patch: { name?: string; role?: Role; active?: boolean; hiredAt?: Date | null }) {
+export async function updateUser(db: Db, by: string, id: string, patch: { name?: string; role?: Role; fieldSales?: boolean; active?: boolean; hiredAt?: Date | null }) {
   if (id === by && (patch.active === false || (patch.role && patch.role !== "admin"))) {
     throw new AuthError(400, "Não pode desativar nem retirar o perfil de Administrador à sua própria conta.");
   }
+  // Só um Comercial pode ser «de rua»: ao mudar para outro perfil, deixa de o ser.
+  if (patch.role && patch.role !== "sales") patch = { ...patch, fieldSales: false };
   await db.update(users).set(patch).where(eq(users.id, id));
   if (patch.active === false) await revokeAllSessions(db, id);
   await audit(db, by, "utilizador_alterado", id, JSON.stringify(patch));

@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "field_sales" boolean DEFAULT false NOT NULL;

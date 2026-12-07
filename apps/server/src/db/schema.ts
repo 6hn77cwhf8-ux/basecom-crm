@@ -11,6 +11,8 @@ export const users = pgTable("users", {
   name: text("name").notNull(),
   email: text("email").notNull().unique(),
   role: roleEnum("role").notNull(),
+  /** Comercial de rua (07/12/2026): perfil Comercial sem o Ligar automático. */
+  fieldSales: boolean("field_sales").notNull().default(false),
   active: boolean("active").notNull().default(true),
   /** Data de admissão: a fase de carreira muda sozinha a partir dela. */
   hiredAt: timestamp("hired_at", { withTimezone: true }),

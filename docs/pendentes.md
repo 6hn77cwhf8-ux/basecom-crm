@@ -305,3 +305,12 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 
 - Botão «Carregar Excel» já visível no acesso do carregador, mas desligado («em breve»). Por agora o Leonardo insere à mão.
 - Ideia para o futuro: todas as importações de dados poderão passar a ser automáticas.
+
+## Perfil «Comercial de rua» (07/12/2026 · construído)
+
+- Pedido do Leonardo: um acesso «Comercial de rua», sem o Ligar automático.
+- É um Comercial em tudo (Oportunidades, Agenda, Carteira, Empresas, Vendas, Pendências, Comissões, mesma visibilidade e 2FA), mas sem o ecrã «Ligar». O servidor recusa-lhe o Ligar automático e não lhe pode ser atribuída campanha do Ligar.
+- Entra em Oportunidades. Não é mandado de volta ao Ligar quando está parado.
+- Pode ligar pela ficha da empresa, como os outros.
+- Escolhe-se em Equipa › Perfil «Comercial de rua» (também ao criar um utilizador).
+- Por confirmar: barra de estados e ponto (A trabalhar, Office, Intervalo, Em cliente) e chamadas a entrar pelo telemóvel; por agora fica igual ao Comercial, menos as chamadas a entrar, que vivem no ecrã Ligar.

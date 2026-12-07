@@ -5,7 +5,7 @@ import { fmtBalance, fmtHours } from "@basecom/shared";
 import { Avatar, btn, btnDark, c, dialPref, ErrorText, fmtInt, font, resizePhoto, TOPBAR_PAGE_ID, TOPBAR_STATES_ID } from "./ui";
 import { IncomingBanner, PhoneDialog } from "./pages/Phone";
 import { ClientBanner } from "./pages/ClientWork";
-import { api, ROLE_LABEL, WORK_EVENT, type Role, type MyDay, type SearchHit, type User } from "./api";
+import { api, PROFILE_LABEL, profileOf, ROLE_LABEL, WORK_EVENT, type Role, type MyDay, type SearchHit, type User } from "./api";
 import { STATE_LABEL, WorkStates } from "./pages/WorkState";
 import logo from "./assets/logo-horizontal.webp";
 import logoNeg from "./assets/logo-negativo.webp";
@@ -51,7 +51,7 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [menu, setMenu] = useState(false);
   const toggle = () => { const v = !open; setOpen(v); try { localStorage.setItem("bc_nav", v ? "1" : "0"); } catch { /* sem armazenamento */ } };
-  const items = NAV.filter((n) => !n.roles || n.roles.includes(user.role));
+  const items = NAV.filter((n) => (!n.roles || n.roles.includes(user.role)) && !(n.id === "novos" && user.fieldSales));
   // Números no menu: Agenda, Ligar (não atendidas) e Oportunidades. Atualiza a cada 30 s.
   const [badges, setBadges] = useState<Partial<Record<PageId, number>>>({});
   useEffect(() => {
@@ -135,7 +135,7 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
           </button>
           {menu && (
             <div role="menu" onMouseLeave={() => setMenu(false)} style={{ position: "absolute", bottom: "100%", left: 0, marginBottom: 6, width: 236, zIndex: 70, background: c.card, borderRadius: 14, boxShadow: c.shadow, padding: 6, display: "flex", flexDirection: "column" }}>
-              <span style={{ fontSize: 12, color: c.muted, padding: "6px 10px" }}>{ROLE_LABEL[user.role]} · v{__APP_VERSION__}</span>
+              <span style={{ fontSize: 12, color: c.muted, padding: "6px 10px" }}>{PROFILE_LABEL[profileOf(user)]} · v{__APP_VERSION__}</span>
               {([["Aparência e foto", () => setLooks(true)], ["Telemóvel (app BASECOM)", () => setPhoneOpen(true)]] as const).map(([t, fn]) => (
                 <button key={t} role="menuitem" onClick={() => { setMenu(false); fn(); }} style={menuItem}>{t}</button>
               ))}

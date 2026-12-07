@@ -33,7 +33,7 @@ export function App() {
 
   useEffect(() => {
     if (!api.hasToken()) return;
-    api.me().then((u) => { setUser(u); if (u?.theme) applyTheme(u.theme); if (u?.role === "admin") setPage("oportunidades"); }).catch(() => undefined).finally(() => setChecking(false));
+    api.me().then((u) => { setUser(u); if (u?.theme) applyTheme(u.theme); if (u?.role === "admin" || u?.fieldSales) setPage("oportunidades"); }).catch(() => undefined).finally(() => setChecking(false));
   }, []);
 
   // «Abrir script» numa chamada a entrar: vai para o Ligar (o Ligar abre a empresa).
@@ -66,7 +66,7 @@ export function App() {
   // 27 nov: «A trabalhar» parado fora do Ligar (ex.: nas Oportunidades) sem mexer: ao fim de X min volta sozinho ao Ligar.
   const pageRef = useRef(page); pageRef.current = page;
   useEffect(() => {
-    if (!user || user.role === "admin" || user.role === "lead_loader") return;
+    if (!user || user.role === "admin" || user.role === "lead_loader" || user.fieldSales) return;
     let limitMs = 3 * 60_000; let last = Date.now();
     api.catalogs().then((c) => { const m = Number(c.timeLimits.idleReturnMinutes ?? 3); limitMs = m > 0 ? m * 60_000 : 0; }).catch(() => undefined);
     const touch = () => { last = Date.now(); };
@@ -86,7 +86,7 @@ export function App() {
   useEffect(() => { if (!phoneNotice) return; const t = setTimeout(() => setPhoneNotice(""), 12_000); return () => clearTimeout(t); }, [phoneNotice]);
   if (checking) return null;
   // 20 nov: o Administrador começa no Pipeline (não usa o Ligar); os outros no Ligar.
-  if (!user) return <Login onDone={(u) => { setUser(u); if (u.theme) applyTheme(u.theme); setPage(u.role === "admin" ? "oportunidades" : "novos"); }} />;
+  if (!user) return <Login onDone={(u) => { setUser(u); if (u.theme) applyTheme(u.theme); setPage(u.role === "admin" || u.fieldSales ? "oportunidades" : "novos"); }} />;
   if (user.mustChangePassword) return <ChangePassword onLogout={logout} onDone={() => setUser({ ...user, mustChangePassword: false })} />;
 
   if (user.role === "lead_loader") return <LeadLoaderHome user={user} onLogout={logout} />;
@@ -109,7 +109,7 @@ export function App() {
         : page === "comissoes" ? <Commissions me={user} />
         : page === "pendencias" ? <Pendencies me={user} onOpenCompany={setCompanyId} />
         : page === "equipa" ? <Team me={user} /> : page === "config" ? <Settings /> : <Placeholder title={label} phase={PHASE[page] ?? "Fase seguinte"} />}
-      {user.role !== "admin" && <>
+      {user.role !== "admin" && !user.fieldSales && <>
       {/* O Ligar fica sempre montado: ao mudar de página a chamada continua e aparece o cartão flutuante. */}
       <div style={{ display: page === "novos" ? "contents" : "none" }}>
         <PowerDialer me={user} onOpenCompany={setCompanyId} active={page === "novos"} onShow={() => { setPage("novos"); setImporting(false); }} onReceived={() => setPage("recebidas")} />
