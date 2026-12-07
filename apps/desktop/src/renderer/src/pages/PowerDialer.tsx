@@ -10,6 +10,7 @@ import { FloatingCall, MuteButton } from "./FloatingCall";
 import { createPortal } from "react-dom";
 import { DatePicker } from "./DatePicker";
 import { overlay } from "../overlay";
+import { FieldMeetingDialog } from "./FieldMeeting";
 
 /** «review»: chamada terminada, a rever o script antes de voltar ao resultado (o tempo e o que já escreveu mantêm-se). */
 type Phase = "idle" | "loading" | "ready" | "calling" | "result" | "review" | "countdown" | "empty";
@@ -47,6 +48,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
   const [wsKey, setWsKey] = useState(0);
   const [cur, setCur] = useState<DialerEntry | null>(null);
   const [callId, setCallId] = useState<string | null>(null);
+  const [meeting, setMeeting] = useState(false);
   const [startedAt, setStartedAt] = useState(0);
   const [endedAt, setEndedAt] = useState(0);
   const [group, setGroup] = useState<Group>("noanswer");
@@ -455,7 +457,12 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
                   </div>
                 ))}
               </div>
-              <button style={{ ...btnLink, alignSelf: "flex-start", marginTop: 8, fontSize: 15 }} onClick={() => onOpenCompany(cur.company.id)}>Ver ficha completa</button>
+              <span style={{ display: "flex", gap: 16, alignItems: "center", marginTop: 8 }}>
+                <button style={{ ...btnLink, fontSize: 15 }} onClick={() => onOpenCompany(cur.company.id)}>Ver ficha completa</button>
+                <button style={{ ...btnLink, fontSize: 15 }} title="Reunião ou pedido para ligar, na Agenda do Comercial de rua" onClick={() => setMeeting(true)}>Agendar reunião</button>
+              </span>
+              {meeting && <FieldMeetingDialog companyId={cur.company.id} company={nameCase(cur.company.name)} phone={cur.phone ? formatPhone(cur.phone.value) : undefined}
+                decisor={decisor ? `${decisor.salutation ? decisor.salutation + " " : ""}${decisor.name}` : undefined} callId={phase === "ready" || phase === "loading" ? undefined : callId ?? undefined} onClose={() => setMeeting(false)} />}
             </section>
             <section style={{ flex: "0 0 auto", display: "flex", flexDirection: "column", gap: 8 }}>
               {phase === "review"

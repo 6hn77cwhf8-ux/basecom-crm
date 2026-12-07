@@ -10,6 +10,7 @@ import { DatePicker } from "./DatePicker";
 import { SaleTypesPicker, typesToNumbers, type TypesDraft } from "./ClientWork";
 import { saleTypesError } from "@basecom/shared";
 import { RegisterSale } from "./Sales";
+import { FieldMeetingDialog } from "./FieldMeeting";
 import { emptyL2B, L2BFields, l2bReady, l2bValue, type L2BDraft } from "./L2BFields";
 
 const OPEN = OPPORTUNITY_STAGES.filter((s) => s.open);
@@ -151,7 +152,7 @@ type CardActions = { activity: () => void; client: () => void; move: (stage: str
 const ICON = {
   activity: "M4 5h16v11H8l-4 4z", client: "M8 5v14M12 5v14M5 5h2v14H5zM16 5h3v14h-3z", move: "M9 6l6 6-6 6",
   call: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2", sheet: "M14 4h6v6M20 4l-9 9M18 14v6H4V6h6",
-  win: "M12 5v14M5 12h14", lose: "M3 15c5-4 13-4 18 0l-2 3-3-1v-2.5a11 11 0 0 0-8 0V17l-3 1z",
+  meet: "M4 6h16v14H4zM4 10h16M8 3v5M16 3v5", win: "M12 5v14M5 12h14", lose: "M3 15c5-4 13-4 18 0l-2 3-3-1v-2.5a11 11 0 0 0-8 0V17l-3 1z",
 };
 const Ico = ({ d }: { d: string }) => <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" style={{ flex: "0 0 17px", fill: "none", stroke: "currentColor", strokeWidth: 1.7, strokeLinecap: "round", strokeLinejoin: "round" }}><path d={d} /></svg>;
 
@@ -299,6 +300,7 @@ function OppPanel({ o, photo, actions, onClose, autoCall, onCalled }: { o: Oppor
   // «Ver ficha» com o painel aberto (por exemplo durante a chamada): o painel passa para trás da ficha
   // e volta à frente quando a ficha fecha. A chamada continua.
   const [behind, setBehind] = useState(false);
+  const [meeting, setMeeting] = useState(false);
   useEffect(() => { if (autoCall) setCalling(true); }, [autoCall]);
   useEffect(() => { api.company(o.companyId).then((d) => setNotes(d.notes.slice(0, 8))).catch(() => setNotes([])); }, [o.companyId, o.stage, rev]);
   // Durante a chamada (e na nota de feedback) o painel não fecha com Escape nem com um clique fora.
@@ -343,6 +345,8 @@ function OppPanel({ o, photo, actions, onClose, autoCall, onCalled }: { o: Oppor
           {pillBtn("client", "Em cliente", actions.client)}
           {!calling && pillBtn("call", "Ligar", () => setCalling(true))}
           {pillBtn("sheet", "Ver ficha", () => { setBehind(true); actions.sheet(); })}
+          {pillBtn("meet", "Agendar reunião", () => setMeeting(true))}
+          {meeting && <FieldMeetingDialog companyId={o.companyId} company={nameCase(o.company)} onClose={() => setMeeting(false)} onDone={() => setRev((x) => x + 1)} />}
         </div>
         {calling && <OppCall o={o} actions={actions} onDone={() => { setCalling(false); setRev((x) => x + 1); onCalled(); }} />}
         <div style={{ display: "grid", gridTemplateColumns: types.length ? "1fr 1fr" : "1fr", gap: 16 }}>

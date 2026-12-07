@@ -4,6 +4,7 @@ import { btn, btnDark, btnLink, c, card, Field, input } from "../ui";
 import { DatePicker } from "./DatePicker";
 import { Lose, Win } from "./Opportunities";
 import { RegisterSale } from "./Sales";
+import { FieldMeetingDialog } from "./FieldMeeting";
 
 /**
  * Feedback de contacto (02 dez): no fim de uma chamada da Agenda ou da ficha, em vez do resultado de campanha.
@@ -20,6 +21,7 @@ export function CallFeedback({ callId, companyId, company, task, cat, onDone, on
   const [dialog, setDialog] = useState<"win" | "lose" | null>(null);
   const [register, setRegister] = useState<{ id: string; company: string; nosOp: string | null; soldTypes: Record<string, number> } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [meeting, setMeeting] = useState(false);
   const [err, setErr] = useState("");
   // Oportunidade em curso desta empresa (a da tarefa, se houver).
   useEffect(() => {
@@ -61,7 +63,9 @@ export function CallFeedback({ callId, companyId, company, task, cat, onDone, on
         <button style={{ ...btnDark, height: 42, padding: "0 20px" }} disabled={busy} onClick={() => save()}>{busy ? "A guardar…" : task && at ? "Guardar e reagendar" : "Guardar"}</button>
         {opp && <button style={{ ...btn, height: 42, background: c.card, color: c.ok, fontWeight: 700 }} disabled={busy} onClick={() => save("win")}>Ganha</button>}
         {opp && <button style={{ ...btn, height: 42, background: c.card, color: c.danger, fontWeight: 700 }} disabled={busy} onClick={() => save("lose")}>Perdida</button>}
+        <button style={{ ...btn, height: 42, background: c.card }} disabled={busy} onClick={() => setMeeting(true)}>Agendar reunião</button>
         <span style={{ flex: 1 }} />
+        {meeting && <FieldMeetingDialog companyId={companyId} company={company} callId={callId} onClose={() => setMeeting(false)} />}
         <button style={{ ...btnLink, fontSize: 14, color: c.muted }} disabled={busy} onClick={onFullResult}>Outro resultado (Recusa, Callback…)</button>
       </div>
       {!opp && <span style={{ fontSize: 12.5, color: c.faint }}>Sem oportunidade em curso nesta empresa: «Ganha» e «Perdida» aparecem quando houver.</span>}

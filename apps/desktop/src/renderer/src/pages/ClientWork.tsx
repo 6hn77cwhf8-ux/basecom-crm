@@ -5,6 +5,7 @@ import { btn, btnDark, c, card, CopyButton, dialOnComputer, ErrorText, Field, in
 import { DatePicker } from "./DatePicker";
 import { Modal } from "./Wallet";
 import { MessageDialog } from "./MessageDialog";
+import { FieldMeetingDialog } from "./FieldMeeting";
 import { Lose } from "./Opportunities";
 import { useCallEnd } from "./Phone";
 import { emptyL2B, L2BFields, l2bReady, l2bValue, type L2BDraft } from "./L2BFields";
@@ -97,6 +98,7 @@ export function ClientWorkCard({ me, work, onEnded, onChanged, onOpenCompany }: 
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(false);
+  const [meeting, setMeeting] = useState(false);
   const [closing, setClosing] = useState(false);
   const [givingUp, setGivingUp] = useState(false);
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(t); }, []);
@@ -125,6 +127,7 @@ export function ClientWorkCard({ me, work, onEnded, onChanged, onOpenCompany }: 
           {work.companyId && work.opCode && <button style={ghost} disabled={busy} onClick={() => api.startClient({ companyId: work.companyId!, kind: other, opCode: work.opCode! }).then(onChanged).catch((e) => setErr(e.message))}>Mudar para {KIND_LABEL[other].toLowerCase()}</button>}
           {work.companyId && <CallClient companyId={work.companyId} onError={setErr} />}
           {work.companyId && <button style={ghost} onClick={() => setMsg(true)}>Mensagem</button>}
+          {work.companyId && <button style={ghost} onClick={() => setMeeting(true)}>Agendar reunião</button>}
         </div>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           {work.companyId ? <button style={ghost} onClick={() => onOpenCompany(work.companyId!)}>Ver ficha</button> : <span />}
@@ -132,6 +135,7 @@ export function ClientWorkCard({ me, work, onEnded, onChanged, onOpenCompany }: 
         </div>
         {closing && <CloseClientDialog work={work} onClose={() => setClosing(false)} onDone={(d) => { setClosing(false); onEnded(d); }} />}
         {givingUp && <GiveUpDialog work={work} onClose={() => setGivingUp(false)} onDone={(d) => { setGivingUp(false); onEnded(d); }} />}
+        {meeting && work.companyId && <FieldMeetingDialog companyId={work.companyId} company={nameCase(work.company ?? "")} onClose={() => setMeeting(false)} />}
         {msg && work.companyId && <MessageDialog companyId={work.companyId} me={me} initialTemplate={work.kind === "sale" ? "docs" : "proposal"} onClose={() => setMsg(false)} />}
       </section>
       <aside style={{ ...card, flex: "1 1 300px", padding: "26px 28px", display: "flex", flexDirection: "column", gap: 12, fontSize: 15, lineHeight: "22px" }}>
@@ -156,6 +160,7 @@ export function ClientBanner({ hidden, onOpenCompany }: { hidden: boolean; onOpe
   const [closing, setClosing] = useState(false);
   const [givingUp, setGivingUp] = useState(false);
   const [more, setMore] = useState(false);
+  const [meeting, setMeeting] = useState(false);
   const [, tick] = useState(0);
   useEffect(() => {
     const load = () => api.today().then(setD).catch(() => undefined);
@@ -179,12 +184,14 @@ export function ClientBanner({ hidden, onOpenCompany }: { hidden: boolean; onOpe
         {more && (
           <div role="menu" onMouseLeave={() => setMore(false)} style={{ position: "absolute", right: 0, top: 34, width: 200, background: c.card, borderRadius: 14, boxShadow: c.shadow, padding: 6, display: "flex", flexDirection: "column" }}>
             {w.companyId && <button role="menuitem" style={menuItem} onClick={() => { setMore(false); onOpenCompany(w.companyId!); }}>Ver ficha</button>}
+            {w.companyId && <button role="menuitem" style={menuItem} onClick={() => { setMore(false); setMeeting(true); }}>Agendar reunião</button>}
             <div style={{ height: 1, background: c.line, margin: "4px 6px" }} />
             <button role="menuitem" style={{ ...menuItem, color: c.danger }} onClick={() => { setMore(false); setGivingUp(true); }}>Cliente desistiu</button>
           </div>
         )}
       </span>
       {closing && <CloseClientDialog work={w} onClose={() => setClosing(false)} onDone={(x) => { setClosing(false); setD(x); }} />}
+      {meeting && w.companyId && <FieldMeetingDialog companyId={w.companyId} company={nameCase(w.company ?? "")} onClose={() => setMeeting(false)} />}
       {givingUp && <GiveUpDialog work={w} onClose={() => setGivingUp(false)} onDone={(x) => { setGivingUp(false); setD(x); }} />}
     </div>
   );

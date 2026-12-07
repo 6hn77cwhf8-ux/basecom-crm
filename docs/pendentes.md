@@ -335,4 +335,5 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 
 - Novo resultado no grupo «Proposta»: **Agendar reunião (comercial de rua)**. Pede: Reunião ou Pedido para ligar, data e hora, tipologia (NC/NN/FC), morada (vem da ficha), decisor, contacto direto (obrigatórios) e nota para o comercial (opcional).
 - Cria só a tarefa na Agenda do Comercial de rua (Reunião ou Ligar); não mexe na oportunidade nem na carteira. Fica nota no histórico da empresa.
+- 07/12: dá em qualquer chamada e em qualquer fase — botão «Agendar reunião» na ficha, na barra da chamada, no feedback da chamada, no Ligar, na oportunidade e no Em cliente (barra e cartão). Durante a chamada não a termina: o resultado regista-se no fim, como sempre.
 - Hoje vai sempre para o único Comercial de rua ativo. **Por decidir:** quando houver mais do que um, como se escolhe (por zona? escolha na chamada?).

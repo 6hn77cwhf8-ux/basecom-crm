@@ -6,6 +6,7 @@ import { CallFeedback } from "./CallFeedback";
 import { GROUPS, ResultPanel, type Group } from "./ResultPanel";
 import { useCallEnd } from "./Phone";
 import { MuteButton } from "./FloatingCall";
+import { FieldMeetingDialog } from "./FieldMeeting";
 
 const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
 
@@ -32,6 +33,7 @@ export function QuickCall({ company, contact, needsKind, onClose, onSaved, recei
   const [queued, setQueued] = useState(false);
   const pending = useRef<ResultInput | null>(null);
   const [busy, setBusy] = useState(false);
+  const [meeting, setMeeting] = useState(false);
   const [error, setError] = useState("");
   const [, tick] = useState(0);
   const started = useRef(false);
@@ -97,6 +99,7 @@ export function QuickCall({ company, contact, needsKind, onClose, onSaved, recei
               <div style={{ display: "flex", gap: 8, alignItems: "center", flex: "0 0 auto" }}>
                 {!call && error && <button style={btn} onClick={onClose}>Fechar</button>}
                 {call && !received && answered !== true && <button style={{ ...btn, background: "transparent" }} title="Marcada por engano ou não atendeu: fecha sem registar resultado (não conta no dia)" onClick={() => api.discardCall(call.id).then(onClose).catch((e) => setError((e as Error).message))}>Fechar sem registar</button>}
+                {call && <button style={btn} title="Reunião ou pedido para ligar, na Agenda do Comercial de rua" onClick={() => setMeeting(true)}>Agendar reunião</button>}
                 {call && call.viaPhone && live && <MuteButton muted={muted} onClick={() => api.phoneMute(!muted).then((r) => setMuted(r.on)).catch((e) => setError((e as Error).message))} />}
                 {call && <button style={{ ...btnDark, height: 46, padding: "0 22px", background: "var(--red)", color: "#FFFFFF" }} onClick={hangUp}>Desligar · {mmss(secs)}</button>}
               </div>
@@ -107,6 +110,7 @@ export function QuickCall({ company, contact, needsKind, onClose, onSaved, recei
               </div>
             )}
             <ErrorText>{error}</ErrorText>
+            {meeting && call && <FieldMeetingDialog companyId={company.id} company={nameCase(company.name)} phone={formatPhone(contact.value)} callId={call.id} onClose={() => setMeeting(false)} />}
           </section>
         )}
         {resultOpen && cat && call && (

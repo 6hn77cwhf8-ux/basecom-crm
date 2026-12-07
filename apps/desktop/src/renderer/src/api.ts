@@ -309,6 +309,7 @@ export const api = {
   opportunities: (q: { ownerId?: string; closed?: boolean } = {}) => call<{ opportunities: Opportunity[] }>(`/opportunities${qs({ ownerId: q.ownerId, closed: q.closed ? "1" : undefined })}`).then((r) => r.opportunities),
   companyOpportunities: (id: string) => call<{ opportunities: { id: string; stage: string; stageLabel: string; services: string | null; createdAt: string; closedAt: string | null; lastActivityAt: string; nosOp: string | null; saleTypes?: Record<string, number> | null }[] }>(`/companies/${id}/opportunities`).then((r) => r.opportunities),
   createOpportunity: (b: { companyId: string; stage?: string; services?: string }) => call("/opportunities", { method: "POST", body: JSON.stringify(b) }),
+  fieldMeeting: (companyId: string, meeting: FieldMeeting, callId?: string) => call<{ summary: string }>(`/companies/${companyId}/field-meeting`, { method: "POST", body: JSON.stringify({ meeting, callId }) }),
   moveOpportunity: (id: string, stage: string, comment?: string, nosOp?: string) => call(`/opportunities/${id}/stage`, { method: "POST", body: JSON.stringify({ stage, comment, nosOp }) }),
   opportunityActivity: (id: string, text: string) => call(`/opportunities/${id}/activity`, { method: "POST", body: JSON.stringify({ text }) }),
   saleCatalog: () => call<{ catalog: SaleCatalog }>("/sales/catalog").then((r) => r.catalog),

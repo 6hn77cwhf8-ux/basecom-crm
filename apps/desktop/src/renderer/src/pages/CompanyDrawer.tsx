@@ -7,6 +7,7 @@ import { StatusChips } from "./Companies";
 import { QuickCall } from "./QuickCall";
 import { DeleteDialog, KIND_LABEL, Modal, ReasonDialog, StatusChip, TransferDialog } from "./Wallet";
 import { MessageDialog } from "./MessageDialog";
+import { FieldMeetingDialog } from "./FieldMeeting";
 
 type Tab = "resumo" | "contactos" | "historico" | "oportunidades" | "vendas" | "tickets";
 const TABS: { id: Tab; label: string; later?: string }[] = [
@@ -56,7 +57,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
   // 02 dez: com uma chamada aberta (barra em baixo), a ficha não fecha — senão perdia-se o registo da chamada.
   const callingRef = useRef(calling); callingRef.current = calling;
   const safeClose = () => { if (!callingRef.current) onClose(); };
-  const [dialog, setDialog] = useState<"transfer" | "kind" | "dnc" | "undnc" | "opp" | "delete" | "address" | "message" | "former" | "l2b" | null>(null);
+  const [dialog, setDialog] = useState<"transfer" | "kind" | "dnc" | "undnc" | "opp" | "delete" | "address" | "message" | "former" | "l2b" | "meeting" | null>(null);
   const load = () => api.company(id).then(setD).catch((e) => setError(e.message));
   useEffect(() => { setD(null); setTab("resumo"); load(); }, [id]);
   const after = () => { setDialog(null); load(); };
@@ -113,6 +114,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
                 : <button style={{ ...btnDark, height: 40 }} disabled>Ligar</button>}
               <button style={{ ...btn, height: 40, fontSize: 15 }} onClick={() => setDialog("opp")}>+ Nova oportunidade</button>
               <button style={{ ...btn, height: 40, fontSize: 15 }} onClick={() => setDialog("message")}>Mensagem</button>
+              <button style={{ ...btn, height: 40, fontSize: 15 }} title="Reunião ou pedido para ligar, na Agenda do Comercial de rua" onClick={() => setDialog("meeting")}>Agendar reunião</button>
               <button style={{ ...btn, height: 40, fontSize: 15 }} disabled title={later}>Nova solicitação</button>
               <RowMenu label={co.name} items={[
                 ...(me.role === "admin" ? [["Transferir carteira", () => setDialog("transfer")] as [string, () => void]] : []),
@@ -128,6 +130,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
             {dialog === "delete" && <DeleteDialog ids={[co.id]} label={co.name} onClose={() => setDialog(null)} onDone={() => { setDialog(null); onClose(); }} />}
             {calling && <QuickCall company={{ id: co.id, name: co.name, nif: co.nif, walletKind: co.walletKind }} contact={calling} needsKind={co.accountType === "client" && !co.ownerId && !co.walletKindConfirmed}
               onClose={() => setCalling(null)} onSaved={() => { setCalling(null); setTab("historico"); load(); }} />}
+            {dialog === "meeting" && <FieldMeetingDialog companyId={co.id} company={nameCase(co.name)} phone={main ? formatPhone(main.value) : undefined} onClose={() => setDialog(null)} onDone={load} />}
             {dialog === "message" && <MessageDialog companyId={co.id} me={me} onClose={() => setDialog(null)} onSent={load} />}
             {dialog === "opp" && <NewOpportunity companyId={co.id} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setTab("oportunidades"); setOppsKey((k) => k + 1); load(); }} />}
             {dialog === "transfer" && <TransferDialog companyIds={[co.id]} label={co.name} onClose={() => setDialog(null)} onDone={after} />}

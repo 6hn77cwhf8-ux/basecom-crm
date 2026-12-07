@@ -5,6 +5,7 @@ import { createDb } from "../db/client.js";
 import { companyNotes, notifications, calls, campaignEntries, campaignMembers, campaigns, companies, companyContacts, opportunities, tasks, users, walletChanges } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createCampaign } from "../campaigns/service.js";
+import { scheduleFieldMeeting } from "./meeting.js";
 import { endCall, skipEntry, myDialerCampaign, nextEntry, saveResult, setDialerCampaign, startCall, type ResultInput } from "./service.js";
 
 const url = process.env.DATABASE_URL;
@@ -289,6 +290,11 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
       // Pedido para ligar: tarefa «Ligar».
       await saveResult(db, toPublic(ana), await start(), { outcomeId: "field_meeting", meeting: { ...ok, mode: "call" } });
       expect((await db.select().from(tasks).where(eq(tasks.companyId, coId))).map((x) => x.type).sort()).toEqual(["Ligar", "Reunião"]);
+      // Em qualquer fase (ficha, durante a chamada, oportunidade, Em cliente): sem resultado de chamada.
+      const live = await startCall(db, toPublic(ana), { companyId: coId, source: "new" });
+      expect((await scheduleFieldMeeting(db, toPublic(ana), coId, ok, live.id)).summary).toBe(`Reunião na Agenda de 0 Rua ${tag}`);
+      expect((await db.query.calls.findFirst({ where: eq(calls.id, live.id) }))!.savedAt).toBeNull(); // a chamada continua por registar
+      await expect(scheduleFieldMeeting(db, toPublic(ana), coId, { ...ok, at: new Date(Date.now() - 60_000).toISOString() })).rejects.toThrow(/futuro/);
     } finally {
       await db.execute(sql`delete from tasks where assigned_to = ${rua!.id}::uuid`);
       await db.delete(users).where(eq(users.id, rua!.id));
