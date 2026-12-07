@@ -195,14 +195,19 @@ function SearchBox({ onOpen }: { onOpen: (id: string) => void }) {
           if (!hits?.length) return;
           if (e.key === "ArrowDown") { e.preventDefault(); setSel((sel + 1) % hits.length); }
           if (e.key === "ArrowUp") { e.preventDefault(); setSel((sel - 1 + hits.length) % hits.length); }
-          if (e.key === "Enter") open(hits[sel]!.id);
+          if (e.key === "Enter" && !hits[sel]!.foreign) open(hits[sel]!.id);
           if (e.key === "Escape") setHits(null);
         }}
         style={{ width: "100%", boxSizing: "border-box", height: 34, border: 0, borderRadius: 10, padding: "0 10px 0 34px", fontSize: 14, background: c.selected, color: c.ink }} />
       {hits && (
         <div role="listbox" style={{ position: "absolute", top: 40, left: 0, width: 340, zIndex: 40, background: c.card, borderRadius: 14, boxShadow: c.shadow, padding: 6 }}>
           <div style={{ fontSize: 12, color: c.muted, padding: "4px 8px" }}>{hits.length ? `${hits.length === 8 ? "Primeiros 8" : hits.length} resultado${hits.length === 1 ? "" : "s"}` : "Sem resultados"}</div>
-          {hits.map((h, i) => (
+          {hits.map((h, i) => h.foreign ? (
+            <div key={h.id} role="option" aria-selected={false} aria-disabled="true" style={{ display: "flex", flexDirection: "column", gap: 2, padding: 8, borderRadius: 8, background: c.brandSoft }}>
+              <span style={{ fontSize: 14, fontWeight: 600 }}>NIF {h.nif}</span>
+              <span style={{ fontSize: 12, color: c.muted, whiteSpace: "normal" }}>Na carteira de outro comercial.</span>
+            </div>
+          ) : (
             <button key={h.id} role="option" aria-selected={i === sel} onMouseEnter={() => setSel(i)} onClick={() => open(h.id)}
               style={{ display: "flex", flexDirection: "column", gap: 2, width: "100%", textAlign: "left", border: 0, borderRadius: 8, padding: "8px", cursor: "pointer", background: i === sel ? c.selected : "transparent", color: c.ink, fontFamily: "inherit" }}>
               <span style={{ fontSize: 14, fontWeight: 600 }}>{h.name}</span>

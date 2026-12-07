@@ -123,7 +123,8 @@ export type DaySummary = {
 export type Ponto = { entrada: string | null; saidaAlmoco: string | null; regressoAlmoco: string | null; saida: string | null; presenceSeconds: number; expectedSeconds: number; balanceSeconds: number; expectedExit: string | null };
 export type IncomingStats = { received: number; answered: number; returned: number; toReturn: number };
 export type ScheduledChange = { id: string; companyId: string; company: string; nif: string; kind: string; effectiveFrom: string; reason: string | null; toOwnerId: string | null; toOwner: string | null; createdAt: string };
-export type SearchHit = { id: string; nif: string; name: string; municipality: string | null; owner: string | null; accountType: string };
+/** foreign: NIF de uma empresa de outra carteira (07/12/2026): só o aviso, sem dados. */
+export type SearchHit = { id: string; nif: string; name: string; municipality: string | null; owner: string | null; accountType: string | null; foreign?: boolean };
 export type SheetAction = "import" | "review" | "skip";
 export type SheetAnalysis = { name: string; rows: number; headers: string[]; unknownColumns: string[]; action: SheetAction; validNif: number; invalidNif: number; emptyNif: number; phones: number; badPhones: number; noContact: number };
 export type Upload = { id: string; number: number; fileName: string; sheets: SheetAnalysis[]; fields: Record<string, string>; mapping: Record<string, string>; trialSize: number };

@@ -250,7 +250,7 @@ export function NewTask({ types, me, people, onClose, onDone }: { types: string[
   const [err, setErr] = useState("");
   useEffect(() => {
     if (company || q.trim().length < 2) { setHits([]); return; }
-    const t = setTimeout(() => api.search(q).then(setHits).catch(() => undefined), 250);
+    const t = setTimeout(() => api.search(q).then((r) => setHits(r.filter((h) => !h.foreign))).catch(() => undefined), 250);
     return () => clearTimeout(t);
   }, [q, company]);
   return (

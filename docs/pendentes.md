@@ -314,3 +314,13 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - **Liga na mesma** (pedido do Leonardo): botão «Ligar» na ficha e nos contactos, pela app BASECOM do telemóvel, com o registo do resultado. Chamadas a entrar: abre a janela da chamada com a empresa (não o script do Ligar).
 - Escolhe-se em Equipa › Perfil «Comercial de rua» (também ao criar um utilizador).
 - Por confirmar: barra de estados e ponto (A trabalhar, Office, Intervalo, Em cliente) e chamadas a entrar pelo telemóvel; por agora fica igual ao Comercial, menos as chamadas a entrar, que vivem no ecrã Ligar.
+
+## Carteiras escondidas (07/12/2026 · decidido · construído)
+
+- Decisão do Leonardo: a base de dados inteira (cerca de 30.000 empresas) só é vista pelo Administrador. As carteiras dos colegas ficam escondidas umas das outras.
+- Comercial (incluindo o de rua): vê a sua carteira e as empresas sem carteira (lista, números do topo e pesquisa).
+- Chefe de Equipa: vê as carteiras da sua equipa e as empresas sem carteira.
+- Ficha de uma empresa de um colega: fechada, com o aviso «Esta empresa está na carteira de outro comercial». Na pesquisa, o NIF exato só mostra esse aviso, sem nome nem dados.
+- Exceções: **se a empresa lhe ligou, pode ver tudo** (decisão do Leonardo; vale 24 horas depois da chamada). Também abre se ele tiver trabalho seu nessa empresa: oportunidade aberta, tarefa aberta ou a empresa que o Ligar lhe deu nesse momento.
+- Substitui a regra anterior (todos viam tudo e a consulta a outra carteira ficava só na auditoria).
+- Por confirmar: as 24 horas da exceção da chamada recebida (devem ser configuráveis em Configurações).

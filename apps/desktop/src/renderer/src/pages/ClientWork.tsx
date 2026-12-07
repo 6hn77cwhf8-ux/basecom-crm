@@ -47,7 +47,7 @@ export function StartClientDialog({ onClose, onStarted, initial }: { onClose: ()
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     if (co || q.trim().length < 3) { setHits([]); return; }
-    const t = setTimeout(() => api.search(q.trim()).then((r) => setHits(r.slice(0, 6))).catch(() => setHits([])), 250);
+    const t = setTimeout(() => api.search(q.trim()).then((r) => setHits(r.filter((h) => !h.foreign).slice(0, 6))).catch(() => setHits([])), 250);
     return () => clearTimeout(t);
   }, [q, co]);
   const pill = (on: boolean) => ({ ...btn, flex: 1, height: 40, background: on ? c.ink : c.card, color: on ? c.onInk : c.ink, borderColor: on ? c.ink : c.line });

@@ -78,8 +78,8 @@ function where(f: CompanyFilters) {
   return and(...c.filter(Boolean));
 }
 
-export async function listCompanies(db: Db, f: CompanyFilters) {
-  const w = where(f);
+export async function listCompanies(db: Db, f: CompanyFilters, scope?: SQL) {
+  const w = and(where(f), scope);
   const [{ total }] = (await db.select({ total: sql<number>`count(*)::int` }).from(companies).where(w)) as [{ total: number }];
   const rows = await db.select({
     id: companies.id, nif: companies.nif, name: companies.name, accountType: companies.accountType,
@@ -99,7 +99,7 @@ export async function listCompanyIds(db: Db, f: CompanyFilters) {
 }
 
 /** Números do topo do ecrã Empresas (sem filtros). */
-export async function companyKpis(db: Db) {
+export async function companyKpis(db: Db, scope?: SQL) {
   const [k] = await db.select({
     total: sql<number>`count(*)::int`,
     noOwner: sql<number>`count(*) filter (where ${companies.ownerId} is null)::int`,
@@ -111,7 +111,7 @@ export async function companyKpis(db: Db) {
     review: sql<number>`count(*) filter (where ${companies.needsReview} is not null or not ${companies.nifValid})::int`,
     mismatch: sql<number>`count(*) filter (where ${MISMATCH})::int`,
     unidentified: sql<number>`count(*) filter (where ${UNIDENTIFIED})::int`,
-  }).from(companies);
+  }).from(companies).where(scope);
   return k!;
 }
 
@@ -138,13 +138,19 @@ export async function filterOptions(db: Db) {
 }
 
 /** Pesquisa global da barra lateral: as 8 melhores correspondências. */
-export async function quickSearch(db: Db, q: string) {
+export async function quickSearch(db: Db, q: string, scope?: SQL) {
   if (q.trim().length < 2) return [];
   const rows = await db.select({
     id: companies.id, nif: companies.nif, name: companies.name, municipality: companies.municipality, owner: users.name,
     accountType: companies.accountType,
-  }).from(companies).leftJoin(users, eq(users.id, companies.ownerId)).where(searchCond(q))
+  }).from(companies).leftJoin(users, eq(users.id, companies.ownerId)).where(and(searchCond(q), scope))
     .orderBy(sql`case when ${companies.nif} = ${q.replace(/\D/g, "")} then 0 when ${companies.name} ilike ${q.trim() + "%"} then 1 else 2 end`, asc(companies.name)).limit(8);
+  // Carteiras escondidas (07/12/2026): o NIF exato de uma empresa de outra carteira só mostra o aviso, sem dados.
+  const nif = q.replace(/\D/g, "");
+  if (scope && /^\d{9}$/.test(nif) && !rows.some((r) => r.nif === nif)) {
+    const [f] = await db.select({ id: companies.id }).from(companies).where(eq(companies.nif, nif)).limit(1);
+    if (f) return [{ id: f.id, nif, name: "Na carteira de outro comercial", municipality: null, owner: null, accountType: null, foreign: true }];
+  }
   return rows;
 }
 

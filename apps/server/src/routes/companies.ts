@@ -2,6 +2,8 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
+import { assertCanOpenCompany, companyScope } from "../companies/access.js";
+import { AuthError } from "../auth/service.js";
 import { editL2B, liftDissatisfied, markFormerClient } from "../companies/status.js";
 import { createCompany } from "../companies/create.js";
 import { getSetting, tagNames } from "../settings.js";
@@ -9,10 +11,15 @@ import { setCompanyTags } from "../companies/tags.js";
 import { companyKpis, listCompanyIds, filterOptions, getCompany, listCompanies, quickSearch, SORT_KEYS } from "../companies/service.js";
 import { addContact, editAddress, editContact, auditForeignView, identifyWalletKind, cancelScheduled, listScheduled, scheduleTransfer, setContactStatus, setDoNotContact, setWalletKind, walletHistory } from "../companies/wallet.js";
 
-/** Empresas: todos os perfis consultam (a carteira só limita tarefas e campanhas). */
+/**
+ * Empresas. Carteiras escondidas (07/12/2026): só o Administrador vê a base inteira; os outros veem a sua carteira
+ * (o Chefe de Equipa, a da equipa) e as empresas sem carteira. A ficha de um colega só abre se a empresa lhe ligou.
+ */
 export async function companyRoutes(app: FastifyInstance, opts: { db: Db }) {
   const { db } = opts;
   const any = { preHandler: requireAuth(db) };
+  /** Rotas /companies/:id: recusa as empresas de outra carteira. */
+  const own = { preHandler: [requireAuth(db), async (req: { user?: unknown; params: unknown }) => assertCanOpenCompany(db, req.user as never, z.object({ id: z.string().uuid() }).parse(req.params).id)] };
 
   const filters = z.object({
       q: z.string().max(100).optional(), accountType: z.enum(["client", "prospect"]).optional(),
@@ -22,14 +29,14 @@ export async function companyRoutes(app: FastifyInstance, opts: { db: Db }) {
       sort: z.enum(SORT_KEYS).optional(), dir: z.enum(["asc", "desc"]).optional(),
       offset: z.coerce.number().int().min(0).optional(), limit: z.coerce.number().int().min(1).max(200).optional(),
     });
-  app.get("/companies", any, async (req) => listCompanies(db, filters.parse(req.query)));
+  app.get("/companies", any, async (req) => listCompanies(db, filters.parse(req.query), await companyScope(db, req.user!)));
   app.get("/companies/ids", { preHandler: requireAuth(db, ["admin"]) }, async (req) => ({ ids: await listCompanyIds(db, filters.parse(req.query)) }));
-  app.get("/companies/kpis", any, async () => companyKpis(db));
+  app.get("/companies/kpis", any, async (req) => companyKpis(db, await companyScope(db, req.user!)));
   app.get("/companies/options", any, async () => filterOptions(db));
   // Só as tags configuradas pelo Administrador (sem dados de empresas): usada pelo Carregador de leads no ecrã Nova empresa.
   app.get("/companies/new-tags", { preHandler: requireAuth(db) }, async () => ({ tags: tagNames(await getSetting(db, "tags")) }));
-  app.get("/search", any, async (req) => ({ results: await quickSearch(db, z.object({ q: z.string().max(100) }).parse(req.query).q) }));
-  app.get("/companies/:id", any, async (req) => {
+  app.get("/search", any, async (req) => ({ results: await quickSearch(db, z.object({ q: z.string().max(100) }).parse(req.query).q, await companyScope(db, req.user!)) }));
+  app.get("/companies/:id", own, async (req) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     const r = await getCompany(db, id);
     await auditForeignView(db, req.user!, id, r.company.ownerId);
@@ -44,22 +51,22 @@ export async function companyRoutes(app: FastifyInstance, opts: { db: Db }) {
   });
   app.get("/wallet/scheduled", admin, async () => ({ changes: await listScheduled(db) }));
   app.post("/wallet/scheduled/:id/cancel", admin, async (req) => { await cancelScheduled(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id); return { ok: true }; });
-  app.post("/companies/:id/wallet-kind", any, async (req) => {
+  app.post("/companies/:id/wallet-kind", own, async (req) => {
     const b = z.object({ kind: z.enum(["NC", "FC"]), reason }).parse(req.body);
     await setWalletKind(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id, b.kind, b.reason);
     return { ok: true };
   });
-  app.post("/companies/:id/do-not-contact", any, async (req) => {
+  app.post("/companies/:id/do-not-contact", own, async (req) => {
     const b = z.object({ value: z.boolean(), reason }).parse(req.body);
     await setDoNotContact(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id, b.value, b.reason);
     return { ok: true };
   });
-  app.post("/companies/:id/identify-kind", any, async (req) => {
+  app.post("/companies/:id/identify-kind", own, async (req) => {
     const b = z.object({ kind: z.enum(["NC", "FC"]) }).parse(req.body);
     await identifyWalletKind(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id, b.kind);
     return { ok: true };
   });
-  app.post("/companies/:id/contacts", any, async (req) => {
+  app.post("/companies/:id/contacts", own, async (req) => {
     const b = z.object({ kind: z.enum(["phone", "email"]), value: z.string().trim().min(3).max(200), personName: z.string().max(120).optional(), salutation: z.string().max(20).optional(), primary: z.boolean().optional() }).parse(req.body);
     return addContact(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id, b);
   });
@@ -84,18 +91,18 @@ export async function companyRoutes(app: FastifyInstance, opts: { db: Db }) {
     return req.user!.role === "lead_loader" ? { existed: r.existed } : r;
   });
   // 18 nov: passar a ex-cliente (com justificação), corrigir o L2B e retirar o «Insatisfeito NOS».
-  app.post("/companies/:id/former-client", any, async (req) => markFormerClient(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id, z.object({ reason: z.string().max(500) }).parse(req.body).reason));
-  app.patch("/companies/:id/l2b", any, async (req) => {
+  app.post("/companies/:id/former-client", own, async (req) => markFormerClient(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id, z.object({ reason: z.string().max(500) }).parse(req.body).reason));
+  app.patch("/companies/:id/l2b", own, async (req) => {
     const b = z.object({ l2bMonthly: z.number().nullable().optional(), loyaltyMonths: z.number().int().nullable().optional() }).parse(req.body);
     return editL2B(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id, b);
   });
-  app.delete("/companies/:id/dissatisfied", any, async (req) => liftDissatisfied(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id));
+  app.delete("/companies/:id/dissatisfied", own, async (req) => liftDissatisfied(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id));
   // 03 dez: o Administrador muda as tags na ficha (as que tira ficam protegidas contra a importação).
   app.patch("/companies/:id/tags", admin, async (req) => {
     const b = z.object({ tags: z.array(z.string().trim().min(1).max(60)).max(50) }).parse(req.body);
     return setCompanyTags(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id, b.tags);
   });
-  app.patch("/companies/:id/address", any, async (req) => {
+  app.patch("/companies/:id/address", own, async (req) => {
     const s = z.string().max(200).nullable().optional();
     const b = z.object({ address: s, postalCode: s, locality: s, municipality: s, district: s }).parse(req.body);
     await editAddress(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id, b);

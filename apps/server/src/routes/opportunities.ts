@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
+import { assertCanOpenCompany } from "../companies/access.js";
 import { pipelineStats, companyOpportunities, createOpportunity, listOpportunities, logOpportunityActivity, loseOpportunity, moveOpportunity, winOpportunity } from "../opportunities/service.js";
 
 /** Informação do cliente (25 nov): mensalidade L2B, contrato 24/36 e meses que faltam. */
@@ -16,8 +17,12 @@ export async function opportunityRoutes(app: FastifyInstance, opts: { db: Db }) 
     const q = z.object({ ownerId: z.string().uuid().optional(), closed: z.enum(["1"]).optional() }).parse(req.query);
     return { opportunities: await listOpportunities(db, req.user!, { ownerId: q.ownerId, closed: !!q.closed }) };
   });
-  app.get("/companies/:id/opportunities", any, async (req) => ({ opportunities: await companyOpportunities(db, id.parse(req.params).id) }));
-  app.post("/opportunities", any, async (req) => createOpportunity(db, req.user!, z.object({ companyId: z.string().uuid(), stage: z.string().optional(), services: z.string().max(500).optional() }).parse(req.body)));
+  app.get("/companies/:id/opportunities", any, async (req) => { await assertCanOpenCompany(db, req.user!, id.parse(req.params).id); return { opportunities: await companyOpportunities(db, id.parse(req.params).id) }; });
+  app.post("/opportunities", any, async (req) => {
+    const b = z.object({ companyId: z.string().uuid(), stage: z.string().optional(), services: z.string().max(500).optional() }).parse(req.body);
+    await assertCanOpenCompany(db, req.user!, b.companyId);
+    return createOpportunity(db, req.user!, b);
+  });
   app.post("/opportunities/:id/stage", any, async (req) => {
     const b = z.object({ stage: z.string(), comment: z.string().max(500).optional(), nosOp: z.string().max(20).optional() }).parse(req.body);
     await moveOpportunity(db, req.user!, id.parse(req.params).id, b.stage, b.comment, b.nosOp); return { ok: true };

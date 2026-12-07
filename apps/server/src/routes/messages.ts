@@ -3,6 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
+import { assertCanOpenCompany } from "../companies/access.js";
 import { getSetting } from "../settings.js";
 import { logMessage } from "../messages/service.js";
 
@@ -19,6 +20,7 @@ export async function messageRoutes(app: FastifyInstance, opts: { db: Db }) {
   });
   app.post("/companies/:id/messages", any, async (req) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    await assertCanOpenCompany(db, req.user!, id);
     const b = z.object({ channel: z.enum(["whatsapp", "sms", "email"]), templateId: z.string().max(40).optional(), to: z.string().trim().min(3).max(200), text: z.string().max(2000) }).parse(req.body);
     return logMessage(db, req.user!, id, b);
   });
