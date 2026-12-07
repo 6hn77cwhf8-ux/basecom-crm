@@ -50,7 +50,7 @@ export function RegisterSale({ opp, onClose, onDone }: { opp: { id: string; comp
   const save = () => { setBusy(true); setErr(""); api.registerSale(opp.id, lines).then(onDone).catch((e) => setErr(e.message)).finally(() => setBusy(false)); };
   const small = { ...input, height: 36 };
   return (
-    <Modal title={`Registar venda · ${nameCase(opp.company)}`} onClose={onClose} width={980}>
+    <Modal title={`Registar venda · ${nameCase(opp.company)}`} onClose={onClose} width={1080}>
       <span style={{ fontSize: 13, color: c.muted, marginTop: -8 }}>{opp.nosOp ? <>OP <b style={{ color: c.ink }}>{opp.nosOp}</b> · </> : null}Uma linha por produto. A mensalidade é o total da linha. A venda só conta quando a linha ficar <b>Ativa</b>, no ciclo da data de ativação.</span>
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {rows.map((r, i) => {
@@ -58,12 +58,12 @@ export function RegisterSale({ opp, onClose, onDone }: { opp: { id: string; comp
           const up = r.kind === "XSell" || r.kind === "Upsell";
           const v = values[i];
           return (
-            <div key={i} style={{ ...card, padding: 14, display: "grid", gridTemplateColumns: "110px minmax(170px, 1.4fr) 110px 80px 110px 110px 92px 90px auto", gap: 10, alignItems: "end" }}>
+            <div key={i} style={{ ...card, padding: 14, display: "grid", gridTemplateColumns: "90px minmax(150px, 1.5fr) 100px 64px 96px 96px 112px 108px 36px", gap: 8, alignItems: "end" }}>
               <Field label="Tipo"><select aria-label={`Tipo da linha ${i + 1}`} style={small} value={r.kind} onChange={(e) => set(i, { kind: e.target.value as Draft["kind"] })}>{KINDS.map((k) => <option key={k}>{k}</option>)}</select></Field>
               <Field label="Produto">
                 <select aria-label={`Produto da linha ${i + 1}`} style={small} value={r.productId} onChange={(e) => { const np = products.find((x) => x.id === e.target.value); set(i, { productId: e.target.value, option: np?.options?.[0] ?? "", quantity: np?.quantity ? r.quantity : "1" }); }}>
                   <option value="">Escolher…</option>
-                  {groups.map((g) => <optgroup key={g} label={PRODUCT_GROUP_LABEL[g as ProductGroup] ?? g}>{products.filter((x) => x.group === g).map((x) => <option key={x.id} value={x.id}>{x.name}{x.note ? ` — ${x.note}` : ""}</option>)}</optgroup>)}
+                  {groups.map((g) => <optgroup key={g} label={PRODUCT_GROUP_LABEL[g as ProductGroup] ?? g}>{products.filter((x) => x.group === g).map((x) => <option key={x.id} value={x.id} title={x.note}>{x.name}</option>)}</optgroup>)}
                 </select>
               </Field>
               {p?.options?.length ? <Field label="Velocidade"><select aria-label={`Velocidade da linha ${i + 1}`} style={small} value={r.option} onChange={(e) => set(i, { option: e.target.value })}>{p.options.map((o) => <option key={o}>{o}</option>)}</select></Field> : <span />}
@@ -148,6 +148,23 @@ export function PendencyDialog({ line, cat, onClose, onDone }: { line: { id: str
   );
 }
 
+/** Uma ação principal à vista; as restantes no menu «Mais». */
+function RowActions({ items }: { items: [string, () => void][] }) {
+  if (!items.length) return null;
+  const [[first, go], ...rest] = items as [[string, () => void], ...[string, () => void][]];
+  return (
+    <span style={{ display: "inline-flex", gap: 6 }}>
+      <button style={{ ...btn, height: 30, fontSize: 12.5 }} onClick={go}>{first}</button>
+      {rest.length > 0 && (
+        <select aria-label="Mais ações" style={{ ...btn, height: 30, fontSize: 12.5, paddingRight: 8 }} value="" onChange={(e) => rest.find(([t]) => t === e.target.value)?.[1]()}>
+          <option value="">Mais…</option>
+          {rest.map(([t]) => <option key={t} value={t}>{t}</option>)}
+        </select>
+      )}
+    </span>
+  );
+}
+
 const FILTERS: [string, string][] = [["", "Todas"], ["sold", "Vendidas"], ["activating", "Em ativação"], ["active", "Ativas"], ["deactivated", "Desativadas"], ["cancelled", "Canceladas"], ["not_activated", "Não ativadas"]];
 
 /** Vendas e ativações: cada linha vendida e o seu estado; «Por registar» mostra as oportunidades ganhas sem venda. */
@@ -174,7 +191,8 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
     const a: [string, () => void][] = [];
     const mine = l.ownerId === me.id;
     if (l.state === "sold" && (mine || isAdmin)) a.push(["Submeter", () => setChange({ line: l, to: "activating" })]);
-    if (l.state === "activating" && isAdmin) a.push(["Ativar", () => setChange({ line: l, to: "active" })], ["Não ativada", () => setChange({ line: l, to: "not_activated" })]);
+    if (l.state === "activating" && isAdmin && l.openPendencies === 0) a.push(["Ativar", () => setChange({ line: l, to: "active" })]);
+    if (l.state === "activating" && isAdmin) a.push(["Não ativada", () => setChange({ line: l, to: "not_activated" })]);
     if ((l.state === "sold" && (mine || isAdmin)) || (l.state === "activating" && isAdmin)) a.push(["Cancelar", () => setChange({ line: l, to: "cancelled" })]);
     if (l.state === "active" && isAdmin) a.push(["Chargeback", () => setChange({ line: l, to: "deactivated" })]);
     if (l.state === "sold" || l.state === "activating") a.push(["Pendência", () => setPend(l)]);
@@ -203,7 +221,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
         <Kpi label={`Ativas em ${cycle}`} value={activeCycle.length} hint={fmtEur(activeCycle.reduce((a, l) => a + Number(l.value) * (l.walletKind === "FC" ? 0.5 : 1), 0)) + "/mês concluído"} />
         <Kpi label="Não ativadas e canceladas" value={count("not_activated") + count("cancelled")} hint="todas com motivo" />
       </div>
-      <section style={{ ...card, background: c.card, border: `1px solid ${c.line}`, overflow: "hidden" }}>
+      <section style={{ ...card, background: c.card, border: `1px solid ${c.line}`, overflowX: "auto" }}>
         <div style={{ display: "flex", gap: 10, padding: 14, alignItems: "center", flexWrap: "wrap" }}>
           <input aria-label="Pesquisar vendas" style={{ ...input, flex: 1, minWidth: 220 }} placeholder="Pesquisar por NIF, empresa ou OP" value={q} onChange={(e) => setQ(e.target.value)} />
           <div style={segWrap}>{FILTERS.map(([v, l]) => <button key={v} style={segItem(state === v)} onClick={() => setState(v)}>{l}</button>)}</div>
@@ -211,22 +229,21 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
           <span style={{ fontSize: 13, color: c.muted }}>{shown.length} linhas</span>
         </div>
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-          <thead><tr><th style={th}>Empresa</th><th style={th}>Linha</th><th style={th}>Tipo</th><th style={{ ...th, textAlign: "right" }}>€/mês</th><th style={{ ...th, textAlign: "right" }}>Valor</th><th style={th}>Estado</th><th style={th}>Ciclo</th><th style={th}>Comercial</th><th style={th} /></tr></thead>
+          <thead><tr><th style={th}>Empresa</th><th style={th}>Linha</th><th style={th}>Tipo</th><th style={{ ...th, textAlign: "right" }}>€/mês</th><th style={{ ...th, textAlign: "right" }}>Valor</th><th style={th}>Estado e ciclo</th><th style={th}>Comercial</th><th style={th} /></tr></thead>
           <tbody>
             {shown.map((l) => (
               <tr key={l.id}>
-                <td style={td}><button style={{ ...btnLink, color: c.ink, fontWeight: 700 }} onClick={() => onOpenCompany(l.companyId)}>{nameCase(l.company)}</button><div style={{ fontSize: 12, color: c.muted }}>{l.nif}{l.nosOp ? ` · OP ${l.nosOp}` : ""}</div></td>
-                <td style={td}>{lineLabel(l)}<div style={{ fontSize: 12, color: c.muted }}>{l.contractMonths} meses{l.previousMonthly ? ` · antes ${fmtEur(l.previousMonthly)}` : ""}{l.monthsLeft != null ? ` · faltavam ${l.monthsLeft} meses` : ""}</div></td>
+                <td style={{ ...td, minWidth: 190 }}><button style={{ ...btnLink, color: c.ink, fontWeight: 700, textAlign: "left" }} onClick={() => onOpenCompany(l.companyId)}>{nameCase(l.company)}</button><div style={{ fontSize: 12, color: c.muted }}>{l.nif}{l.nosOp ? ` · OP ${l.nosOp}` : ""}</div></td>
+                <td style={{ ...td, minWidth: 170 }}>{lineLabel(l)}<div style={{ fontSize: 12, color: c.muted }}>{l.contractMonths} meses{l.previousMonthly ? ` · antes ${fmtEur(l.previousMonthly)}` : ""}{l.monthsLeft != null ? ` · faltavam ${l.monthsLeft} meses` : ""}</div></td>
                 <td style={td}><Chip>{l.kind}{l.walletKind === "FC" ? " · FC" : ""}</Chip></td>
-                <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{fmtEur(l.monthly)}</td>
-                <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 700 }}>{fmtEur(l.value)}</td>
-                <td style={td}><Chip tone={STATE_TONE[l.state]}>{STATE_LABEL[l.state]}</Chip>{l.openPendencies > 0 && <div style={{ fontSize: 12, color: c.warn, fontWeight: 700 }}>{l.openPendencies} pendência{l.openPendencies > 1 ? "s" : ""}</div>}{l.stateReason && <div style={{ fontSize: 12, color: c.muted }}>{l.stateReason}</div>}</td>
-                <td style={td}>{l.cycle ?? "—"}{l.activatedOn && <div style={{ fontSize: 12, color: c.muted }}>{fmtDate(l.activatedOn)}</div>}</td>
-                <td style={td}>{l.owner}</td>
-                <td style={{ ...td, whiteSpace: "nowrap" }}>{actions(l).map(([t, f]) => <button key={t} style={{ ...btn, height: 30, fontSize: 12.5, marginLeft: 6 }} onClick={f}>{t}</button>)}</td>
+                <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{fmtEur(l.monthly)}</td>
+                <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 700, whiteSpace: "nowrap" }}>{fmtEur(l.value)}</td>
+                <td style={td}><Chip tone={STATE_TONE[l.state]}>{STATE_LABEL[l.state]}</Chip>{l.openPendencies > 0 && <div style={{ fontSize: 12, color: c.warn, fontWeight: 700 }}>{l.openPendencies} pendência{l.openPendencies > 1 ? "s" : ""}</div>}{l.stateReason && <div style={{ fontSize: 12, color: c.muted }}>{l.stateReason}</div>}{l.cycle && <div style={{ fontSize: 12, color: c.muted, whiteSpace: "nowrap" }}>{l.cycle} · {fmtDate(l.activatedOn!)}</div>}</td>
+                <td style={{ ...td, whiteSpace: "nowrap" }}>{l.owner}</td>
+                <td style={{ ...td, whiteSpace: "nowrap", textAlign: "right", paddingRight: 18 }}><RowActions items={actions(l)} /></td>
               </tr>
             ))}
-            {!shown.length && <tr><td style={{ ...td, color: c.muted, textAlign: "center", padding: 28 }} colSpan={9}>{data ? "Sem linhas." : "A carregar…"}</td></tr>}
+            {!shown.length && <tr><td style={{ ...td, color: c.muted, textAlign: "center", padding: 28 }} colSpan={8}>{data ? "Sem linhas." : "A carregar…"}</td></tr>}
           </tbody>
         </table>
       </section>
@@ -263,7 +280,7 @@ export function Pendencies({ me, onOpenCompany }: { me: User; onOpenCompany: (id
         <Kpi label="Fora de prazo" value={open.filter((p) => p.deadline === "late").length} hint={me.role === "sales" ? "o Administrador também é avisado" : "comercial e Administrador avisados"} active={filter === "late"} onClick={() => setFilter("late")} />
         <Kpi label="Resolvidas" value={all.filter((p) => p.status === "resolved").length} active={filter === "resolved"} onClick={() => setFilter("resolved")} />
       </div>
-      <section style={{ ...card, background: c.card, border: `1px solid ${c.line}`, overflow: "hidden" }}>
+      <section style={{ ...card, background: c.card, border: `1px solid ${c.line}`, overflowX: "auto" }}>
         <div style={{ display: "flex", gap: 10, padding: 14, alignItems: "center" }}>
           <input aria-label="Pesquisar pendências" style={{ ...input, flex: 1 }} placeholder="Pesquisar por NIF, empresa ou detalhe" value={q} onChange={(e) => setQ(e.target.value)} />
           <button style={btn} onClick={() => setFilter("")}>Ver todas</button>
@@ -274,10 +291,10 @@ export function Pendencies({ me, onOpenCompany }: { me: User; onOpenCompany: (id
           <tbody>
             {shown.map((p) => (
               <tr key={p.id}>
-                <td style={td}><button style={{ ...btnLink, color: c.ink, fontWeight: 700 }} onClick={() => onOpenCompany(p.companyId)}>{nameCase(p.company)}</button></td>
+                <td style={{ ...td, minWidth: 170 }}><button style={{ ...btnLink, color: c.ink, fontWeight: 700, textAlign: "left" }} onClick={() => onOpenCompany(p.companyId)}>{nameCase(p.company)}</button></td>
                 <td style={td}>{p.kind} · {lineLabel(p)}</td>
                 <td style={td}>{p.typeLabel}</td>
-                <td style={{ ...td, color: c.muted, maxWidth: 240 }}>{p.extState ? `Estado ${p.extState} · ${p.extNetwork}` : p.detail ?? "—"}{p.resolution && <div style={{ color: c.ok }}>{p.resolution}</div>}</td>
+                <td style={{ ...td, color: c.muted, minWidth: 200, maxWidth: 280 }}>{p.extState ? `Estado ${p.extState} · ${p.extNetwork}` : p.detail ?? "—"}{p.resolution && <div style={{ color: c.ok }}>{p.resolution}</div>}</td>
                 <td style={td}>{fmtDate(p.openedOn)}</td>
                 <td style={td}>{p.dueOn ? fmtDate(p.dueOn) : "Próximo slot"}</td>
                 <td style={td}><Chip tone={DEADLINE[p.deadline][1]}>{DEADLINE[p.deadline][0]}</Chip></td>
