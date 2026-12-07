@@ -5,6 +5,7 @@ import type { Db } from "../db/client.js";
 import { auditLog, calls, companyContacts, companyNotes, devices, incomingCalls, pairingCodes, phoneCommands, users } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { hashToken, newToken } from "../auth/crypto.js";
+import { visibleUserIds } from "../teams/service.js";
 
 /**
  * Telefonia (Fase 4): a app BASECOM no Android liga-se ao CRM pela internet.
@@ -210,7 +211,7 @@ export async function latestIncoming(db: Db, user: PublicUser) {
 /** Ecrã «Chamadas recebidas» (17 nov): últimos dias, com as empresas desse número e se já foi devolvida. */
 export async function receivedList(db: Db, user: PublicUser, days = 7) {
   const r = await db.execute(sql`select i.id, i.number, i.ringing_at as "ringingAt", i.answered, i.duration_seconds as "durationSeconds", i.ended_at as "endedAt",
-      exists (select 1 from calls k where k.user_id = i.user_id and k.phone = i.number and k.started_at > i.ringing_at) as returned
+      exists (select 1 from calls k where k.phone = i.number and k.started_at > i.ringing_at) as returned
     from incoming_calls i where i.user_id = ${user.id}::uuid and i.ringing_at > now() - make_interval(days => ${days}::int)
     order by i.ringing_at desc limit 300`);
   const rows = r.rows as { id: string; number: string; ringingAt: string; answered: boolean | null; durationSeconds: number | null; endedAt: string | null; returned: boolean }[];
@@ -227,7 +228,7 @@ export async function receivedList(db: Db, user: PublicUser, days = 7) {
 export async function missedCount(db: Db, userId: string) {
   const r = await db.execute(sql`select count(*)::int as n from incoming_calls i where i.user_id = ${userId}::uuid
     and not coalesce(i.answered, false) and i.ended_at is not null and i.ringing_at > now() - interval '3 days'
-    and not exists (select 1 from calls k where k.user_id = i.user_id and k.phone = i.number and k.started_at > i.ringing_at)`);
+    and not exists (select 1 from calls k where k.phone = i.number and k.started_at > i.ringing_at)`);
   return (r.rows[0] as { n: number }).n;
 }
 
@@ -276,4 +277,55 @@ export async function incomingStats(db: Db, userId: string) {
       count(*) filter (where not coalesce(answered, false) and not returned and ended_at is not null)::int as "toReturn"
     from i`);
   return r.rows[0] as { received: number; answered: number; returned: number; toReturn: number };
+}
+
+export type CallLogRow = {
+  id: string; dir: "out" | "in"; at: string; number: string | null; userId: string; user: string;
+  companyId: string | null; company: string | null; nif: string | null; companies: { id: string; name: string; nif: string }[];
+  source: string | null; campaign: string | null; contact: string | null; outcomeId: string | null;
+  answered: boolean | null; durationSeconds: number | null; missed: boolean; returnedAt: string | null;
+};
+
+/**
+ * Registo de chamadas (decisão de 05/12/2026): junta as feitas (`calls`) e as recebidas/perdidas (`incoming_calls`).
+ * Quem vê: como os tempos (comercial as suas, Chefe de Equipa a equipa, Administrador tudo).
+ * Uma perdida fica «Por retribuir» até alguém da empresa ligar para esse número.
+ */
+export async function callLog(db: Db, user: PublicUser, f: { days?: number; ownerId?: string } = {}) {
+  const days = Math.min(Math.max(f.days ?? 7, 1), 60);
+  const visible = await visibleUserIds(db, user);
+  let who = visible;
+  if (f.ownerId) {
+    if (visible && !visible.includes(f.ownerId)) throw new AuthError(403, "Não pode ver as chamadas desta pessoa.");
+    who = [f.ownerId];
+  }
+  const inUsers = (col: string) => (who ? sql`and ${sql.raw(col)} in (${sql.join(who.map((w) => sql`${w}::uuid`), sql`, `)})` : sql``);
+  const out = await db.execute(sql`select k.id, 'out' as dir, k.started_at as at, k.phone as number, k.user_id as "userId", u.name as "user",
+      c.id as "companyId", c.name as company, c.nif, k.source, g.name as campaign, ct.person_name as contact, k.outcome_id as "outcomeId",
+      k.answered, coalesce(k.duration_seconds, case when k.ended_at is not null then extract(epoch from k.ended_at - k.started_at)::int end) as "durationSeconds"
+    from calls k join users u on u.id = k.user_id join companies c on c.id = k.company_id
+      left join campaigns g on g.id = k.campaign_id left join company_contacts ct on ct.id = k.contact_id
+    where k.started_at > now() - make_interval(days => ${days}::int) ${inUsers("k.user_id")}
+    order by k.started_at desc limit 1000`);
+  const inc = await db.execute(sql`select i.id, 'in' as dir, i.ringing_at as at, i.number, i.user_id as "userId", u.name as "user",
+      c.id as "companyId", c.name as company, c.nif, i.answered, i.duration_seconds as "durationSeconds",
+      (not coalesce(i.answered, false) and i.ended_at is not null) as missed,
+      (select min(k.started_at) from calls k where k.phone = i.number and k.started_at > i.ringing_at) as "returnedAt"
+    from incoming_calls i join users u on u.id = i.user_id left join companies c on c.id = i.company_id
+    where i.ringing_at > now() - make_interval(days => ${days}::int) ${inUsers("i.user_id")}
+    order by i.ringing_at desc limit 1000`);
+  const cache = new Map<string, { id: string; name: string; nif: string }[]>();
+  const rows: CallLogRow[] = [];
+  for (const x of out.rows as CallLogRow[]) rows.push({ ...x, companies: x.companyId ? [{ id: x.companyId, name: x.company!, nif: x.nif! }] : [], missed: false, returnedAt: null });
+  for (const x of inc.rows as CallLogRow[]) {
+    let companies = x.companyId ? [{ id: x.companyId, name: x.company!, nif: x.nif! }] : [];
+    if (!companies.length && x.number && /^\d{9}$/.test(x.number)) {
+      if (!cache.has(x.number)) cache.set(x.number, await companiesFor(db, x.number));
+      companies = cache.get(x.number)!;
+    }
+    const one = companies.length === 1 ? companies[0]! : null;
+    rows.push({ ...x, source: null, campaign: null, contact: null, outcomeId: null, companies, companyId: one?.id ?? null, company: one?.name ?? null, nif: one?.nif ?? null });
+  }
+  rows.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+  return rows;
 }
