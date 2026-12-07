@@ -58,7 +58,20 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
   const [l2b, setL2b] = useState<L2BDraft>(emptyL2B());
   const [oppStage, setOppStage] = useState<string | null>(null);
   // 30 nov: NN (cliente novo) não tem L2B — a recusa depois de proposta não o pede.
-  useEffect(() => { if (company.id) api.companyOpportunities(company.id).then((l) => { const o = l.find((x) => x.stage !== "won" && x.stage !== "lost"); setOppStage(o && !(o as { nn?: boolean }).nn ? o.stage : null); }).catch(() => undefined); }, [company.id]);
+  // 07/12: cliente com oportunidade em curso — o CRM reconhece-o e traz a OP, os tipos, os valores e os serviços (não se pedem de novo).
+  const [openOpp, setOpenOpp] = useState<{ stageLabel: string; nosOp: string | null; saleTypes?: Record<string, number> | null; services: string | null } | null>(null);
+  useEffect(() => {
+    if (!company.id) return;
+    api.companyOpportunities(company.id).then((l) => {
+      const o = l.find((x) => x.stage !== "won" && x.stage !== "lost");
+      setOppStage(o && !(o as { nn?: boolean }).nn ? o.stage : null);
+      if (!o) return;
+      setOpenOpp(o);
+      if (o.nosOp) setOp((v) => v || o.nosOp!);
+      if (o.saleTypes) setTypes((t) => (Object.keys(t).length ? t : Object.fromEntries(Object.entries(o.saleTypes!).map(([k, v]) => [k, Number(v).toFixed(2).replace(".", ",")])) as TypesDraft));
+      if (o.services) setServices((v) => v || o.services!);
+    }).catch(() => undefined);
+  }, [company.id]);
   const [now, setNow] = useState(Date.now());
   useEffect(() => { setOutcome(options.length === 1 ? options[0]! : null); setReason(null); }, [group]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
@@ -202,6 +215,13 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
               min={toLocal(new Date()).slice(0, 10)} max={eff === "call_later" ? toLocal(callbackLimit(new Date(), cat.timeLimits.callbackMaxMonths ?? 1)).slice(0, 10) : undefined} />
           </Field>
           {eff === "call_later" && <span style={{ fontSize: 13, color: c.muted, paddingBottom: 10 }}>Volta à sua fila de chamadas à hora marcada (não vai para a Agenda).</span>}
+        </div>
+      )}
+      {openOpp && (eff === "negotiating" || workKind || afterProposal) && (
+        <div role="note" style={{ background: c.brandSoft, borderRadius: 14, padding: "10px 14px", fontSize: 14 }}>
+          <b>Oportunidade em curso ({openOpp.stageLabel})</b>{openOpp.nosOp ? ` · OP ${openOpp.nosOp}` : ""}
+          {openOpp.saleTypes ? ` · ${Object.entries(openOpp.saleTypes).map(([k, v]) => `${k} ${Number(v).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`).join(" + ")}` : ""}
+          <span style={{ color: c.muted }}> · os valores já vêm preenchidos; altere só o que mudou.</span>
         </div>
       )}
       {eff === "negotiating" && <Field label="Serviços propostos"><input style={input} value={services} onChange={(e) => setServices(e.target.value)} placeholder="Ex.: 4 linhas móveis + internet fixa" /></Field>}

@@ -324,3 +324,9 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - Exceções: **se a empresa lhe ligou, pode ver tudo** (decisão do Leonardo; vale 24 horas depois da chamada). Também abre se ele tiver trabalho seu nessa empresa: oportunidade aberta, tarefa aberta ou a empresa que o Ligar lhe deu nesse momento.
 - Substitui a regra anterior (todos viam tudo e a consulta a outra carteira ficava só na auditoria).
 - Por confirmar: as 24 horas da exceção da chamada recebida (devem ser configuráveis em Configurações).
+
+## Oportunidade em curso: não voltar a pedir os valores (07/12/2026 · construído)
+
+- Pedido do Leonardo: quando se volta a contactar o cliente de uma oportunidade em curso e ele não dá a resposta final, o CRM não pode pedir outra vez os valores.
+- O resultado da chamada (Ligar, Agenda, ficha, chamada recebida) reconhece a oportunidade em curso dessa empresa e traz já preenchidos a OP, os tipos, os valores e os serviços. Mostra «Oportunidade em curso (etapa) · OP · valores»; só se altera o que mudou.
+- O «Guardar e fechar» do «Em cliente» já trazia os valores da proposta.
