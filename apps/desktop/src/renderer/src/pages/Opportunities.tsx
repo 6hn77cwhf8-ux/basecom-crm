@@ -9,6 +9,7 @@ import { Modal } from "./Wallet";
 import { DatePicker } from "./DatePicker";
 import { SaleTypesPicker, typesToNumbers, type TypesDraft } from "./ClientWork";
 import { saleTypesError } from "@basecom/shared";
+import { RegisterSale } from "./Sales";
 import { emptyL2B, L2BFields, l2bReady, l2bValue, type L2BDraft } from "./L2BFields";
 
 const OPEN = OPPORTUNITY_STAGES.filter((s) => s.open);
@@ -41,6 +42,8 @@ export function Opportunities({ me, onOpenCompany }: { me: User; onOpenCompany: 
   const [owner, setOwner] = useState("");
   const [people, setPeople] = useState<{ id: string; name: string; role: string; photo: string | null }[]>([]);
   const [cat, setCat] = useState<Catalogs | null>(null);
+  // 07/12: depois do «Ganha» abre logo «Registar venda» (linhas produto × quantidade).
+  const [register, setRegister] = useState<{ id: string; company: string; nosOp: string | null; soldTypes: Record<string, number> } | null>(null);
   const [dialog, setDialog] = useState<{ kind: "activity" | "lose" | "move" | "win" | "client"; o: Opportunity; stage?: string } | null>(null);
   const [error, setError] = useState("");
   const [dragId, setDragId] = useState<string | null>(null);
@@ -134,7 +137,8 @@ export function Opportunities({ me, onOpenCompany }: { me: User; onOpenCompany: 
       {opened && <OppPanel o={opened} photo={opened.ownerPhoto ?? photoOf(opened.ownerId)} actions={actions(opened)} autoCall={autoCall === opened.id} onCalled={() => { setAutoCall(null); load(); }} onClose={() => { setOpenId(null); setAutoCall(null); }} />}
       {dialog?.kind === "activity" && <Activity o={dialog.o} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
       {dialog?.kind === "client" && <ToClient o={dialog.o} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
-      {dialog?.kind === "win" && <Win o={dialog.o} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setOpenId(null); load(); }} />}
+      {dialog?.kind === "win" && <Win o={dialog.o} onClose={() => setDialog(null)} onDone={(sold) => { const o = dialog.o; setDialog(null); setOpenId(null); load(); if (sold) setRegister({ id: o.id, company: o.company, ...sold }); }} />}
+      {register && <RegisterSale opp={register} onClose={() => setRegister(null)} onDone={() => setRegister(null)} />}
       {dialog?.kind === "move" && <Move o={dialog.o} initial={dialog.stage} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
       {dialog?.kind === "lose" && cat && <Lose o={dialog.o} reasons={cat.catalogs.reasons.filter((r) => r.active)} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setOpenId(null); load(); }} />}
     </>
@@ -502,7 +506,7 @@ function ToClient({ o, onClose, onDone }: { o: Opportunity; onClose: () => void;
 }
 
 /** Ganha (23 nov): OP e valor da venda ao cêntimo (vem da proposta; o comercial confirma ou corrige). */
-export function Win({ o, onClose, onDone }: { o: Opportunity; onClose: () => void; onDone: () => void }) {
+export function Win({ o, onClose, onDone }: { o: Opportunity; onClose: () => void; onDone: (sold?: { soldTypes: Record<string, number>; nosOp: string | null }) => void }) {
   const fmt = (n: number) => n.toFixed(2).replace(".", ",");
   const [types, setTypes] = useState<TypesDraft>(() => Object.fromEntries(Object.entries(o.saleTypes ?? {}).map(([k, v]) => [k, fmt(Number(v))])) as TypesDraft);
   const [op, setOp] = useState("");
@@ -528,7 +532,7 @@ export function Win({ o, onClose, onDone }: { o: Opportunity; onClose: () => voi
         <ErrorText>{err}</ErrorText>
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button style={btn} onClick={onClose}>Voltar</button>
-          <button style={btnDark} disabled={!ready || busy} onClick={() => { setBusy(true); api.winOpportunity(o.id, nums, o.nosOp ? undefined : op, l2bValue(l2b)).then(onDone).catch((e) => setErr(e.message)).finally(() => setBusy(false)); }}>Marcar como Ganha</button>
+          <button style={btnDark} disabled={!ready || busy} onClick={() => { setBusy(true); api.winOpportunity(o.id, nums, o.nosOp ? undefined : op, l2bValue(l2b)).then(() => onDone({ soldTypes: nums as Record<string, number>, nosOp: o.nosOp ?? op })).catch((e) => setErr(e.message)).finally(() => setBusy(false)); }}>Marcar como Ganha</button>
         </div>
       </div>
     </Modal>

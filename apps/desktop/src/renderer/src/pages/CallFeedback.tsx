@@ -3,6 +3,7 @@ import { api, type AgendaTask, type Catalogs, type Opportunity } from "../api";
 import { btn, btnDark, btnLink, c, card, Field, input } from "../ui";
 import { DatePicker } from "./DatePicker";
 import { Lose, Win } from "./Opportunities";
+import { RegisterSale } from "./Sales";
 
 /**
  * Feedback de contacto (02 dez): no fim de uma chamada da Agenda ou da ficha, em vez do resultado de campanha.
@@ -17,6 +18,7 @@ export function CallFeedback({ callId, companyId, company, task, cat, onDone, on
   const [at, setAt] = useState("");
   const [opp, setOpp] = useState<Opportunity | null>(null);
   const [dialog, setDialog] = useState<"win" | "lose" | null>(null);
+  const [register, setRegister] = useState<{ id: string; company: string; nosOp: string | null; soldTypes: Record<string, number> } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   // Oportunidade em curso desta empresa (a da tarefa, se houver).
@@ -63,7 +65,8 @@ export function CallFeedback({ callId, companyId, company, task, cat, onDone, on
         <button style={{ ...btnLink, fontSize: 14, color: c.muted }} disabled={busy} onClick={onFullResult}>Outro resultado (Recusa, Callback…)</button>
       </div>
       {!opp && <span style={{ fontSize: 12.5, color: c.faint }}>Sem oportunidade em curso nesta empresa: «Ganha» e «Perdida» aparecem quando houver.</span>}
-      {dialog === "win" && opp && <Win o={opp} onClose={onDone} onDone={onDone} />}
+      {dialog === "win" && opp && !register && <Win o={opp} onClose={onDone} onDone={(sold) => (sold ? setRegister({ id: opp.id, company: opp.company, ...sold }) : onDone())} />}
+      {register && <RegisterSale opp={register} onClose={onDone} onDone={onDone} />}
       {dialog === "lose" && opp && cat && <Lose o={opp} reasons={cat.catalogs.reasons.filter((r) => r.active)} onClose={onDone} onDone={onDone} />}
     </section>
   );

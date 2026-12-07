@@ -6,6 +6,7 @@ import { NAV, Shell, type PageId } from "./Shell";
 import { Team } from "./pages/Team";
 import { Settings } from "./pages/Settings";
 import { Placeholder } from "./pages/Placeholder";
+import { Pendencies, Sales } from "./pages/Sales";
 import { Companies } from "./pages/Companies";
 import { CompanyDrawer } from "./pages/CompanyDrawer";
 import { ImportWizard } from "./pages/ImportWizard";
@@ -18,7 +19,7 @@ import { Resumo } from "./pages/Resumo";
 import { applyTheme } from "./theme";
 
 const PHASE: Partial<Record<PageId, string>> = {
-  pendencias: "Arranque B", tickets: "Arranque B", vendas: "Arranque B", objetivos: "Arranque B", relatorios: "Arranque B",
+  tickets: "Arranque B", objetivos: "Arranque B", relatorios: "Arranque B",
 };
 
 export function App() {
@@ -100,6 +101,8 @@ export function App() {
         : page === "agenda" ? <Agenda me={user} onOpenCompany={setCompanyId} />
         : page === "carteira" ? <Carteira me={user} onOpenCompany={setCompanyId} />
         : page === "oportunidades" ? <Opportunities me={user} onOpenCompany={setCompanyId} />
+        : page === "vendas" ? <Sales me={user} onOpenCompany={setCompanyId} />
+        : page === "pendencias" ? <Pendencies me={user} onOpenCompany={setCompanyId} />
         : page === "equipa" ? <Team me={user} /> : page === "config" ? <Settings /> : <Placeholder title={label} phase={PHASE[page] ?? "Fase seguinte"} />}
       {user.role !== "admin" && <>
       {/* O Ligar fica sempre montado: ao mudar de página a chamada continua e aparece o cartão flutuante. */}
