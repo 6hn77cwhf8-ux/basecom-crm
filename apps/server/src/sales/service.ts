@@ -1,10 +1,11 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { cycleForDate, isIncompleteFid, LINE_STATE_LABEL, lineTransitionError, lineValue, lisbonDay, pendencyDueDate, saleLineError, type LineState, type SaleLineInput } from "@basecom/shared";
+import { addWorkingDays, cycleForDate, isIncompleteFid, LINE_STATE_LABEL, lineTransitionError, lineValue, lisbonDay, pendencyDueDate, saleLineError, type LineState, type SaleLineInput } from "@basecom/shared";
 import type { Db } from "../db/client.js";
-import { auditLog, companies, companyNotes, opportunities, pendencies, saleLineEvents, saleLines, sales, walletChanges } from "../db/schema.js";
+import { auditLog, companies, companyNotes, notifications, opportunities, pendencies, saleLineEvents, saleLines, sales, walletChanges } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
 import { canSee, visibleUserIds } from "../teams/service.js";
+import { notify } from "../notifications/service.js";
 
 const eur = (n: number) => `${n.toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`;
 const lineText = (l: { productName: string; option?: string | null; quantity: number }) => `${l.productName}${l.option ? ` ${l.option}` : ""}${l.quantity > 1 ? ` × ${l.quantity}` : ""}`;
@@ -176,7 +177,8 @@ export async function listPendencies(db: Db, user: PublicUser, f: { status?: "op
       ${visible ? sql`and p.owner_id in (${sql.join(visible.map((w) => sql`${w}::uuid`), sql`, `)})` : sql``}
     order by (p.status = 'open') desc, p.due_on nulls last, p.created_at desc limit 1000`);
   const today = lisbonDay(new Date());
-  const tomorrow = lisbonDay(new Date(Date.now() + 86_400_000));
+  const { pendencyWarnDays } = await getSetting(db, "sales");
+  const tomorrow = addWorkingDays(today, pendencyWarnDays);
   return (r.rows as { status: string; dueOn: string | null }[]).map((p) => ({
     ...p,
     deadline: p.status !== "open" ? "resolved" : !p.dueOn ? "slot" : p.dueOn < today ? "late" : p.dueOn <= tomorrow ? "soon" : "ok",
@@ -189,4 +191,42 @@ export async function lineHistory(db: Db, user: PublicUser, lineId: string) {
   const ev = await db.execute(sql`select e.from_state as "fromState", e.to_state as "toState", e.reason, e.note, e.at, u.name as "user" from sale_line_events e left join users u on u.id = e.user_id where e.line_id = ${lineId}::uuid order by e.at`);
   const ps = await db.select().from(pendencies).where(inArray(pendencies.lineId, [lineId]));
   return { events: ev.rows, pendencies: ps };
+}
+
+/** Número de pendências abertas que a pessoa vê (fica no menu, como notificação). */
+export async function openPendencyCount(db: Db, user: PublicUser) {
+  const visible = await visibleUserIds(db, user);
+  const r = await db.execute(sql`select count(*)::int as n from pendencies where status = 'open'
+    ${visible ? sql`and owner_id in (${sql.join(visible.map((w) => sql`${w}::uuid`), sql`, `)})` : sql``}`);
+  return (r.rows[0] as { n: number }).n;
+}
+
+/**
+ * Avisos de prazo das pendências (decisão de 07/12/2026), no sino:
+ * - comercial: na véspera (N dias úteis antes, configurável) e no próprio dia;
+ * - Administrador: quando passa do prazo.
+ * Cada aviso sai uma só vez (dedupeKey). «Próximo slot» não tem prazo e não avisa.
+ */
+export async function pendencyDeadlineAlerts(db: Db, now = new Date()) {
+  const today = lisbonDay(now);
+  const { pendencyWarnDays } = await getSetting(db, "sales");
+  const warnOn = addWorkingDays(today, pendencyWarnDays);
+  const r = await db.execute(sql`select p.id, p.due_on as "dueOn", p.owner_id as "ownerId", p.company_id as "companyId", p.type_label as "typeLabel", c.name as company, u.name as owner
+    from pendencies p join companies c on c.id = p.company_id join users u on u.id = p.owner_id
+    where p.status = 'open' and p.due_on is not null and p.due_on <= ${warnOn}`);
+  let sent = 0;
+  const fmt = (d: string) => d.split("-").reverse().join("/");
+  for (const p of r.rows as { id: string; dueOn: string; ownerId: string; companyId: string; typeLabel: string; company: string; owner: string }[]) {
+    const base = { userId: p.ownerId, aboutUserId: null, companyId: p.companyId };
+    if (p.dueOn < today) {
+      await notify(db, ["admin"], { kind: "pendency_late", text: `Pendência fora de prazo (${fmt(p.dueOn)}): ${p.company} · ${p.typeLabel} · ${p.owner}`, aboutUserId: p.ownerId, companyId: p.companyId, dedupeKey: `pend_late:${p.id}` });
+      await db.insert(notifications).values({ ...base, kind: "pendency_late", text: `Pendência fora de prazo: ${p.company} · ${p.typeLabel}`, dedupeKey: `pend_late:${p.id}` }).onConflictDoNothing();
+    } else if (p.dueOn === today) {
+      await db.insert(notifications).values({ ...base, kind: "pendency_due", text: `Pendência com prazo hoje: ${p.company} · ${p.typeLabel}`, dedupeKey: `pend_today:${p.id}` }).onConflictDoNothing();
+    } else {
+      await db.insert(notifications).values({ ...base, kind: "pendency_due", text: `Pendência com prazo a ${fmt(p.dueOn)}: ${p.company} · ${p.typeLabel}`, dedupeKey: `pend_soon:${p.id}` }).onConflictDoNothing();
+    }
+    sent++;
+  }
+  return sent;
 }

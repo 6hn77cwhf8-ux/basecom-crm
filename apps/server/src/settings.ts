@@ -116,8 +116,10 @@ export const SETTINGS = {
       pendencyTypes: z.array(z.object({ id: z.string().min(1).max(40), label: z.string().trim().min(1).max(100), days: z.number().int().min(0).max(120).nullable(), exteriors: z.boolean().optional(), active: z.boolean() })).min(1).max(40),
       exteriors: z.object({ networks: z.array(z.string().trim().min(1).max(40)).min(1).max(10), states: z.array(z.object({ id: z.string().trim().min(1).max(4), description: z.string().max(200), days: z.array(z.number().int().min(0).max(365).nullable()) })).min(1).max(10) }),
       fidDivisor: z.number().int().min(1).max(36),
+      /** Avisar o comercial N dias úteis antes do prazo (e no próprio dia). Decisão de 07/12/2026: véspera e no dia. */
+      pendencyWarnDays: z.number().int().min(0).max(10).default(1),
     }),
-    defaults: { products: DEFAULT_PRODUCTS, reasons: DEFAULT_SALE_REASONS, pendencyTypes: DEFAULT_PENDENCY_TYPES, exteriors: DEFAULT_EXTERIORS, fidDivisor: DEFAULT_SALE_VALUE_RULES.fidDivisor },
+    defaults: { products: DEFAULT_PRODUCTS, reasons: DEFAULT_SALE_REASONS, pendencyTypes: DEFAULT_PENDENCY_TYPES, exteriors: DEFAULT_EXTERIORS, fidDivisor: DEFAULT_SALE_VALUE_RULES.fidDivisor, pendencyWarnDays: 1 },
   },
   nosRevenue: {
     schema: z.object({ NN: z.number().min(0).max(50), XSell: z.number().min(0).max(50), FID: z.number().min(0).max(50), Upsell: z.number().min(0).max(50) }),

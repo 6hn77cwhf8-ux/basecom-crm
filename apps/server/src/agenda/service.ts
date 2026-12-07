@@ -1,3 +1,4 @@
+import { openPendencyCount } from "../sales/service.js";
 import { callStats } from "../time/service.js";
 import { missedCount } from "../phone/service.js";
 import { phonesToDial } from "../companies/phones.js";
@@ -127,5 +128,5 @@ export async function menuBadges(db: Db, user: PublicUser) {
   const agenda = mine.filter((x) => new Date(x.dueAt) <= end).length;
   const opps = await listOpportunities(db, { ...user, role: "sales" }, { ownerId: user.id });
   const oportunidades = opps.filter((o) => o.alert?.level === "late" || o.alert?.level === "warn").length;
-  return { agenda, novos: await missedCount(db, user.id), oportunidades };
+  return { agenda, novos: await missedCount(db, user.id), oportunidades, pendencias: await openPendencyCount(db, user) };
 }

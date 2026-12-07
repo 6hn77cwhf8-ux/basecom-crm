@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, inArray, sql } from "drizzle-orm";
 import { createDb } from "../db/client.js";
-import { companies, companyNotes, saleLines, users } from "../db/schema.js";
+import { companies, companyNotes, notifications, pendencies, saleLines, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createOpportunity, winOpportunity } from "../opportunities/service.js";
-import { changeLineState, listPendencies, listSaleLines, openPendency, registerSale, resolvePendency } from "./service.js";
+import { changeLineState, listPendencies, listSaleLines, openPendency, openPendencyCount, pendencyDeadlineAlerts, registerSale, resolvePendency } from "./service.js";
 
 const url = process.env.DATABASE_URL;
 
@@ -86,5 +86,30 @@ describe.skipIf(!url)("Vendas (Arranque B)", () => {
     await changeLineState(db, toPublic(bia), line!.id, "activating");
     await changeLineState(db, toPublic(adm), line!.id, "not_activated", { reason: "Portabilidade recusada" });
     expect((await db.query.companies.findFirst({ where: eq(companies.id, companyId) }))!.ownerId).toBeNull();
+  });
+
+  it("avisos de prazo: véspera e dia ao comercial; fora de prazo ao Administrador; cada um uma só vez", async () => {
+    const { oppId } = await wonOpp(ana);
+    await registerSale(db, toPublic(ana), oppId, [{ kind: "NN", productId: "movel", quantity: 1, monthly: 20, contractMonths: 24 }]);
+    const [line] = await db.execute(sql`select l.id from sale_lines l join sales s on s.id = l.sale_id where s.opportunity_id = ${oppId}::uuid`).then((r) => r.rows as { id: string }[]);
+    const p = await openPendency(db, toPublic(ana), line!.id, { typeId: "docs" });
+    const before = await openPendencyCount(db, toPublic(ana));
+    expect(before).toBeGreaterThanOrEqual(1);
+    const mine = async (u: U) => (await db.select().from(notifications).where(eq(notifications.userId, u.id))).filter((x) => x.dedupeKey?.endsWith(p.id)).map((x) => x.dedupeKey!.split(":")[0]).sort();
+    // Prazo na segunda 14/12: na sexta 11/12 é a véspera (dia útil anterior).
+    await db.update(pendencies).set({ dueOn: "2026-12-14" }).where(eq(pendencies.id, p.id));
+    await pendencyDeadlineAlerts(db, new Date("2026-12-10T10:00:00Z"));
+    expect(await mine(ana)).toEqual([]);
+    await pendencyDeadlineAlerts(db, new Date("2026-12-11T10:00:00Z"));
+    await pendencyDeadlineAlerts(db, new Date("2026-12-11T15:00:00Z"));
+    expect(await mine(ana)).toEqual(["pend_soon"]);
+    await pendencyDeadlineAlerts(db, new Date("2026-12-14T10:00:00Z"));
+    expect(await mine(ana)).toEqual(["pend_soon", "pend_today"]);
+    expect(await mine(adm)).toEqual([]);
+    await pendencyDeadlineAlerts(db, new Date("2026-12-15T10:00:00Z"));
+    expect(await mine(adm)).toEqual(["pend_late"]);
+    expect(await mine(ana)).toEqual(["pend_late", "pend_soon", "pend_today"]);
+    await resolvePendency(db, toPublic(ana), p.id, "Documento entregue");
+    expect(await openPendencyCount(db, toPublic(ana))).toBe(before - 1);
   });
 });
