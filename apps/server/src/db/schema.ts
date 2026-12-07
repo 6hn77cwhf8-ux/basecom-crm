@@ -519,9 +519,11 @@ export const saleLines = pgTable("sale_lines", {
   activatedOn: date("activated_on"),
   /** Ciclo da data de ativação (ex.: C13/2026): é aí que a linha conta. */
   cycle: text("cycle"),
+  /** Nº do processo na NOS (ligado pela importação do ficheiro de processos). */
+  nosProcess: text("nos_process"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("sale_lines_sale_idx").on(t.saleId), index("sale_lines_state_idx").on(t.state)]);
+}, (t) => [index("sale_lines_sale_idx").on(t.saleId), index("sale_lines_state_idx").on(t.state), index("sale_lines_nos_process_idx").on(t.nosProcess)]);
 
 /** Histórico de cada linha: todas as mudanças de estado, com motivo e autor. */
 export const saleLineEvents = pgTable("sale_line_events", {

@@ -135,6 +135,9 @@ export const DEFAULT_PENDENCY_TYPES: PendencyType[] = [
   { id: "equipment", label: "Equipamento ou stock", days: 5, active: true },
   { id: "redo", label: "Refazer processo", days: 3, active: true },
   { id: "other", label: "Outro", days: 3, active: true },
+  // Abertas pela importação do ficheiro de processos da NOS (07/12/2026); fecham sozinhas quando o processo avança.
+  { id: "nos_pending", label: "Pendente na NOS", days: 3, active: true },
+  { id: "nos_cancelled", label: "NOS indica cancelado: confirmar com o cliente", days: 3, active: true },
 ];
 /** Rede de Exteriores: dias úteis por estado de elegibilidade e rede. null = «Próximo slot disponível» (sem prazo). */
 export type ExteriorsTable = { networks: string[]; states: { id: string; description: string; days: (number | null)[] }[] };

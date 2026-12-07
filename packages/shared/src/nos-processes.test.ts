@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { nosDate, parseNosProcesses, planNosProcess, type NosProcess, type PlanLine } from "./nos-processes.js";
+
+// Dados inventados, com as mesmas colunas do export da NOS.
+const H = ["NIF Cliente", "Nome Cliente", "Comercial", "Estado Processo", "Tipo Movimento", "Nº Processo", "Tarifário", "Subestado", "Concluído em", "Observações"];
+
+describe("leitura do ficheiro de processos", () => {
+  it("agrupa os tarifários do mesmo processo numa só entrada", () => {
+    const { processes, missing } = parseNosProcesses(H, [
+      ["509999999", "Empresa Exemplo", "Ana Teste", "Concluído", "Novo NIF", "P100", "4PRO", "Em Agendamento", "18/06/2026 12:47", "nota"],
+      ["509999999", "Empresa Exemplo", "Ana Teste", "Concluído", "Novo NIF", "P100", "PASSE DESPORTO", "Em Agendamento", "18/06/2026 12:47", "nota"],
+      ["123456789", "Outra", "Ana Teste", "Pendente", "Up Selling", "P200", "CENTRAL PRO", "Ler o Campo Observações", null, "falta doc"],
+    ]);
+    expect(missing).toEqual([]);
+    expect(processes).toHaveLength(2);
+    expect(processes[0]).toMatchObject({ process: "P100", state: "concluded", kind: "NN", concludedOn: "2026-06-18", tariffs: ["4PRO", "PASSE DESPORTO"] });
+    expect(processes[1]).toMatchObject({ state: "pending", kind: "Upsell", concludedOn: null });
+  });
+  it("outro ficheiro: diz as colunas que faltam", () => {
+    expect(parseNosProcesses(["NIF", "Nome"], []).missing).toContain("Nº Processo");
+  });
+  it("datas", () => {
+    expect(nosDate("05/12/2026 09:00")).toBe("2026-12-05");
+    expect(nosDate(new Date("2026-06-12T00:00:00Z"))).toBe("2026-06-12");
+    expect(nosDate("")).toBeNull();
+  });
+});
+
+const proc = (state: NosProcess["state"], extra: Partial<NosProcess> = {}): NosProcess => ({
+  process: "P1", nif: "509999999", name: "X", seller: "", state, stateText: { concluded: "Concluído", in_progress: "Em Curso", pending: "Pendente", cancelled: "Cancelado" }[state ?? "pending"],
+  kind: "NN", kindText: "Novo NIF", substate: "Ler o Campo Observações", notes: "falta doc", concludedOn: "2026-12-04", tariffs: [], ...extra,
+});
+const line = (state: PlanLine["state"], extra: Partial<PlanLine> = {}): PlanLine => ({ id: "L1", state, openNos: [], openOther: 0, ...extra });
+
+describe("o que muda em cada linha", () => {
+  it("Concluído → Em ativação e Ativa na data «Concluído em»", () => {
+    expect(planNosProcess(proc("concluded"), [line("sold")])).toEqual([
+      { do: "state", lineId: "L1", to: "activating" },
+      { do: "state", lineId: "L1", to: "active", activatedOn: "2026-12-04" },
+    ]);
+  });
+  it("Concluído fecha a pendência da NOS antes de ativar", () => {
+    const s = planNosProcess(proc("concluded"), [line("activating", { openNos: [{ id: "N1", typeId: "nos_pending", detail: "x" }] })]);
+    expect(s.map((x) => x.do)).toEqual(["resolvePendency", "state"]);
+  });
+  it("Concluído com pendência do CRM aberta: não ativa, avisa", () => {
+    expect(planNosProcess(proc("concluded"), [line("activating", { openOther: 1 })])).toEqual([{ do: "warn", lineId: "L1", message: expect.stringContaining("pendência aberta no CRM") }]);
+  });
+  it("Em Curso → Em ativação", () => {
+    expect(planNosProcess(proc("in_progress"), [line("sold")])).toEqual([{ do: "state", lineId: "L1", to: "activating" }]);
+  });
+  it("Pendente → abre a pendência da NOS uma só vez e atualiza o texto se mudar", () => {
+    expect(planNosProcess(proc("pending"), [line("activating")])).toEqual([{ do: "openPendency", lineId: "L1", typeId: "nos_pending", detail: "Processo P1 · Ler o Campo Observações · falta doc" }]);
+    expect(planNosProcess(proc("pending"), [line("activating", { openNos: [{ id: "N1", typeId: "nos_pending", detail: "Processo P1 · Ler o Campo Observações · falta doc" }] })])).toEqual([]);
+    expect(planNosProcess(proc("pending", { notes: "doc entregue" }), [line("activating", { openNos: [{ id: "N1", typeId: "nos_pending", detail: "velho" }] })])).toEqual([{ do: "updatePendency", pendencyId: "N1", detail: "Processo P1 · Ler o Campo Observações · doc entregue" }]);
+  });
+  it("Cancelado NÃO cancela a linha: abre pendência para confirmar com o cliente", () => {
+    const s = planNosProcess(proc("cancelled"), [line("activating")]);
+    expect(s).toEqual([{ do: "openPendency", lineId: "L1", typeId: "nos_cancelled", detail: expect.any(String) }]);
+    expect(s.some((x) => x.do === "state")).toBe(false);
+  });
+  it("linhas já ativas, canceladas ou não ativadas não mudam", () => {
+    for (const st of ["active", "cancelled", "not_activated", "deactivated"] as const) expect(planNosProcess(proc("concluded"), [line(st)])).toEqual([]);
+  });
+});

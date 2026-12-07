@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { cycleForDate, isIncompleteFid, lineValue, PRODUCT_GROUP_LABEL, type ProductGroup } from "@basecom/shared";
-import { api, type LineState, type Pendency, type SaleCatalog, type SaleLineDraft, type SaleLineRow, type ToRegister, type User } from "../api";
+import { api, type LineState, type NosImport, type Pendency, type SaleCatalog, type SaleLineDraft, type SaleLineRow, type ToRegister, type User } from "../api";
 import { btn, btnDark, btnLink, c, card, Chip, ErrorText, Field, fmtDate, fmtEur, input, Kpi, nameCase, PageHeader, segItem, segWrap, td, th } from "../ui";
 import { Modal } from "./Wallet";
 
@@ -178,6 +178,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
   const [register, setRegister] = useState<ToRegister | null>(null);
   const [change, setChange] = useState<{ line: SaleLineRow; to: LineState } | null>(null);
   const [pend, setPend] = useState<SaleLineRow | null>(null);
+  const [nos, setNos] = useState(false);
   const load = () => api.sales().then(setData).catch((e) => setErr(e.message));
   useEffect(() => { load(); api.saleCatalog().then(setCat).catch(() => undefined); }, []);
   const cycle = cycleForDate(new Date()).label;
@@ -200,7 +201,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
   };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <PageHeader eyebrow="Cada linha vendida e o seu estado na NOS" title="Vendas e ativações" />
+      <PageHeader eyebrow="Cada linha vendida e o seu estado na NOS" title="Vendas e ativações" actions={isAdmin ? <button style={btn} onClick={() => setNos(true)}>Importar processos NOS</button> : undefined} />
       <ErrorText>{err}</ErrorText>
       {(data?.toRegister.length ?? 0) > 0 && (
         <section style={{ ...card, padding: 18, display: "flex", flexDirection: "column", gap: 10, background: c.brandSoft }}>
@@ -250,7 +251,73 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
       {register && <RegisterSale opp={register} onClose={() => setRegister(null)} onDone={() => { setRegister(null); load(); }} />}
       {change && cat && <StateDialog line={change.line} to={change.to} cat={cat} onClose={() => setChange(null)} onDone={() => { setChange(null); load(); }} />}
       {pend && cat && <PendencyDialog line={pend} cat={cat} onClose={() => setPend(null)} onDone={() => { setPend(null); load(); }} />}
+      {nos && <NosImportDialog onClose={() => { setNos(false); load(); }} />}
     </div>
+  );
+}
+
+/**
+ * Importar o ficheiro de processos da NOS (07/12/2026): atualiza pendentes e negócios concluídos das vendas do CRM.
+ * Primeiro mostra o que muda; grava só com o código 2FA. Processos sem venda no CRM são ignorados.
+ */
+function NosImportDialog({ onClose }: { onClose: () => void }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [res, setRes] = useState<NosImport | null>(null);
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const run = (f: File, cd?: string) => { setBusy(true); setErr(""); api.nosProcesses(f, cd).then(setRes).catch((e) => setErr(e.message)).finally(() => setBusy(false)); };
+  const s = res?.summary;
+  const shown = res?.processes.filter((p) => p.changes.length || p.warnings.length) ?? [];
+  return (
+    <Modal title="Importar processos NOS" onClose={onClose} width={860}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        {!res?.applied && (
+          <p style={{ margin: 0, fontSize: 14, color: c.muted }}>
+            Escolha o Excel «processo negócios» exportado da NOS. Atualiza as vendas que já estão no CRM: Concluído passa a Ativa (na data «Concluído em»), Em Curso a Em ativação, Pendente abre uma pendência com as observações da NOS.
+            Cancelado <b>não cancela</b>: abre uma pendência para confirmar com o cliente. Os processos sem venda no CRM são ignorados.
+          </p>
+        )}
+        <input type="file" accept=".xlsx" aria-label="Ficheiro da NOS" disabled={busy || !!res?.applied} onChange={(e) => { const f = e.target.files?.[0] ?? null; setFile(f); setRes(null); if (f) run(f); }} />
+        {busy && <span style={{ fontSize: 14, color: c.muted }}>A analisar…</span>}
+        <ErrorText>{err}</ErrorText>
+        {s && (
+          <>
+            <div style={{ display: "flex", gap: 12 }}>
+              <Kpi label="Processos no ficheiro" value={s.processes} hint={`${s.ignored} sem venda no CRM (ignorados)`} />
+              <Kpi label="Ligados a vendas" value={s.linked} hint={s.unknown ? `${s.unknown} com estado desconhecido` : "pelo NIF e tipo, ou pelo Nº Processo"} />
+              <Kpi label={res!.applied ? "Mudanças gravadas" : "Mudanças a gravar"} value={s.changes} hint={s.warnings ? `${s.warnings} ${s.warnings === 1 ? "aviso" : "avisos"} para ver à mão` : "sem avisos"} />
+            </div>
+            <div style={{ maxHeight: "40vh", overflowY: "auto", border: `1px solid ${c.line}`, borderRadius: 12 }}>
+              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                <thead><tr><th style={th}>Processo</th><th style={th}>Empresa</th><th style={th}>NOS</th><th style={th}>O que muda no CRM</th></tr></thead>
+                <tbody>
+                  {shown.map((p) => (
+                    <tr key={p.process}>
+                      <td style={{ ...td, whiteSpace: "nowrap" }}>{p.process}</td>
+                      <td style={td}>{nameCase(p.name)}<div style={{ fontSize: 12, color: c.muted }}>{p.nif}</div></td>
+                      <td style={{ ...td, whiteSpace: "nowrap" }}>{p.stateText}<div style={{ fontSize: 12, color: c.muted }}>{p.kindText}</div></td>
+                      <td style={td}>{p.changes.map((x, i) => <div key={i}>{x}</div>)}{p.warnings.map((x, i) => <div key={`w${i}`} style={{ color: c.warn, fontWeight: 700 }}>{x}</div>)}</td>
+                    </tr>
+                  ))}
+                  {!shown.length && <tr><td colSpan={4} style={{ ...td, color: c.muted, textAlign: "center", padding: 22 }}>Nada a mudar: o CRM já está igual ao ficheiro.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", alignItems: "flex-end" }}>
+          {res && !res.applied && s!.changes > 0 && (
+            <>
+              <Field label="Código 2FA"><input style={{ ...input, width: 120, textAlign: "center" }} inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} /></Field>
+              <button style={btnDark} disabled={busy || code.length !== 6} onClick={() => file && run(file, code)}>Gravar {s!.changes} mudanças</button>
+            </>
+          )}
+          <button style={btn} onClick={onClose}>{res?.applied ? "Fechar" : "Cancelar"}</button>
+        </div>
+        {res?.applied && <b style={{ fontSize: 14, color: c.ok }}>Gravado. As mudanças ficam no histórico de cada linha e na ficha da empresa.</b>}
+      </div>
+    </Modal>
   );
 }
 

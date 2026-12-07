@@ -180,6 +180,12 @@ export type LoginStep =
 
 let token: string | null = sessionStorage.getItem("basecom_token");
 
+export type NosImport = {
+  applied: boolean;
+  summary: { processes: number; linked: number; ignored: number; unknown: number; changes: number; warnings: number };
+  processes: { process: string; nif: string; name: string; stateText: string; kindText: string; status: "linked" | "unknown"; changes: string[]; warnings: string[] }[];
+};
+
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
@@ -347,6 +353,7 @@ export const api = {
   },
 
   imports: () => call<{ batches: Batch[] }>("/imports").then((r) => r.batches),
+  nosProcesses: (file: File, code?: string) => file.arrayBuffer().then((buf) => call<NosImport>(`/imports/nos-processes${code ? "?apply=1" : ""}`, { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", ...(code ? { "x-code": code } : {}) } })),
   uploadBase: (file: File) => file.arrayBuffer().then((buf) => call<Upload>("/imports/base", { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name) } })),
   previewImport: (id: string, body: { sheets: Record<string, SheetAction>; mapping: Record<string, string>; limit: number | null }) =>
     call<{ id: string; number: number; summary: PreviewSummary }>(`/imports/${id}/preview`, { method: "POST", body: JSON.stringify(body) }),

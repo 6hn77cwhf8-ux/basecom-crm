@@ -287,3 +287,21 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - As empresas entram sem carteira, sem campanha e sem aprovação prévia.
 - Cria-se em Equipa › novo utilizador, perfil «Carregador de leads».
 - A «Nova empresa» passou a ter todos os campos da importação por Excel.
+
+## Ficheiro de processos da NOS (07/12/2026 · decidido · construído)
+
+- Ficheiro «processo negócios» exportado da NOS. Serve para atualizar os pendentes e os negócios concluídos das vendas que já estão no CRM.
+- Importa-se em Vendas e ativações › «Importar processos NOS» (só o Administrador). Primeiro mostra o que muda; só grava com o código 2FA.
+- Cada tarifário vem numa linha à parte: agrupa-se pelo Nº Processo.
+- Ligação: pelo Nº Processo (depois da primeira importação) ou, da primeira vez, pelo NIF e pelo tipo (Novo NIF = NN, Cross Selling = XSell, Up Selling = Upsell, Fidelizada = FID), nas linhas por ativar.
+- Concluído → Ativa na data «Concluído em» (conta no ciclo dessa data). Em Curso → Em ativação. Pendente → pendência «Pendente na NOS» com o subestado e as observações; fecha sozinha quando o processo avança.
+- **Cancelado não cancela** (decisão do Leonardo): abre a pendência «NOS indica cancelado: confirmar com o cliente».
+- Pendência aberta no CRM continua a impedir a ativação: fica um aviso para ativar à mão.
+- Processos sem venda no CRM são ignorados (decisão do Leonardo).
+- Os dois tipos de pendência novos têm 3 dias úteis de prazo (editável em Configurações › Vendas).
+- Falta: ecrã em Configurações para a correspondência de estados e tipos (hoje usa os valores de origem).
+
+## Carregador de leads — Excel (07/12/2026)
+
+- Botão «Carregar Excel» já visível no acesso do carregador, mas desligado («em breve»). Por agora o Leonardo insere à mão.
+- Ideia para o futuro: todas as importações de dados poderão passar a ser automáticas.

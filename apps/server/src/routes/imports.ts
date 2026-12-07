@@ -4,6 +4,7 @@ import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
 import { verifyStepUp } from "../auth/service.js";
 import { deleteCompanies } from "../companies/wallet.js";
+import { importNosProcesses } from "../sales/nos-import.js";
 import { commitBase, discardBatch, listBatchRows, listBatches, previewBase, revertBatch, uploadBase } from "../imports/base.js";
 
 const MAX_FILE = 40 * 1024 * 1024;
@@ -23,6 +24,14 @@ export async function importRoutes(app: FastifyInstance, opts: { db: Db; encrypt
   app.post("/imports/base", { ...admin, bodyLimit: MAX_FILE }, async (req) => {
     const name = decodeURIComponent(String(req.headers["x-file-name"] ?? "ficheiro.xlsx")).slice(0, 200);
     return uploadBase(db, req.user!.id, name, req.body as Buffer);
+  });
+
+  // Ficheiro de processos da NOS (07/12/2026): atualiza pendentes e negócios concluídos das vendas que já estão no CRM.
+  // Sem «apply» só mostra o que mudaria; para gravar pede o código 2FA.
+  app.post("/imports/nos-processes", { ...admin, bodyLimit: MAX_FILE }, async (req) => {
+    const q = z.object({ apply: z.enum(["1"]).optional() }).parse(req.query);
+    if (q.apply) await verifyStepUp(db, encryptionKey, req.user!.id, code.parse({ code: String(req.headers["x-code"] ?? "") }).code, "importacao_processos_nos");
+    return importNosProcesses(db, req.user!, req.body as Buffer, !!q.apply);
   });
 
   app.post("/imports/:id/preview", admin, async (req) => {
