@@ -301,9 +301,11 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - Os dois tipos de pendência novos têm 3 dias úteis de prazo (editável em Configurações › Vendas).
 - Falta: ecrã em Configurações para a correspondência de estados e tipos (hoje usa os valores de origem).
 
-## Carregador de leads — Excel (07/12/2026)
+## Carregador de leads — Excel (08/12/2026 · construído)
 
-- Botão «Carregar Excel» já visível no acesso do carregador, mas desligado («em breve»). Por agora o Leonardo insere à mão.
+- «Carregar Excel» ativo no acesso do carregador. Decisões do Leonardo: **exatamente o mesmo ficheiro** da importação de empresas; as leads **ficam logo disponíveis** (sem aprovação).
+- Só cria empresas novas; as que já existem não mudam. Entram sem carteira (mesmo com Comercial Responsável no ficheiro).
+- O carregador só vê contagens (novas / já existiam / não entraram). O lote aparece em Importação do Administrador, que o pode anular.
 - Ideia para o futuro: todas as importações de dados poderão passar a ser automáticas.
 
 ## Perfil «Gestor Comercial» (07/12/2026 · construído)

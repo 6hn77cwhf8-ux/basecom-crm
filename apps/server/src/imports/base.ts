@@ -384,7 +384,8 @@ function summarise(rows: { result: string; data: unknown }[]) {
 
 const WRITE = ["new", "duplicate_review", "nif_to_verify"];
 
-export async function commitBase(db: Db, userId: string, batchId: string) {
+/** onlyNew (08/12/2026, Carregador de leads): só cria empresas novas; as que já existem ficam como estão. */
+export async function commitBase(db: Db, userId: string, batchId: string, opts: { onlyNew?: boolean } = {}) {
   const batch = await db.query.importBatches.findFirst({ where: eq(importBatches.id, batchId) });
   if (!batch) throw new AuthError(404, "Lote não encontrado.");
   if (batch.status !== "preview") throw new AuthError(409, "Este lote não está em pré-visualização.");
@@ -422,7 +423,7 @@ export async function commitBase(db: Db, userId: string, batchId: string) {
 
     // Atualizações: regras por campo do documento (nunca muda a carteira, nunca apaga contactos).
     // Em blocos de 500 (poucas consultas por bloco, em vez de várias por empresa): 28 mil empresas em cerca de um minuto.
-    const upd = rows.filter((x) => x.result === "update" && x.companyId);
+    const upd = opts.onlyNew ? [] : rows.filter((x) => x.result === "update" && x.companyId);
     for (let i = 0; i < upd.length; i += 500) {
       const part = upd.slice(i, i + 500);
       const ids = part.map((r) => r.companyId!);

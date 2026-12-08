@@ -1,0 +1,70 @@
+/** «Carregar Excel» do Carregador de leads (08/12/2026): mesmo ficheiro, só empresas novas, sem carteira, sem ver dados. */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import ExcelJS from "exceljs";
+import { inArray, sql } from "drizzle-orm";
+import { createDb } from "../db/client.js";
+import { companies, importBatches, users } from "../db/schema.js";
+import { buildApp } from "../app.js";
+import { hashPassword } from "../auth/service.js";
+
+const url = process.env.DATABASE_URL;
+const KEY = Buffer.alloc(32, 7).toString("base64");
+const HEAD = ["NIF da Empresa", "Nome da Empresa", "Tipo de Conta", "Valor L2B (€)", "Contacto 1", "Comercial Responsável", "Decisor"];
+function nif(base8: string) {
+  let sum = 0;
+  for (let i = 0; i < 8; i++) sum += Number(base8[i]) * (9 - i);
+  const r = sum % 11;
+  return base8 + String(r < 2 ? 0 : 11 - r);
+}
+
+describe.skipIf(!url)("Carregador de leads · Carregar Excel", () => {
+  const { db, pool } = createDb(url ?? "postgres://x@localhost/x");
+  const app = buildApp({ db, encryptionKey: KEY });
+  const tag = String(Date.now()).slice(-6);
+  const email = `leadsxl-${tag}@basecom.pt`;
+  const seller = `Vendedora XL ${tag}`;
+  const n = (k: number) => nif(`6${tag}${k}`);
+  let sellerId = "";
+
+  beforeAll(async () => {
+    await db.insert(users).values({ name: "PC das leads XL", email, role: "lead_loader", passwordHash: await hashPassword("Correta-123"), mustChangePassword: false });
+    const [s] = await db.insert(users).values({ name: seller, email: `vxl-${tag}@basecom.pt`, role: "sales", passwordHash: "x" }).returning();
+    sellerId = s!.id;
+    // Já existe no CRM, com outro nome: não pode ser alterada.
+    await db.insert(companies).values({ nif: n(1), nifValid: true, name: "Existente Original", nameKey: "existente original", accountType: "prospect" });
+  });
+  afterAll(async () => {
+    const lid = sql`(select id from users where email = ${email})`;
+    const bs = (await db.execute(sql`select id from import_batches where created_by = ${lid}`)).rows.map((r) => (r as { id: string }).id);
+    await db.delete(companies).where(inArray(companies.nif, [n(1), n(2), n(3)]));
+    if (bs.length) { await db.execute(sql`delete from audit_log where entity_id in ${bs}`); await db.delete(importBatches).where(inArray(importBatches.id, bs)); }
+    for (const t of ["sessions", "audit_log", "company_notes", "settings"]) await db.execute(sql.raw(`delete from ${t} where ${t === "settings" ? "updated_by" : "user_id"} in (select id from users where email = '${email}')`));
+    await db.execute(sql`delete from users where email in (${email}, ${`vxl-${tag}@basecom.pt`})`);
+    await pool.end();
+  });
+
+  it("cria só as novas, sem carteira; a existente fica igual; só recebe contagens", async () => {
+    const login = await app.inject({ method: "POST", url: "/auth/login", payload: { email, password: "Correta-123" } });
+    const auth = { authorization: `Bearer ${login.json().token}` };
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet("NN"); ws.addRow(HEAD);
+    ws.addRow([n(1), "Nome Novo Que Não Entra", "Prospeto", 50, "912000001", "", "Sr. A"]);
+    ws.addRow([n(2), "Lead Nova Um", "Prospeto", 80, "912000002", "", "Sr. B"]);
+    ws.addRow([n(3), "Lead Nova Dois", "Cliente", 90, "912000003", seller, "Sra. C"]);
+    ws.addRow(["", "Sem NIF", "Prospeto", 10, "912000004", "", ""]);
+    const data = Buffer.from(await wb.xlsx.writeBuffer());
+    const r = await app.inject({ method: "POST", url: "/imports/leads", headers: { ...auth, "content-type": "application/octet-stream", "x-file-name": "leads.xlsx" }, payload: data });
+    expect(r.statusCode).toBe(200);
+    const body = r.json();
+    expect(body).toMatchObject({ created: 2, existed: 1, notImported: 1, toCheck: 0 });
+    expect(Object.keys(body).sort()).toEqual(["created", "existed", "inCampaigns", "notImported", "number", "toCheck"]);
+    const rows = await db.select().from(companies).where(inArray(companies.nif, [n(1), n(2), n(3)]));
+    const by = Object.fromEntries(rows.map((c) => [c.nif, c]));
+    expect(by[n(1)]!.name).toBe("Existente Original");
+    expect(by[n(2)]!.name).toBe("Lead Nova Um");
+    expect(by[n(3)]!.ownerId).toBeNull();
+    expect(sellerId).toBeTruthy();
+    // O resto da importação continua só para o Administrador.
+    expect((await app.inject({ method: "GET", url: "/imports", headers: auth })).statusCode).toBe(403);
+  });
+});

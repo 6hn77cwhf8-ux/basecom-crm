@@ -5,6 +5,7 @@ import { requireAuth } from "./auth.js";
 import { verifyStepUp } from "../auth/service.js";
 import { deleteCompanies } from "../companies/wallet.js";
 import { importNosProcesses } from "../sales/nos-import.js";
+import { importLeads } from "../imports/leads.js";
 import { commitBase, discardBatch, listBatchRows, listBatches, previewBase, revertBatch, uploadBase } from "../imports/base.js";
 
 const MAX_FILE = 40 * 1024 * 1024;
@@ -18,6 +19,12 @@ export async function importRoutes(app: FastifyInstance, opts: { db: Db; encrypt
 
   // O ficheiro chega tal como está (sem conversões); o nome vem num cabeçalho.
   app.addContentTypeParser("application/octet-stream", { parseAs: "buffer", bodyLimit: MAX_FILE }, (_req, body, done) => done(null, body));
+
+  // 08/12/2026: «Carregar Excel» do Carregador de leads — o mesmo ficheiro, só empresas novas, sem carteira, logo no Ligar.
+  app.post("/imports/leads", { preHandler: requireAuth(db, ["lead_loader"]), bodyLimit: MAX_FILE }, async (req) => {
+    const name = decodeURIComponent(String(req.headers["x-file-name"] ?? "ficheiro.xlsx")).slice(0, 200);
+    return importLeads(db, req.user!.id, name, req.body as Buffer);
+  });
 
   app.get("/imports", admin, async () => ({ batches: await listBatches(db) }));
 

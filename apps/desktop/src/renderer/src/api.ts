@@ -366,6 +366,8 @@ export const api = {
 
   imports: () => call<{ batches: Batch[] }>("/imports").then((r) => r.batches),
   nosProcesses: (file: File, code?: string) => file.arrayBuffer().then((buf) => call<NosImport>(`/imports/nos-processes${code ? "?apply=1" : ""}`, { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", ...(code ? { "x-code": code } : {}) } })),
+  /** 08/12/2026: «Carregar Excel» do Carregador de leads (só empresas novas; devolve só contagens). */
+  importLeads: (file: File) => file.arrayBuffer().then((buf) => call<{ number: number; created: number; existed: number; notImported: number; toCheck: number }>("/imports/leads", { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name) } })),
   uploadBase: (file: File) => file.arrayBuffer().then((buf) => call<Upload>("/imports/base", { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name) } })),
   previewImport: (id: string, body: { sheets: Record<string, SheetAction>; mapping: Record<string, string>; limit: number | null }) =>
     call<{ id: string; number: number; summary: PreviewSummary }>(`/imports/${id}/preview`, { method: "POST", body: JSON.stringify(body) }),
