@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
@@ -34,7 +35,11 @@ export async function companyRoutes(app: FastifyInstance, opts: { db: Db }) {
   app.get("/companies/kpis", any, async (req) => companyKpis(db, await companyScope(db, req.user!)));
   app.get("/companies/options", any, async () => filterOptions(db));
   // Só as tags configuradas pelo Administrador (sem dados de empresas): usada pelo Carregador de leads no ecrã Nova empresa.
-  app.get("/companies/new-tags", { preHandler: requireAuth(db) }, async () => ({ tags: tagNames(await getSetting(db, "tags")) }));
+  // 08/12/2026: as mesmas tags que o Administrador vê na «Nova empresa» — as das Configurações e as que já existem nas empresas (só os nomes).
+  app.get("/companies/new-tags", { preHandler: requireAuth(db) }, async () => {
+    const used = (await db.execute(sql`select distinct t from companies, unnest(tags) t where t <> '' order by t`)).rows.map((r) => (r as { t: string }).t);
+    return { tags: [...new Set([...tagNames(await getSetting(db, "tags")), ...used])] };
+  });
   app.get("/search", any, async (req) => ({ results: await quickSearch(db, z.object({ q: z.string().max(100) }).parse(req.query).q, await companyScope(db, req.user!)) }));
   app.get("/companies/:id", own, async (req) => {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);

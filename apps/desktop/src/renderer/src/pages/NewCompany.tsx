@@ -187,7 +187,7 @@ export function NewCompanyDialog({ onClose, onOpen, asPage }: { onClose: () => v
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {allTags.map((x) => <button key={x} type="button" style={pill(tags.includes(x))} onClick={() => setTags(tags.includes(x) ? tags.filter((y) => y !== x) : [...tags, x])}>{x}</button>)}
             </div>
-          ) : !asPage && <span style={{ fontSize: 13, color: c.muted }}>Sem tags configuradas.</span>}
+          ) : <span style={{ fontSize: 13, color: c.muted }}>Sem tags configuradas.</span>}
           <Field label="Nota"><textarea style={{ ...full, height: 64, padding: 10, resize: "vertical" }} value={v("note")} onChange={set("note")} /></Field>
         </Section>
         <p style={{ margin: 0, fontSize: 12, color: c.muted }}>Só o NIF e o nome são obrigatórios. Fica sem carteira e sem campanha. {asPage ? "Se o NIF já existir no CRM, não é criada de novo." : "Se o NIF já existir no CRM, abre a ficha que já existe."}</p>

@@ -44,6 +44,9 @@ describe.skipIf(!url)("Carregador de leads", () => {
     const tags = await app.inject({ method: "GET", url: "/companies/new-tags", headers: auth });
     expect(tags.statusCode).toBe(200);
     expect(Object.keys(tags.json())).toEqual(["tags"]);
+    // Também as tags que já existem nas empresas (como no ecrã do Administrador).
+    await db.execute(sql`update companies set tags = array[${`TagLead${tag}`}::text] where nif = ${nif}`);
+    expect((await app.inject({ method: "GET", url: "/companies/new-tags", headers: auth })).json().tags).toContain(`TagLead${tag}`);
     expect((await app.inject({ method: "GET", url: "/auth/me", headers: auth })).json().user.role).toBe("lead_loader");
   });
 });
