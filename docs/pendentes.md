@@ -381,3 +381,12 @@ Ficheiros reais (dados de clientes): não entram no repositório. Estrutura obse
 - As colunas mudam de ciclo para ciclo (C1 36, C2 16, C3 34, C4 26); o C5 só tem o «cb provisório». O importador tem de procurar as colunas pelo nome e os blocos pelo cabeçalho.
 - Em C2–C4 algumas linhas FID têm «Valor do cliente» = 0 com Receita Ponderada > 0. Por esclarecer com o Leonardo.
 - **Respostas do Leonardo (09/12):** os ficheiros vêm assim do parceiro NOPTIS (o CRM tem de aceitar colunas variáveis e ignorar os totais). Servem para **histórico, mapeamento e CB**; há mais ficheiros por enviar. Vendas do RUN que não existem no CRM: **criar como vendas antigas, todas em nome de Leonardo Rocha**. FID com «Valor do cliente» = 0: situação pontual — a NOS deixou de pagar downgrades mas mostra-os no RUN; importam-se marcadas «não paga pela NOS».
+
+## Conta-corrente dos chargebacks e empresas ganhas (10/12/2026)
+- **Regra do CB ao comercial (Leonardo, 10/12):** desconta-se a parte que o NIF pesou na comissão do ciclo original, sempre em percentagem: comissão × pontos perdidos ÷ pontos do ciclo (ex.: 2.500 pontos, 200 €, NIF com 625 pontos → 25 % → 50 €). CB Parcial: só os pontos da redução de receita. Sem comissão no ciclo original → o CB não se aplica. O desconto entra na comissão seguinte a receber; até 12 meses depois da venda; só comerciais ativos.
+- Feito: descontos criados ao gravar o RUN/CB (anular o RUN apaga-os); Comissões mostra «Descontos CB» e «A receber».
+- **Por decidir:** o que acontece quando o desconto é maior do que a comissão a receber (passa ao seguinte, fica negativo ou perde-se).
+- RUN/CB: «Valor do cliente» 0 fica só como informação; vendas antigas com contrato pela permanência; chargebacks a mais → lista «A reclamar à NOS» + Excel.
+- **Empresa ganha voltava a cair no Ligar** (ex.: NIF 516063995): as campanhas não excluíam empresas ganhas e a venda no «Em cliente» não tirava as tags. Corrigido: com venda em curso ou ativa fica fora das campanhas; volta só se todas as linhas caírem.
+- **Ponto:** começar a contar o tempo no primeiro toque do dia na app Android (resposta de 10/12) — por fazer.
+- Gestor Comercial: sem avisos de tempos, mantém o ponto (confirmado 10/12) — por fazer.
