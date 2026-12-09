@@ -195,6 +195,23 @@ export type NosImport = {
   processes: { process: string; nif: string; name: string; stateText: string; kindText: string; status: "linked" | "unknown"; changes: string[]; warnings: string[] }[];
 };
 
+/** RUN / CB da NOS (09/12/2026): só o Administrador. */
+export type RunCheckStatus = "ok" | "over" | "warning" | "unverified";
+export type NosRunImport = {
+  applied: boolean;
+  blocked: string | null;
+  number: number | null;
+  summary: {
+    cycle: string; provisional: boolean;
+    run: { lines: number; linked: number; created: number; newCompanies: number; notPaid: number; weighted: number; commission: number };
+    cb: { lines: number; amount: number; over: number; warning: number; unverified: number; ok: number; overAmount: number };
+    warnings: string[];
+  };
+  run: { row: number; nif: string; name: string | null; dc: string | null; movement: string; kind: string | null; weighted: number | null; clientValue: number | null; multiple: number | null; commission: number | null; company: "existing" | "new"; match: "linked" | "created" | "none"; warnings: string[] }[];
+  cb: { row: number; nif: string; name: string | null; kind: string | null; percent: number | null; originCycle: string | null; type: "total" | "partial" | null; multiple: number | null; amount: number | null; reduction: number | null; originFound: boolean; check: { status: RunCheckStatus; earned: number | null; returned: number; messages: string[] } }[];
+};
+export type NosRunSaved = { id: string; number: number; cycle: string; fileName: string; provisional: boolean; status: string; summary: NosRunImport["summary"]; createdAt: string; revertedAt: string | null };
+
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   let res: Response;
   try {
@@ -365,6 +382,12 @@ export const api = {
   },
 
   imports: () => call<{ batches: Batch[] }>("/imports").then((r) => r.batches),
+  nosRun: (file: File, cycle?: string, code?: string) => file.arrayBuffer().then((buf) => {
+    const q = new URLSearchParams({ ...(code ? { apply: "1" } : {}), ...(cycle ? { cycle } : {}) }).toString();
+    return call<NosRunImport>(`/imports/nos-run${q ? `?${q}` : ""}`, { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name), ...(code ? { "x-code": code } : {}) } });
+  }),
+  nosRuns: () => call<{ runs: NosRunSaved[] }>("/nos-runs"),
+  revertNosRun: (id: string, code: string) => call<{ ok: true }>(`/nos-runs/${id}/revert`, { method: "POST", body: JSON.stringify({ code }) }),
   nosProcesses: (file: File, code?: string) => file.arrayBuffer().then((buf) => call<NosImport>(`/imports/nos-processes${code ? "?apply=1" : ""}`, { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", ...(code ? { "x-code": code } : {}) } })),
   /** 08/12/2026: «Carregar Excel» do Carregador de leads (só empresas novas; devolve só contagens). */
   importLeads: (file: File) => file.arrayBuffer().then((buf) => call<{ number: number; created: number; existed: number; notImported: number; toCheck: number }>("/imports/leads", { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name) } })),
