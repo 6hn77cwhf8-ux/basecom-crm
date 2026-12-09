@@ -4,7 +4,7 @@ import { createDb } from "../db/client.js";
 import { calls, campaignEntries, campaigns, companies, companyContacts, opportunities, saleLines, sales, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createCompany } from "../companies/create.js";
-import { createCampaign, listCampaigns, previewCampaign, refreshCampaign, updateCampaign } from "./service.js";
+import { createCampaign, listCampaigns, previewCampaign, refillActiveCampaigns, refreshCampaign, updateCampaign } from "./service.js";
 
 const url = process.env.DATABASE_URL;
 
@@ -166,5 +166,19 @@ describe.skipIf(!url)("campanhas: que empresas entram", () => {
     expect(r).toMatchObject({ existed: false, inCampaigns: 1 });
     const e = await db.select().from(campaignEntries).where(eq(campaignEntries.campaignId, id));
     expect(e.map((x) => x.companyId)).toEqual([r.id]);
+  });
+
+  it("empresas que ficaram de fora entram sozinhas no acerto automático, sem repor as que saíram (09/12/2026)", async () => {
+    const d = `${district} R`;
+    const { id } = await createCampaign(db, toPublic(admin), { name: `Retro ${tag}`, mode: "new", script: "Olá", filters: { districts: [d] }, memberIds: [ana.id] });
+    created.push(id);
+    await company("antiga", { district: d }); // carregada sem passar pelas campanhas
+    expect(await refillActiveCampaigns(db)).toBeGreaterThanOrEqual(1);
+    const e = await db.select().from(campaignEntries).where(eq(campaignEntries.campaignId, id));
+    expect(e.map((x) => x.companyId)).toEqual([co.antiga]);
+    await db.update(campaignEntries).set({ status: "removed" }).where(eq(campaignEntries.id, e[0]!.id));
+    await refillActiveCampaigns(db);
+    const again = await db.select().from(campaignEntries).where(eq(campaignEntries.campaignId, id));
+    expect(again.map((x) => x.status)).toEqual(["removed"]);
   });
 });

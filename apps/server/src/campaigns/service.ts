@@ -212,14 +212,18 @@ export async function refreshCampaign(db: Db, by: PublicUser, id: string, takeFr
 /**
  * 03 dez: depois de uma importação, as campanhas ativas recebem logo as empresas novas que cumprem os filtros
  * (antes só entravam com «Atualizar lista»). Devolve o total acrescentado.
+ * 09 dez: sem lote, corre sozinho de 10 em 10 minutos e ao arrancar o servidor — apanha todas as empresas que
+ * encaixam e ainda não estão na campanha, venham de onde vierem (incluindo as carregadas antes). Nunca tira empresas
+ * a outras campanhas nem repõe as que já saíram desta.
  */
-export async function refillActiveCampaigns(db: Db, batchId: string) {
+export async function refillActiveCampaigns(db: Db, batchId?: string) {
   const ks = await db.select().from(campaigns).where(eq(campaigns.status, "active"));
   let added = 0;
   for (const k of ks) {
     if ((k.filters as { system?: string } | null)?.system) continue;
     const members = (await db.select({ id: campaignMembers.userId }).from(campaignMembers).where(eq(campaignMembers.campaignId, k.id))).map((m) => m.id);
-    added += await fillEntries(db, k.id, filtersSchema.parse(k.filters), members, batchId);
+    const f = filtersSchema.parse(k.filters);
+    added += await fillEntries(db, k.id, batchId ? f : { ...f, takeFromOtherCampaigns: false }, members, batchId);
   }
   return added;
 }
