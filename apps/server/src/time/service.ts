@@ -1,3 +1,4 @@
+import { dropCampaignTagsOnSale } from "../companies/tags.js";
 import { and, inArray, asc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
 import { DEFAULT_PROPOSAL_CHANNELS, followUpLabel, type FollowUp, lisbonDay, nextWorkingMoment, pontoDay, proposalValue, saleTypesError, type SaleTypes } from "@basecom/shared";
 import type { Db } from "../db/client.js";
@@ -164,6 +165,8 @@ export async function endClient(db: Db, user: PublicUser, input?: CloseClientInp
         await applyL2B(tx as unknown as Db, companyId, user.id, saleL2B!, saleL2B!.contractMonths!, "venda");
         await tx.update(opportunities).set({ ...sold, ...(opp!.saleTypes ? {} : { saleTypes: sold.soldTypes, proposedValue: sold.soldValue }), stage: "won",
           ...(opp!.closedAt ? {} : { closedAt: now, closedBy: user.id, closedVia: "client" }), lastActivityAt: now }).where(eq(opportunities.id, opp!.id));
+        // 10 dez: como no Pipeline e no Ligar, a venda tira as tags de campanha (senão a empresa voltava ao Ligar).
+        await dropCampaignTagsOnSale(tx as unknown as Db, user.id, companyId);
         if (co && !co.ownerId) {
           await tx.update(companies).set({ ownerId: opp!.ownerId, walletKindConfirmed: true, updatedAt: now }).where(eq(companies.id, co.id));
           await tx.insert(walletChanges).values({ companyId: co.id, toOwnerId: opp!.ownerId, kind: "conquest", effectiveFrom: now.toISOString().slice(0, 10), status: "applied", reason: "Primeira venda", createdBy: user.id, appliedAt: now });

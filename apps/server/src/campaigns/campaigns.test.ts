@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, inArray, sql } from "drizzle-orm";
 import { createDb } from "../db/client.js";
-import { calls, campaignEntries, campaigns, companies, companyContacts, users } from "../db/schema.js";
+import { calls, campaignEntries, campaigns, companies, companyContacts, opportunities, saleLines, sales, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createCampaign, listCampaigns, previewCampaign, refreshCampaign, updateCampaign } from "./service.js";
 
@@ -138,5 +138,20 @@ describe.skipIf(!url)("campanhas: que empresas entram", () => {
     expect(b.added).toBe(2); // media e cara passaram de A para B
     const inA = await db.select().from(campaignEntries).where(eq(campaignEntries.campaignId, a.id));
     expect(inA.filter((e) => e.status === "pending").length).toBe(1);
+  });
+
+  it("empresa ganha não volta às campanhas; volta se a venda cair toda (10/12/2026)", async () => {
+    const d = `${district} V`;
+    const [c] = await db.insert(companies).values({ nif: `7${tag}90`, name: `ganha ${tag}`, nameKey: `ganha ${tag}`, accountType: "prospect", district: d }).returning();
+    co.ganha = c!.id;
+    await db.insert(companyContacts).values({ companyId: c!.id, kind: "phone", value: `92${tag}9`, status: "valid" });
+    expect((await previewCampaign(db, { districts: [d] }, [ana.id])).total).toBe(1);
+    const [o] = await db.insert(opportunities).values({ companyId: c!.id, ownerId: ana.id, stage: "won" }).returning();
+    expect(await previewCampaign(db, { districts: [d] }, [ana.id])).toMatchObject({ total: 0, sold: 1 });
+    const [s] = await db.insert(sales).values({ opportunityId: o!.id, companyId: c!.id, ownerId: ana.id, walletKind: "NC", createdBy: admin.id }).returning();
+    const [l] = await db.insert(saleLines).values({ saleId: s!.id, kind: "NN", productId: "x", productName: "x", monthly: "10", contractMonths: 24, value: "10", state: "activating" }).returning();
+    expect((await previewCampaign(db, { districts: [d] }, [ana.id])).total).toBe(0);
+    await db.update(saleLines).set({ state: "not_activated" }).where(eq(saleLines.id, l!.id));
+    expect((await previewCampaign(db, { districts: [d] }, [ana.id])).total).toBe(1);
   });
 });

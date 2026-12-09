@@ -238,7 +238,7 @@ function CampaignForm({ campaign, onClose, onSaved }: { campaign: Campaign | nul
               {count ? <>
                 <span><b>{fmtInt(count.total)}</b> empresas vão entrar · {fmtInt(count.clients)} clientes NOS · {fmtInt(count.in_wallet)} da carteira dos comerciais escolhidos</span>
                 {count.matching > count.total && <span style={{ fontSize: 13 }}>Dos {fmtInt(count.matching)} que cumprem os filtros, ficam de fora:{" "}
-                  {[[count.other_campaign, "já estão noutra campanha ativa"], [count.no_phone, "sem telefone válido"], [count.cooldown, "em prazo de reutilização"], [count.other_wallet, "de outra carteira"], [count.blocked, "«Não contactar» ou encerradas"]]
+                  {[[count.other_campaign, "já estão noutra campanha ativa"], [count.no_phone, "sem telefone válido"], [count.cooldown, "em prazo de reutilização"], [count.other_wallet, "de outra carteira"], [count.sold ?? 0, "já ganhas (venda em curso ou ativa)"], [count.blocked, "«Não contactar» ou encerradas"]]
                     .filter(([n]) => (n as number) > 0).map(([n, l]) => `${fmtInt(n as number)} ${l}`).join(" · ")}
                   {count.other_campaign > 0 && !f.takeFromOtherCampaigns && <b> — marque «Trazer empresas que estão noutras campanhas» para as incluir.</b>}
                 </span>}

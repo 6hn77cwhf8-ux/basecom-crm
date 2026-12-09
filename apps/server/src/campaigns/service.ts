@@ -103,13 +103,17 @@ function ruleConds(f: CampaignFilters, memberIds: string[], excludeCampaignId?: 
     otherWallet: f.onlyWithoutOwner || !memberIds.length ? sql`c.owner_id is not null`
       : sql`(c.owner_id is not null and c.owner_id not in (${sql.join(memberIds.map((m) => sql`${m}::uuid`), sql`, `)}))`,
     otherCampaign: other,
+    // 03 dez + 10 dez: venda → a empresa sai do circuito das campanhas. Volta só se a venda cair toda (nenhuma linha ativa nem por ativar).
+    sold: sql`exists (select 1 from opportunities so where so.company_id = c.id and so.stage = 'won'
+      and not exists (select 1 from sales ss where ss.opportunity_id = so.id
+        and not exists (select 1 from sale_lines sl where sl.sale_id = ss.id and sl.state not in ('cancelled', 'not_activated'))))`,
   };
 }
 
 /** Condição SQL das empresas elegíveis para uma campanha (alias «c»). */
 function eligible(f: CampaignFilters, memberIds: string[], excludeCampaignId?: string) {
   const r = ruleConds(f, memberIds, excludeCampaignId);
-  return sql`${filterCond(f)} and not ${r.blocked} and not ${r.cooldown} and not ${r.noPhone} and not ${r.otherWallet} and not ${r.otherCampaign}`;
+  return sql`${filterCond(f)} and not ${r.blocked} and not ${r.sold} and not ${r.cooldown} and not ${r.noPhone} and not ${r.otherWallet} and not ${r.otherCampaign}`;
 }
 
 export async function previewCampaign(db: Db, f: CampaignFilters, memberIds: string[]) {
@@ -120,12 +124,13 @@ export async function previewCampaign(db: Db, f: CampaignFilters, memberIds: str
       count(*) filter (where ${eligible(f, memberIds)} and c.account_type = 'client')::int as clients,
       count(*) filter (where ${eligible(f, memberIds)} and c.owner_id is not null)::int as in_wallet,
       count(*) filter (where ${r0.blocked})::int as blocked,
-      count(*) filter (where not ${r0.blocked} and ${r0.cooldown})::int as cooldown,
-      count(*) filter (where not ${r0.blocked} and not ${r0.cooldown} and ${r0.noPhone})::int as no_phone,
-      count(*) filter (where not ${r0.blocked} and not ${r0.cooldown} and not ${r0.noPhone} and ${r0.otherWallet})::int as other_wallet,
-      count(*) filter (where not ${r0.blocked} and not ${r0.cooldown} and not ${r0.noPhone} and not ${r0.otherWallet} and ${r0.otherCampaign})::int as other_campaign
+      count(*) filter (where not ${r0.blocked} and ${r0.sold})::int as sold,
+      count(*) filter (where not ${r0.blocked} and not ${r0.sold} and ${r0.cooldown})::int as cooldown,
+      count(*) filter (where not ${r0.blocked} and not ${r0.sold} and not ${r0.cooldown} and ${r0.noPhone})::int as no_phone,
+      count(*) filter (where not ${r0.blocked} and not ${r0.sold} and not ${r0.cooldown} and not ${r0.noPhone} and ${r0.otherWallet})::int as other_wallet,
+      count(*) filter (where not ${r0.blocked} and not ${r0.sold} and not ${r0.cooldown} and not ${r0.noPhone} and not ${r0.otherWallet} and ${r0.otherCampaign})::int as other_campaign
     from companies c where ${filterCond(f)}`);
-  return r.rows[0] as { matching: number; total: number; clients: number; in_wallet: number; blocked: number; cooldown: number; no_phone: number; other_wallet: number; other_campaign: number };
+  return r.rows[0] as { matching: number; total: number; clients: number; in_wallet: number; blocked: number; sold: number; cooldown: number; no_phone: number; other_wallet: number; other_campaign: number };
 }
 
 /** Acrescenta à campanha as empresas elegíveis que ainda não estão nela. */
