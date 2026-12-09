@@ -371,3 +371,12 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - **Em cliente:** cronómetro com a duração prevista, pausa, nota rápida (escrever ou ditar); «Terminar e registar» fecha a tarefa com a nota. O resultado da oportunidade continua a registar-se no CRM.
 - **Alarme antes das reuniões:** ligado por omissão, 15 min antes; o comercial liga/desliga e escolhe o tempo (5, 10, 15, 30, 60 min) em Mais › Definições. Alarme antes das chamadas: desligado por omissão. A app atualiza a Agenda de 15 em 15 min.
 - **2.ª parte (por fazer):** Nova marcação (+), Clientes, Remarcar no telemóvel, calendários Pessoal e Google, lista de verificação da reunião, mapa no detalhe, estado «Em cliente» no CRM ao carregar em Iniciar.
+
+## Ficheiros RUN/CB da NOS — leitura dos exemplos C1–C5/2026 (09/12/2026)
+
+Ficheiros reais (dados de clientes): não entram no repositório. Estrutura observada:
+- Uma folha. **Bloco RUN** em cima: uma linha por NIF e tipo de movimento — Receita angariada (NN), Receita adicionada (com Cross-Sell/Up-Sell), Receita fidelizada (FID). Colunas úteis: Nome do DC, NIF, Nome Cliente, Receita Líquida início/fim de ciclo, Receita Líquida, Receita Ponderada, Permanência início/fim, Delta, Ponderador Permanência, Valor do cliente, Múltiplo (0,75 a 7,5), Valor da comissão.
+- **Bloco CB** por baixo, com o seu próprio cabeçalho (Nome, NIF, Nome Cliente, Tipo Movimento, % Chargeback 0,5/1, CicloPagamento, Mensalidade final do ciclo, Mensalidade atual, Redução de receita, Tipo CB Total/Parcial, Múltiplos finais, Charge Back a atribuir).
+- **Totais escritos à mão** ao lado (total, CB a devolver, CB a debitar, CB a reter −250, total líquido, incentivo): não se importam.
+- As colunas mudam de ciclo para ciclo (C1 36, C2 16, C3 34, C4 26); o C5 só tem o «cb provisório». O importador tem de procurar as colunas pelo nome e os blocos pelo cabeçalho.
+- Em C2–C4 algumas linhas FID têm «Valor do cliente» = 0 com Receita Ponderada > 0. Por esclarecer com o Leonardo.
