@@ -344,9 +344,9 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
 
       {!client && cur && cat && (phase === "ready" || phase === "calling" || phase === "loading" || phase === "review") && (
         /* Script e feedback anterior à esquerda; à direita, o cliente com o telefone em baixo (mais espaço para o cliente). */
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 360px", gridTemplateRows: "minmax(0, 1.7fr) minmax(0, 1fr)", gap: 12, flex: 1, minHeight: 0 }}>
+        <div className="bc-dialer" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 360px", gridTemplateRows: "minmax(0, 1.7fr) minmax(0, 1fr)", gap: 12, flex: 1, minHeight: 0 }}>
           <div style={{ display: "contents" }}>
-            <section style={{ ...card, gridColumn: 1, gridRow: 1, padding: "28px 36px", display: "flex", flexDirection: "column", gap: 18, minHeight: 0, overflow: "auto" }}>
+            <section style={{ ...card, gridColumn: 1, gridRow: 1, padding: "clamp(18px, 2.5vw, 28px) clamp(18px, 3vw, 36px)", display: "flex", flexDirection: "column", gap: 18, minHeight: 0, overflow: "auto" }}>
               <div style={{ width: "100%", maxWidth: 980, display: "flex", flexDirection: "column", gap: 18 }}>
               {/* Guia v2: «Abertura · passo 1 de 2» à esquerda; à direita o estado em ponto e texto (em chamada, callback). */}
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
@@ -517,7 +517,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
 
       {!client && cur && (phase === "calling") && (
         // Guia v2: resultado da chamada num controlo segmentado, com a tecla de atalho ao lado.
-        <footer style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 360px", gap: 12 }}>
+        <footer className="bc-dialer-foot" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 360px", gap: 12 }}>
           <div role="group" aria-label="Resultado da chamada" style={{ display: "grid", gridTemplateColumns: "repeat(6, 1fr)", gap: 2, padding: 4, borderRadius: 16, background: c.fill }}>
             {GROUPS.map((g) => (
               <button key={g.id} onClick={() => openResult(g.id)} style={{ height: 48, border: 0, borderRadius: 12, background: "transparent", color: c.ink, cursor: "pointer", fontFamily: "inherit", fontSize: 15.5, fontWeight: 700, display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}

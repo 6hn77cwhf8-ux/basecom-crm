@@ -43,14 +43,35 @@ export const Icon = ({ d, size = 18 }: { d: string; size?: number }) => (
 
 function readOpen() { try { return localStorage.getItem("bc_nav") !== "0"; } catch { return true; } }
 
+/** Ecrã estreito (tablet de 11" ao alto, janela pequena): o menu passa a abrir por cima, com o botão ☰. */
+export const NARROW_QUERY = "(max-width: 1000px)";
+export function useMedia(query: string) {
+  const get = () => typeof window !== "undefined" && !!window.matchMedia?.(query).matches;
+  const [on, setOn] = useState(get);
+  useEffect(() => {
+    const m = window.matchMedia?.(query);
+    if (!m) return;
+    const fn = () => setOn(m.matches);
+    fn(); m.addEventListener("change", fn);
+    return () => m.removeEventListener("change", fn);
+  }, [query]);
+  return on;
+}
+
 
 export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser, children }: { user: User; page: PageId; onNavigate: (p: PageId) => void; onLogout: () => void; onOpenCompany: (id: string) => void; onUser?: (u: User) => void; children: ReactNode }) {
   const [looks, setLooks] = useState(false);
   const due = useDueTasks(user.id);
-  const [open, setOpen] = useState(readOpen);
+  const [wide, setWide] = useState(readOpen);
+  const narrow = useMedia(NARROW_QUERY);
+  const [drawer, setDrawer] = useState(false);
+  // Ecrã estreito: o menu abre por cima do conteúdo (sempre com os nomes) e fecha ao escolher.
+  const open = narrow ? true : wide;
   const [phoneOpen, setPhoneOpen] = useState(false);
   const [menu, setMenu] = useState(false);
-  const toggle = () => { const v = !open; setOpen(v); try { localStorage.setItem("bc_nav", v ? "1" : "0"); } catch { /* sem armazenamento */ } };
+  const toggle = () => { if (narrow) { setDrawer(false); return; } const v = !wide; setWide(v); try { localStorage.setItem("bc_nav", v ? "1" : "0"); } catch { /* sem armazenamento */ } };
+  const navigate = (p: PageId) => { setDrawer(false); onNavigate(p); };
+  const openCompany = (id: string) => { setDrawer(false); onOpenCompany(id); };
   const items = NAV.filter((n) => (!n.roles || n.roles.includes(user.role)) && !(n.id === "novos" && user.fieldSales));
   // Números no menu: Agenda, Ligar (não atendidas) e Oportunidades. Atualiza a cada 30 s.
   const [badges, setBadges] = useState<Partial<Record<PageId, number>>>({});
@@ -70,12 +91,14 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
   const groups = ["", "Clientes", "Acompanhamento", "Equipa", "Configurações"] as const;
 
   return (
-    <div style={{ display: "flex", height: "100vh", background: c.surface, color: c.ink, fontFamily: font }}>
-      <nav aria-label="Navegação principal" style={{ flex: "0 0 auto", width: open ? 248 : 64, background: c.nav, borderRight: `1px solid ${c.line}`, padding: "14px 12px 12px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 1, overflow: "auto" }}>
+    <div style={{ display: "flex", height: "100dvh", background: c.surface, color: c.ink, fontFamily: font }}>
+      {narrow && drawer && <div aria-hidden="true" onClick={() => setDrawer(false)} style={{ position: "fixed", inset: 0, zIndex: 80, background: "rgba(0,0,0,0.3)" }} />}
+      <nav aria-label="Navegação principal" className="bc-nav" style={{ flex: "0 0 auto", width: open ? 248 : 64, background: c.nav, borderRight: `1px solid ${c.line}`, padding: "14px 12px 12px", boxSizing: "border-box", display: narrow && !drawer ? "none" : "flex", flexDirection: "column", gap: 1, overflow: "auto",
+        ...(narrow ? { position: "fixed", top: 0, bottom: 0, left: 0, zIndex: 81, width: 280, boxShadow: c.shadow } : {}) }}>
         {open ? (
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0 14px 8px" }}>
             <img className="only-light" src={logo} alt="BASECOM" style={{ width: 120, height: "auto" }} /><img className="only-dark" src={logoNeg} alt="BASECOM" style={{ width: 120, height: "auto" }} />
-            <button onClick={toggle} aria-label="Recolher menu (mostra «O meu dia»)" title="Recolher menu (mostra «O meu dia»)" style={{ border: 0, background: "transparent", cursor: "pointer", color: c.faint, width: 28, height: 28, borderRadius: 8 }}>
+            <button onClick={toggle} aria-label={narrow ? "Fechar menu" : "Recolher menu (mostra «O meu dia»)"} title={narrow ? "Fechar menu" : "Recolher menu (mostra «O meu dia»)"} style={{ border: 0, background: "transparent", cursor: "pointer", color: c.faint, width: 28, height: 28, borderRadius: 8 }}>
               <Icon d="M15 18l-6-6 6-6" size={16} />
             </button>
           </div>
@@ -85,7 +108,7 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
             <Icon d="M15 18l-6-6 6-6" size={16} />
           </button>
         )}
-        {open && <SearchBox onOpen={onOpenCompany} />}
+        {open && <SearchBox onOpen={openCompany} />}
         {groups.map((g) => {
           const list = items.filter((n) => n.group === g);
           if (!list.length) return null;
@@ -96,7 +119,7 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
                 const on = n.id === page;
                 const b = badges[n.id];
                 return (
-                  <button key={n.id} onClick={() => onNavigate(n.id)} title={n.label} aria-current={on ? "page" : undefined}
+                  <button key={n.id} className="bc-navitem" onClick={() => navigate(n.id)} title={n.label} aria-current={on ? "page" : undefined}
                     style={{ display: "flex", alignItems: "center", gap: 10, height: open ? 32 : 40, padding: open ? "0 10px" : 0, borderRadius: open ? 8 : 12, border: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 14, textAlign: "left", color: c.ink, background: on ? c.selected : "transparent", fontWeight: on ? 700 : 500, justifyContent: open ? "flex-start" : "center" }}>
                     <span style={{ color: on ? c.accent : c.muted, display: "inline-flex", position: "relative" }}>
                       <Icon d={n.d} />
@@ -114,7 +137,7 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
           );
         })}
         <div style={{ flex: 1, minHeight: 16 }} />
-        {open && <LateTasksBox due={due} open={open} onAgenda={() => onNavigate("agenda")} />}
+        {open && <LateTasksBox due={due} open={open} onAgenda={() => navigate("agenda")} />}
         {user.role !== "admin" && <HelpButton open={open} />}
         {/* Rodapé (guia v2): cartão com a foto, o nome e o estado; abre Aparência, Telemóvel e Terminar sessão. */}
         <div style={{ position: "relative" }}>
@@ -156,13 +179,18 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
       {phoneOpen && <PhoneDialog onClose={() => setPhoneOpen(false)} />}
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
         {/* Barra de topo (52 px): seletor de estado e sino, à direita. */}
-        <header style={{ flex: "0 0 52px", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 14, padding: "0 24px", borderBottom: `1px solid ${c.line}`, background: c.surface }}>
+        <header style={{ flex: "0 0 52px", display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 14, padding: narrow ? "0 16px" : "0 24px", borderBottom: `1px solid ${c.line}`, background: c.surface }}>
+          {narrow && (
+            <button onClick={() => setDrawer(true)} aria-label="Abrir menu" title="Abrir menu" style={{ marginRight: "auto", border: 0, background: c.fill, cursor: "pointer", color: c.ink, width: 40, height: 40, borderRadius: 12, display: "inline-flex", alignItems: "center", justifyContent: "center" }}>
+              <Icon d="M4 6h16M4 12h16M4 18h16" size={20} />
+            </button>
+          )}
           <div id={TOPBAR_PAGE_ID} style={{ display: "contents" }} />
           <div id={TOPBAR_STATES_ID} style={{ display: "contents" }} />
           {user.role !== "admin" && page !== "novos" && <WorkStates role={user.role} />}
           <Bell onOpenCompany={onOpenCompany} />
         </header>
-        <main style={{ flex: 1, minWidth: 0, padding: "26px 40px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 18, overflow: "auto" }}>{children}</main>
+        <main style={{ flex: 1, minWidth: 0, padding: narrow ? "18px 20px" : "26px 40px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 18, overflow: "auto" }}>{children}</main>
       </div>
     </div>
   );

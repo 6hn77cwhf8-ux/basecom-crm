@@ -59,7 +59,7 @@ export function Settings() {
   return (
     <>
       <PageHeader eyebrow="Tudo configurável pelo Administrador" title="Configurações" />
-      <div style={{ display: "grid", gridTemplateColumns: "240px minmax(0, 1fr)", gap: 16, alignItems: "start" }}>
+      <div className="bc-stack" style={{ display: "grid", gridTemplateColumns: "240px minmax(0, 1fr)", gap: 16, alignItems: "start" }}>
         <nav aria-label="Secções de configuração" style={{ ...card, padding: 8, display: "flex", flexDirection: "column", gap: 1 }}>
           {SECTIONS.map((s) => (
             <button key={s.id} onClick={() => setSection(s.id)} style={{ fontFamily: "inherit", textAlign: "left", border: 0, padding: "8px 12px", borderRadius: 8, fontSize: 13, cursor: "pointer", color: c.ink, background: section === s.id ? c.brandSoft : "transparent", fontWeight: section === s.id ? 600 : 400, boxShadow: section === s.id ? `inset 3px 0 0 ${c.brand}` : "none" }}>{s.label}</button>

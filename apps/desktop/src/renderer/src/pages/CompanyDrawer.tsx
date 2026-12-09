@@ -86,7 +86,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
     <div role="dialog" aria-modal="true" aria-label={co?.name ?? "Ficha da empresa"} style={{ position: "fixed", inset: 0, zIndex: 50, display: "flex" }}>
       <div onClick={safeClose} style={{ flex: 1, background: "rgba(0,0,0,0.28)" }} />
       {/* Design v2 (maqueta «Ficha da empresa»): painel lateral branco que entra pela direita. */}
-      <aside style={{ width: "min(1040px, 74vw)", background: c.card, boxShadow: c.shadow, overflow: "auto", padding: "26px 40px 32px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 18 }}>
+      <aside className="bc-drawer" style={{ width: "min(1040px, 74vw)", background: c.card, boxShadow: c.shadow, overflow: "auto", padding: "26px 40px 32px", boxSizing: "border-box", display: "flex", flexDirection: "column", gap: 18 }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
           <button onClick={safeClose} disabled={!!calling} title={calling ? "Termine primeiro a chamada" : undefined} style={{ ...btnLink, fontSize: 15 }}>‹ Voltar</button>
           <button onClick={safeClose} disabled={!!calling} aria-label="Fechar" style={{ width: 32, height: 32, borderRadius: 999, border: 0, background: c.fill, color: c.muted, cursor: "pointer", fontSize: 15 }}>✕</button>
@@ -162,7 +162,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
               <Notice tone="bad">Insatisfeito NOS até {fmtDate(co.dissatisfiedUntil)}: fora de todas as campanhas até essa data.{me.role === "admin" && <> <button style={{ ...small, height: 26, marginLeft: 8 }} onClick={() => api.liftDissatisfied(co.id).then(load).catch((e) => setError(e.message))}>Retirar antes do prazo</button></>}</Notice>
             )}
 
-            <nav role="tablist" style={{ ...segWrap, alignSelf: "flex-start" }}>
+            <nav role="tablist" style={{ ...segWrap, alignSelf: "flex-start", maxWidth: "100%", overflowX: "auto", flexShrink: 0 }}>
               {TABS.map((t) => (
                 <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} title={t.later ? `Chega no ${t.later}` : undefined}
                   style={{ ...segItem(tab === t.id), cursor: "pointer", color: t.later && tab !== t.id ? c.muted : c.ink }}>{t.label}</button>

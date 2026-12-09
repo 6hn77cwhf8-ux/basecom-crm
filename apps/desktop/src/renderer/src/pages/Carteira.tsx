@@ -51,7 +51,7 @@ export function Carteira({ me, onOpenCompany }: { me: User; onOpenCompany: (id: 
       <div style={{ display: "flex", flexDirection: "column", gap: 12, height: "100%", minHeight: 0 }}>
         <PageHeader eyebrow="C2C / Carteira · chamada" title={nameCase(r.name)} actions={<button style={btn} onClick={() => onOpenCompany(r.id)}>Abrir ficha</button>} />
         {calling.ended === null ? (
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 340px", gap: 12 }}>
+          <div className="bc-stack" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 340px", gap: 12 }}>
             <section style={{ ...card, padding: "24px 32px" }}>
               <span style={{ fontSize: 13, fontWeight: 700, color: c.muted }}>Script</span>
               <p style={{ fontSize: 22, lineHeight: "32px", margin: "10px 0 0" }}>{script}</p>

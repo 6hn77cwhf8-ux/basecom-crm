@@ -149,7 +149,7 @@ export function Agenda({ me, onOpenCompany }: { me: User; onOpenCompany: (id: st
         <CalendarView rows={rows ?? []} view={calView} onView={pickView} showOwner={isAdmin && !who} meetingMinutes={cat?.timeLimits.meetingMinutes}
           onOpen={(t, at) => setPop({ t, at })} onMove={(t, to) => setDialog({ kind: "reschedule", t, to })} onNew={(at) => setDialog({ kind: "new", at })} />
       ) : (
-      <div style={{ display: "grid", gridTemplateColumns: "240px minmax(0, 1fr)", gap: 32, alignItems: "start" }}>
+      <div className="bc-stack" style={{ display: "grid", gridTemplateColumns: "240px minmax(0, 1fr)", gap: 32, alignItems: "start" }}>
         <nav aria-label="Filtro" style={{ ...card, padding: 10, display: "flex", flexDirection: "column", gap: 2 }}>
           {([["all", "Todas", total, c.button], ...groups.map(([t, l, late], i) => [t, t, l.length, late ? c.danger : i === 1 ? c.accent : c.faint])] as [string, string, number, string][]).map(([id, label, n, col]) => (
             <button key={id} onClick={() => setFilter(id)} aria-pressed={filter === id} style={{ display: "flex", alignItems: "center", gap: 12, height: 46, padding: "0 12px", border: 0, borderRadius: 12, background: filter === id ? c.card : "transparent", boxShadow: filter === id ? "0 1px 3px rgba(0,0,0,.08)" : "none", cursor: "pointer", fontFamily: "inherit", fontSize: 15, color: c.ink, fontWeight: filter === id ? 700 : 500 }}>
