@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chargebackDifference, cycleCommission, cycleCommissions, nifChampion, tierCommission, type CommissionLine } from "./commissions.js";
+import { chargebackDifference, chargebackDiscount, linePoints, cycleCommission, cycleCommissions, nifChampion, tierCommission, type CommissionLine } from "./commissions.js";
 import { nosRevenue } from "./points.js";
 
 const profile = (nn: number, xs: number, fid: number, up: number): CommissionLine[] =>
@@ -87,5 +87,19 @@ describe("chargeback — exemplos do plano (secção 4)", () => {
     expect(d.before).toMatchObject({ points: 3480, total: 400, raa: 260 });
     expect(d.after.total).toBe(200);
     expect(d.difference).toBe(200);
+  });
+});
+
+describe("chargeback: parte do NIF na comissão (10/12/2026)", () => {
+  it("exemplo aprovado: 625 de 2.500 pontos em 200 € → 50 €", () => {
+    expect(chargebackDiscount({ cycleTotal: 200, cyclePoints: 2500, lostPoints: 625 })).toEqual({ share: 0.25, amount: 50 });
+  });
+  it("sem comissão no ciclo não há desconto; nunca mais do que a comissão", () => {
+    expect(chargebackDiscount({ cycleTotal: 0, cyclePoints: 2500, lostPoints: 625 }).amount).toBe(0);
+    expect(chargebackDiscount({ cycleTotal: 200, cyclePoints: 500, lostPoints: 625 }).amount).toBe(200);
+  });
+  it("pontos da linha: NN 100 € = 600; FC a metade", () => {
+    expect(linePoints("NN", 100, "NC")).toBe(600);
+    expect(linePoints("XSell", 50, "FC")).toBe(75);
   });
 });

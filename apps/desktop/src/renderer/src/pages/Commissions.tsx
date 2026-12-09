@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type CommissionPerson, type CommissionsReport, type User } from "../api";
+import { api, type CommissionPerson, type CommissionsReport, type User , type CommissionDiscount } from "../api";
 import { c, card, Chip, ErrorText, fmtDate, fmtEur, fmtInt, input, Kpi, PageHeader, td, th } from "../ui";
 
 const KINDS = ["NN", "XSell", "FID", "Upsell"] as const;
@@ -44,7 +44,7 @@ function TierBar({ p, plan }: { p: CommissionPerson; plan: CommissionsReport["pl
   );
 }
 
-function Detail({ p, plan }: { p: CommissionPerson; plan: CommissionsReport["plan"] }) {
+function Detail({ p, plan, discounts = [] }: { p: CommissionPerson; plan: CommissionsReport["plan"]; discounts?: CommissionDiscount[] }) {
   const steps: [string, string, string?][] = [
     [`Escalão${p.level ? ` · Nível ${p.level}` : " · sem nível"}`, fmtEur(p.base), p.points > plan.tiers[plan.tiers.length - 1]![0] ? `inclui ${pts(p.points - plan.tiers[plan.tiers.length - 1]![0])} pontos × ${fmtEur(plan.perPointAbove)}` : undefined],
     [`RAA (NN + Cross-sell) ${fmtEur(p.raa)}`, p.penalized ? `× ${plan.penaltyPct} %` : "cumpre", p.penalized ? `abaixo do mínimo de ${fmtEur(plan.raaMin)}` : `mínimo ${fmtEur(plan.raaMin)}`],
@@ -87,6 +87,24 @@ function Detail({ p, plan }: { p: CommissionPerson; plan: CommissionsReport["pla
           <span style={{ fontWeight: 700 }}>Comissão do ciclo</span>
           <b style={{ fontSize: 26 }}>{fmtEur(p.total)}</b>
         </div>
+        {discounts.length > 0 && (
+          <>
+            <span style={{ fontSize: 13, fontWeight: 700, color: c.muted, marginTop: 14 }}>Descontos de chargeback neste pagamento</span>
+            {discounts.map((d) => (
+              <div key={d.id} style={{ display: "flex", gap: 12, padding: "10px 0", borderBottom: `1px solid ${c.line}`, fontSize: 14 }}>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontWeight: 600 }}>{d.company ?? d.nif} · {d.kind} · CB {d.type === "partial" ? "Parcial" : "Total"}</div>
+                  <div style={{ fontSize: 12, color: c.muted }}>Venda de {d.originCycle}: {pts(d.lostPoints)} de {pts(d.cyclePoints)} pontos ({Math.round((d.lostPoints / d.cyclePoints) * 1000) / 10} %) × comissão de {fmtEur(d.cycleTotal)}</div>
+                </div>
+                <b style={{ whiteSpace: "nowrap", color: c.danger }}>− {fmtEur(d.amount)}</b>
+              </div>
+            ))}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", paddingTop: 14 }}>
+              <span style={{ fontWeight: 700 }}>A receber neste pagamento</span>
+              <b style={{ fontSize: 26, color: (p.toPay ?? 0) < 0 ? c.danger : c.ink }}>{fmtEur(p.toPay ?? p.total)}</b>
+            </div>
+          </>
+        )}
       </div>
     </section>
   );
@@ -132,7 +150,7 @@ export function Commissions({ me }: { me: User }) {
             <thead><tr>
               <th style={th}>Comercial</th>{KINDS.map((k) => <th key={k} style={{ ...th, textAlign: "right" }}>{k}</th>)}
               <th style={{ ...th, textAlign: "right" }}>Pontos</th><th style={th}>Nível</th><th style={{ ...th, textAlign: "right" }}>RAA</th><th style={{ ...th, textAlign: "right" }}>NIFs</th>
-              <th style={{ ...th, textAlign: "right" }}>Comissão</th>{data.showRevenue && <th style={{ ...th, textAlign: "right" }}>Receita NOS</th>}
+              <th style={{ ...th, textAlign: "right" }}>Comissão</th><th style={{ ...th, textAlign: "right" }}>Descontos CB</th><th style={{ ...th, textAlign: "right" }}>A receber</th>{data.showRevenue && <th style={{ ...th, textAlign: "right" }}>Receita NOS</th>}
             </tr></thead>
             <tbody>
               {data.people.map((p) => (
@@ -143,7 +161,9 @@ export function Commissions({ me }: { me: User }) {
                   <td style={td}>{p.level ? `Nível ${p.level}` : <span style={{ color: c.muted }}>—</span>}</td>
                   <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap", color: p.penalized && p.lines ? c.danger : c.ink }}>{fmtEur(p.raa)}</td>
                   <td style={{ ...td, textAlign: "right" }}>{p.nifs}{p.champion && " 🏆"}</td>
-                  <td style={{ ...td, textAlign: "right", fontWeight: 800, whiteSpace: "nowrap" }}>{fmtEur(p.total)}</td>
+                  <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{fmtEur(p.total)}</td>
+                  <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap", color: p.discount ? c.danger : c.muted }}>{p.discount ? `− ${fmtEur(p.discount)}` : "—"}</td>
+                  <td style={{ ...td, textAlign: "right", fontWeight: 800, whiteSpace: "nowrap" }}>{fmtEur(p.toPay ?? p.total)}</td>
                   {data.showRevenue && <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap", color: c.muted }}>{fmtEur(p.nosRevenue ?? 0)}</td>}
                 </tr>
               ))}
@@ -151,10 +171,10 @@ export function Commissions({ me }: { me: User }) {
           </table>
         </section>
       )}
-      {current && <Detail p={current} plan={data.plan} />}
+      {current && <Detail p={current} plan={data.plan} discounts={(data.discounts ?? []).filter((d) => d.userId === current.userId)} />}
       {!current && <section style={{ ...card, padding: 24, color: c.muted }}>Sem comerciais para mostrar.</section>}
       <span style={{ fontSize: 12, color: c.muted }}>
-        Conta o valor concluído das linhas Ativas com data de ativação neste ciclo{me.role === "sales" ? "" : " (chargebacks e acertos entram com os ficheiros da NOS)"}.
+        Conta o valor concluído das linhas Ativas com data de ativação neste ciclo{me.role === "sales" ? "" : " (os descontos de chargeback entram com os ficheiros RUN/CB da NOS, na comissão seguinte a receber)"}.
       </span>
     </div>
   );

@@ -59,10 +59,11 @@ export type L2BInput = { monthly?: number; contractMonths?: number; monthsLeft?:
 export type CloseClient = { saleTypes: Partial<Record<"NN" | "FID" | "XSell" | "Upsell", number>>; channel?: string; followUp?: "call" | "sms" | "email" | "whatsapp"; at?: string; comment?: string; l2b?: L2BInput };
 export type CommissionPerson = {
   userId: string; name: string; active: boolean; lines: number; points: number; level: number; base: number; raa: number; penalized: boolean;
-  afterPenalty: number; nifs: number; champion: boolean; bonus: number; total: number; value: Record<"NN" | "XSell" | "FID" | "Upsell", number>; nosRevenue?: number;
+  afterPenalty: number; nifs: number; champion: boolean; bonus: number; total: number; value: Record<"NN" | "XSell" | "FID" | "Upsell", number>; nosRevenue?: number; discount?: number; toPay?: number;
 };
+export type CommissionDiscount = { id: string; userId: string; nif: string; company: string | null; kind: string | null; type: string | null; originCycle: string; cycleTotal: number; cyclePoints: number; lostPoints: number; amount: number };
 export type CommissionsReport = {
-  cycle: string; start: string; end: string; payOn: string; status: "estimated" | "provisional" | "final"; champion: string | null; showRevenue: boolean; people: CommissionPerson[];
+  cycle: string; start: string; end: string; payOn: string; status: "estimated" | "provisional" | "final"; champion: string | null; showRevenue: boolean; people: CommissionPerson[]; discounts?: CommissionDiscount[];
   plan: { pointsPerEuro: Record<"NN" | "XSell" | "FID" | "Upsell", number>; tiers: [number, number][]; perPointAbove: number; raaMin: number; penaltyPct: number; fcFactor: number; championPct: number; championMinNifs: number };
 };
 export type CallLogRow = {

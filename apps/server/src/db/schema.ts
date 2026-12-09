@@ -664,3 +664,28 @@ export const nosCbLines = pgTable("nos_cb_lines", {
   claimNote: text("claim_note"),
   claimResolvedAt: timestamp("claim_resolved_at", { withTimezone: true }),
 }, (t) => [index("nos_cb_lines_origin_idx").on(t.nif, t.originCycle), index("nos_cb_lines_import_idx").on(t.importId)]);
+
+/**
+ * Conta-corrente das comissões (10/12/2026): descontos de chargeback ao comercial.
+ * Desconto = comissão do ciclo original × pontos perdidos ÷ pontos do ciclo; entra na comissão seguinte a receber (payCycle).
+ */
+export const commissionAdjustments = pgTable("commission_adjustments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id),
+  /** Chargeback do RUN que deu origem (apagado se o RUN for anulado). */
+  cbLineId: uuid("cb_line_id").references(() => nosCbLines.id, { onDelete: "cascade" }),
+  saleLineId: uuid("sale_line_id").references(() => saleLines.id, { onDelete: "set null" }),
+  nif: text("nif").notNull(),
+  companyName: text("company_name"),
+  kind: text("kind"),
+  /** total | partial */
+  type: text("type"),
+  originCycle: text("origin_cycle").notNull(),
+  /** Ciclo cuja comissão (paga a N+60) leva o desconto. */
+  payCycle: text("pay_cycle").notNull(),
+  cycleTotal: numeric("cycle_total", { precision: 12, scale: 2 }).notNull(),
+  cyclePoints: numeric("cycle_points", { precision: 12, scale: 2 }).notNull(),
+  lostPoints: numeric("lost_points", { precision: 12, scale: 2 }).notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("commission_adjustments_user_idx").on(t.userId, t.payCycle)]);

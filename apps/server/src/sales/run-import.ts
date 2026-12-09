@@ -5,6 +5,7 @@ import type { Db } from "../db/client.js";
 import { auditLog, companies, nosCbLines, nosRunImports, nosRunLines, opportunities, saleLines, sales, users } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { readWorkbook } from "../imports/excel.js";
+import { chargebackAdjustment } from "../commissions/chargebacks.js";
 
 /**
  * Importação do RUN / CB da NOS (09/12/2026, decisões do Administrador):
@@ -160,6 +161,7 @@ export async function importNosRun(db: Db, user: PublicUser, fileName: string, d
   const ownerId = await oldSalesOwner(db, user);
   const cyc = cycleFromIndex(cycleIndex(cycle)!);
   const activatedOn = cyc.start.toISOString().slice(0, 10);
+  const applied = { discounts: 0, discountTotal: 0 };
   const number = await db.transaction(async (tx) => {
     const [imp] = await tx.insert(nosRunImports).values({ cycle, fileName, fileSha256: sha, fileData: data, provisional: f.provisional, summary, createdBy: user.id }).returning();
     const createdCompanies = new Set<string>();
@@ -193,19 +195,24 @@ export async function importNosRun(db: Db, user: PublicUser, fileName: string, d
         multiple: s(r.multiple), commission: s(r.commission), saleLineId, previousValue: r.previousValue, createdOpportunityId, createdCompany,
       });
     }
+    let discounts = 0, discountTotal = 0;
     for (const c of cbReport) {
-      await tx.insert(nosCbLines).values({
+      const [cbRow] = await tx.insert(nosCbLines).values({
         importId: imp!.id, cycle, row: c.row, nif: c.nif, companyId: companyOf.get(c.nif) ?? null, name: c.name, dc: c.dc, movement: c.movement, kind: c.kind,
         percent: s(c.percent), originCycle: c.originCycle, monthlyBefore: s(c.monthlyBefore), monthlyNow: s(c.monthlyNow), reduction: s(c.reduction),
         type: c.type, multiple: s(c.multiple), amount: s(c.amount), checkStatus: c.check.status, checkMessages: c.check.messages, claimStatus: c.check.status === "over" ? "open" : null,
         earned: s(c.check.earned), returned: String(c.check.returned),
-      });
+      }).returning({ id: nosCbLines.id });
+      // Conta-corrente (10/12/2026): desconto ao comercial na comissão seguinte a receber.
+      const adj = await chargebackAdjustment(tx as unknown as Db, cbRow!.id, c, cycle);
+      if ("adjustment" in adj && adj.adjustment) { discounts++; discountTotal += Number(adj.adjustment.amount); }
     }
+    applied.discounts = discounts; applied.discountTotal = r2(discountTotal);
     await tx.insert(auditLog).values({ userId: user.id, action: "importacao_run", entity: "nos_run_import", entityId: imp!.id,
       details: `RUN nº ${imp!.number} · ${cycle}${f.provisional ? " (CB provisório)" : ""} · ${summary.run.lines} linhas (${summary.run.linked} ligadas, ${summary.run.created} vendas antigas) · ${summary.cb.lines} chargebacks (${summary.cb.over} acima do ganho)` });
     return imp!.number;
   });
-  return { ...result, applied: true, number };
+  return { ...result, applied: true, number, ...applied };
 }
 
 /** Lista dos RUN gravados (o mais recente primeiro). */

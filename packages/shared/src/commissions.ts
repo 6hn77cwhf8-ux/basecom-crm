@@ -127,3 +127,21 @@ export function chargebackDifference(before: CommissionLine[], after: Commission
   const b = cycleCommission(after, plan, wasChampion);
   return { before: a, after: b, difference: r2(Math.max(0, a.total - b.total)) };
 }
+
+/**
+ * Desconto de um chargeback ao comercial (regra enviada pelo Leonardo a 10/12/2026, «Cancelamentos (CB)»):
+ * desconta-se a parte que esse NIF pesou na comissão do ciclo original — comissão × pontos perdidos ÷ pontos do ciclo.
+ * Exemplo aprovado: C1 com 2.500 pontos e 200 €; o NIF deu 625 pontos (25 %) → desconto de 50 €, na comissão seguinte a receber.
+ * CB Total: perde os pontos todos da linha. CB Parcial: perde os pontos da redução de receita (a confirmar com o Leonardo).
+ */
+export function chargebackDiscount(input: { cycleTotal: number; cyclePoints: number; lostPoints: number }) {
+  const { cycleTotal, cyclePoints, lostPoints } = input;
+  if (cycleTotal <= 0 || cyclePoints <= 0 || lostPoints <= 0) return { share: 0, amount: 0 };
+  const share = Math.min(1, lostPoints / cyclePoints);
+  return { share, amount: r2(cycleTotal * share) };
+}
+
+/** Pontos de um valor (€/mês) de um tipo, com a carteira FC a metade. */
+export function linePoints(kind: SaleKind, value: number, wallet: "NC" | "FC", plan: CommissionPlan = DEFAULT_COMMISSION_PLAN) {
+  return r2(value * (wallet === "FC" ? plan.fcFactor : 1) * plan.pointsPerEuro[kind]);
+}

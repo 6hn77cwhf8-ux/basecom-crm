@@ -65,8 +65,15 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
     if (list.some((x) => x.userId === u.id) || (visible && !visible.includes(u.id))) continue;
     list.push({ userId: u.id, name: u.name, active: true, lines: 0, points: 0, level: 0, base: 0, raa: 0, penalized: false, afterPenalty: 0, nifs: 0, champion: false, bonus: 0, total: 0, value: { NN: 0, XSell: 0, FID: 0, Upsell: 0 }, ...(admin ? { nosRevenue: 0 } : {}) });
   }
+  // Conta-corrente (10/12/2026): descontos de chargeback que entram no pagamento deste ciclo.
+  const { adjustmentsFor } = await import("./chargebacks.js");
+  const discounts = await adjustmentsFor(db, info.cycle, visible);
+  for (const p of list as (typeof list[number] & { discount?: number; toPay?: number })[]) {
+    p.discount = Math.round(discounts.filter((d) => d.userId === p.userId).reduce((a, d) => a + d.amount, 0) * 100) / 100;
+    p.toPay = Math.round((p.total - p.discount) * 100) / 100;
+  }
   const championVisible = champion && (!visible || visible.includes(champion)) ? champion : champion ? "other" : null;
-  return { ...info, plan, champion: championVisible, people: list, showRevenue: admin };
+  return { ...info, plan, champion: championVisible, people: list, discounts, showRevenue: admin };
 }
 
 /** Os ciclos para escolher no ecrã: do atual para trás (13). */
