@@ -380,3 +380,4 @@ Ficheiros reais (dados de clientes): não entram no repositório. Estrutura obse
 - **Totais escritos à mão** ao lado (total, CB a devolver, CB a debitar, CB a reter −250, total líquido, incentivo): não se importam.
 - As colunas mudam de ciclo para ciclo (C1 36, C2 16, C3 34, C4 26); o C5 só tem o «cb provisório». O importador tem de procurar as colunas pelo nome e os blocos pelo cabeçalho.
 - Em C2–C4 algumas linhas FID têm «Valor do cliente» = 0 com Receita Ponderada > 0. Por esclarecer com o Leonardo.
+- **Respostas do Leonardo (09/12):** os ficheiros vêm assim do parceiro NOPTIS (o CRM tem de aceitar colunas variáveis e ignorar os totais). Servem para **histórico, mapeamento e CB**; há mais ficheiros por enviar. Vendas do RUN que não existem no CRM: **criar como vendas antigas, todas em nome de Leonardo Rocha**. FID com «Valor do cliente» = 0: situação pontual — a NOS deixou de pagar downgrades mas mostra-os no RUN; importam-se marcadas «não paga pela NOS».
