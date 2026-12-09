@@ -6,7 +6,7 @@ import { verifyStepUp } from "../auth/service.js";
 import { deleteCompanies } from "../companies/wallet.js";
 import { importNosProcesses } from "../sales/nos-import.js";
 import { importLeads } from "../imports/leads.js";
-import { importNosRun, listNosRunCb, listNosRuns, revertNosRun } from "../sales/run-import.js";
+import { importNosRun, listNosClaims, listNosRunCb, listNosRuns, nosClaimsXlsx, revertNosRun, updateNosClaim } from "../sales/run-import.js";
 import { commitBase, discardBatch, listBatchRows, listBatches, previewBase, revertBatch, uploadBase } from "../imports/base.js";
 
 const MAX_FILE = 40 * 1024 * 1024;
@@ -48,6 +48,12 @@ export async function importRoutes(app: FastifyInstance, opts: { db: Db; encrypt
     const name = decodeURIComponent(String(req.headers["x-file-name"] ?? "RUN.xlsx")).slice(0, 200);
     if (q.apply) await verifyStepUp(db, encryptionKey, req.user!.id, code.parse({ code: String(req.headers["x-code"] ?? "") }).code, "importacao_run");
     return importNosRun(db, req.user!, name, req.body as Buffer, !!q.apply, q.cycle);
+  });
+  app.get("/nos-claims", admin, async () => ({ claims: await listNosClaims(db) }));
+  app.get("/nos-claims.xlsx", admin, async (_req, reply) => reply.header("content-type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet").header("content-disposition", 'attachment; filename="CB a reclamar.xlsx"').send(await nosClaimsXlsx(db)));
+  app.post("/nos-claims/:id", admin, async (req) => {
+    const b = z.object({ status: z.enum(["open", "resolved"]), note: z.string().max(500).nullable().optional() }).parse(req.body);
+    return updateNosClaim(db, req.user!, id.parse(req.params).id, b.status, b.note?.trim() || null);
   });
   app.get("/nos-runs", admin, async () => ({ runs: await listNosRuns(db) }));
   app.get("/nos-runs/:id/cb", admin, async (req) => ({ cb: await listNosRunCb(db, id.parse(req.params).id) }));

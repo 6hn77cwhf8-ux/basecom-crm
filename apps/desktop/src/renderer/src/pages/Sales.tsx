@@ -3,7 +3,7 @@ import { cycleForDate, isIncompleteFid, lineValue, PRODUCT_GROUP_LABEL, type Pro
 import { api, type LineState, type NosImport, type Pendency, type SaleCatalog, type SaleLineDraft, type SaleLineRow, type ToRegister, type User } from "../api";
 import { btn, btnDark, btnLink, c, card, Chip, ErrorText, Field, fmtDate, fmtEur, input, Kpi, nameCase, PageHeader, segItem, segWrap, td, th } from "../ui";
 import { Modal } from "./Wallet";
-import { NosRunDialog } from "./NosRun";
+import { NosClaimsDialog, NosRunDialog } from "./NosRun";
 
 /** Vendas (Arranque B, 07/12/2026): registar a venda, Vendas e ativações e Pendências. */
 
@@ -181,6 +181,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
   const [pend, setPend] = useState<SaleLineRow | null>(null);
   const [nos, setNos] = useState(false);
   const [nosRun, setNosRun] = useState(false);
+  const [claims, setClaims] = useState(false);
   const load = () => api.sales().then(setData).catch((e) => setErr(e.message));
   useEffect(() => { load(); api.saleCatalog().then(setCat).catch(() => undefined); }, []);
   const cycle = cycleForDate(new Date()).label;
@@ -203,7 +204,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
   };
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <PageHeader eyebrow="Cada linha vendida e o seu estado na NOS" title="Vendas e ativações" actions={isAdmin ? <div style={{ display: "flex", gap: 10 }}><button style={btn} onClick={() => setNosRun(true)}>Importar RUN / CB</button><button style={btn} onClick={() => setNos(true)}>Importar processos NOS</button></div> : undefined} />
+      <PageHeader eyebrow="Cada linha vendida e o seu estado na NOS" title="Vendas e ativações" actions={isAdmin ? <div style={{ display: "flex", gap: 10 }}><button style={btn} onClick={() => setClaims(true)}>A reclamar à NOS</button><button style={btn} onClick={() => setNosRun(true)}>Importar RUN / CB</button><button style={btn} onClick={() => setNos(true)}>Importar processos NOS</button></div> : undefined} />
       <ErrorText>{err}</ErrorText>
       {(data?.toRegister.length ?? 0) > 0 && (
         <section style={{ ...card, padding: 18, display: "flex", flexDirection: "column", gap: 10, background: c.brandSoft }}>
@@ -254,6 +255,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
       {change && cat && <StateDialog line={change.line} to={change.to} cat={cat} onClose={() => setChange(null)} onDone={() => { setChange(null); load(); }} />}
       {pend && cat && <PendencyDialog line={pend} cat={cat} onClose={() => setPend(null)} onDone={() => { setPend(null); load(); }} />}
       {nos && <NosImportDialog onClose={() => { setNos(false); load(); }} />}
+      {claims && <NosClaimsDialog onClose={() => setClaims(false)} />}
       {nosRun && <NosRunDialog onClose={() => { setNosRun(false); load(); }} />}
     </div>
   );

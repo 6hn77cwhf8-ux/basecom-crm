@@ -210,6 +210,7 @@ export type NosRunImport = {
   run: { row: number; nif: string; name: string | null; dc: string | null; movement: string; kind: string | null; weighted: number | null; clientValue: number | null; multiple: number | null; commission: number | null; company: "existing" | "new"; match: "linked" | "created" | "none"; warnings: string[] }[];
   cb: { row: number; nif: string; name: string | null; kind: string | null; percent: number | null; originCycle: string | null; type: "total" | "partial" | null; multiple: number | null; amount: number | null; reduction: number | null; originFound: boolean; check: { status: RunCheckStatus; earned: number | null; returned: number; messages: string[] } }[];
 };
+export type NosClaim = { id: string; cycle: string; originCycle: string | null; nif: string; name: string | null; dc: string | null; kind: string | null; type: string | null; percent: string | null; multiple: string | null; amount: string | null; earned: string | null; returned: string | null; messages: string[]; status: "open" | "resolved"; note: string | null; resolvedAt: string | null; runNumber: number };
 export type NosRunSaved = { id: string; number: number; cycle: string; fileName: string; provisional: boolean; status: string; summary: NosRunImport["summary"]; createdAt: string; revertedAt: string | null };
 
 async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -387,6 +388,15 @@ export const api = {
     return call<NosRunImport>(`/imports/nos-run${q ? `?${q}` : ""}`, { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name), ...(code ? { "x-code": code } : {}) } });
   }),
   nosRuns: () => call<{ runs: NosRunSaved[] }>("/nos-runs"),
+  nosClaims: () => call<{ claims: NosClaim[] }>("/nos-claims").then((r) => r.claims),
+  updateNosClaim: (id: string, status: "open" | "resolved", note: string | null) => call<{ ok: true }>(`/nos-claims/${id}`, { method: "POST", body: JSON.stringify({ status, note }) }),
+  exportNosClaims: async () => {
+    const res = await fetch(`${API_URL}/nos-claims.xlsx`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Não foi possível exportar.");
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a"); a.href = url; a.download = "CB a reclamar.xlsx"; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
   revertNosRun: (id: string, code: string) => call<{ ok: true }>(`/nos-runs/${id}/revert`, { method: "POST", body: JSON.stringify({ code }) }),
   nosProcesses: (file: File, code?: string) => file.arrayBuffer().then((buf) => call<NosImport>(`/imports/nos-processes${code ? "?apply=1" : ""}`, { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", ...(code ? { "x-code": code } : {}) } })),
   /** 08/12/2026: «Carregar Excel» do Carregador de leads (só empresas novas; devolve só contagens). */

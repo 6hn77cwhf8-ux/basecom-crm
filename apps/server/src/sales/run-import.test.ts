@@ -7,7 +7,7 @@ import { companies, nosRunImports, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createOpportunity, winOpportunity } from "../opportunities/service.js";
 import { registerSale } from "./service.js";
-import { importNosRun, revertNosRun } from "./run-import.js";
+import { importNosRun, listNosClaims, nosClaimsXlsx, revertNosRun, updateNosClaim } from "./run-import.js";
 
 const url = process.env.DATABASE_URL;
 const RUN_H = ["Nome do DC", "NIF", "Nome Cliente", "Tipo Movimento", "Cross-Sell/Up-Sell", "Receita Liquida Cliente_inicio Ciclo", "Receita Liquida Cliente_Final Ciclo", "Receita Liquida", "Receita Ponderada", "Valor do cliente", "MULTIPLO COMISSIONAMENTO 2º ESCALÃO", "VALOR DA COMISSÃO COM PENALIZAÇÕES DE PEX"];
@@ -84,6 +84,15 @@ describe.skipIf(!url)("Importação do RUN / CB", () => {
     expect(cbDone.summary.provisional).toBe(true);
     expect(cbDone.cb.map((c) => c.check.status)).toEqual(["ok", "over", "unverified"]);
     expect(cbDone.summary.cb).toMatchObject({ lines: 3, over: 1, overAmount: 50 });
+
+    // A reclamar à NOS: só o que devolve a mais, com estado e Excel.
+    const claims = (await listNosClaims(db)).filter((c) => c.nif === nifA);
+    expect(claims).toHaveLength(1);
+    expect(claims[0]!.status).toBe("open");
+    const wb = new ExcelJS.Workbook(); await wb.xlsx.load((await nosClaimsXlsx(db)) as unknown as ArrayBuffer);
+    expect(wb.worksheets[0]!.getRow(1).getCell(3).value).toBe("NIF");
+    await updateNosClaim(db, toPublic(adm), claims[0]!.id, "resolved", "NOS aceitou");
+    expect((await listNosClaims(db)).find((c) => c.id === claims[0]!.id)).toMatchObject({ status: "resolved", note: "NOS aceitou" });
 
     // Um novo CB da mesma venda já conta com os 800 € gravados.
     const more = await xlsx([CB_H, ["Ana", nifA, "A LDA", "Receita angariada", 1, `${year}/C01`, 0, 0, 0, "CB Total", 7.5, -10]]);

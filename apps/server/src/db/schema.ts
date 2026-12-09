@@ -659,4 +659,8 @@ export const nosCbLines = pgTable("nos_cb_lines", {
   checkMessages: jsonb("check_messages").$type<string[]>().notNull(),
   earned: numeric("earned", { precision: 12, scale: 2 }),
   returned: numeric("returned", { precision: 12, scale: 2 }),
+  /** A reclamar à NOS (devolve a mais): open | resolved; nulo = nada a reclamar. */
+  claimStatus: text("claim_status"),
+  claimNote: text("claim_note"),
+  claimResolvedAt: timestamp("claim_resolved_at", { withTimezone: true }),
 }, (t) => [index("nos_cb_lines_origin_idx").on(t.nif, t.originCycle), index("nos_cb_lines_import_idx").on(t.importId)]);

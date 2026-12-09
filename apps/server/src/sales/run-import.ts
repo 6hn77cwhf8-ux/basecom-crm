@@ -197,7 +197,7 @@ export async function importNosRun(db: Db, user: PublicUser, fileName: string, d
       await tx.insert(nosCbLines).values({
         importId: imp!.id, cycle, row: c.row, nif: c.nif, companyId: companyOf.get(c.nif) ?? null, name: c.name, dc: c.dc, movement: c.movement, kind: c.kind,
         percent: s(c.percent), originCycle: c.originCycle, monthlyBefore: s(c.monthlyBefore), monthlyNow: s(c.monthlyNow), reduction: s(c.reduction),
-        type: c.type, multiple: s(c.multiple), amount: s(c.amount), checkStatus: c.check.status, checkMessages: c.check.messages,
+        type: c.type, multiple: s(c.multiple), amount: s(c.amount), checkStatus: c.check.status, checkMessages: c.check.messages, claimStatus: c.check.status === "over" ? "open" : null,
         earned: s(c.check.earned), returned: String(c.check.returned),
       });
     }
@@ -242,4 +242,46 @@ export async function revertNosRun(db: Db, user: PublicUser, id: string) {
     await tx.insert(auditLog).values({ userId: user.id, action: "anular_run", entity: "nos_run_import", entityId: id, details: `RUN nº ${imp.number} · ${imp.cycle} anulado` });
   });
   return { ok: true };
+}
+
+/** «A reclamar à NOS» (09/12/2026): chargebacks que devolvem mais do que a venda rendeu, com estado aberto/resolvido. */
+export async function listNosClaims(db: Db) {
+  return db.select({
+    id: nosCbLines.id, cycle: nosCbLines.cycle, originCycle: nosCbLines.originCycle, nif: nosCbLines.nif, name: nosCbLines.name, dc: nosCbLines.dc, kind: nosCbLines.kind,
+    type: nosCbLines.type, percent: nosCbLines.percent, multiple: nosCbLines.multiple, amount: nosCbLines.amount, earned: nosCbLines.earned, returned: nosCbLines.returned,
+    messages: nosCbLines.checkMessages, status: nosCbLines.claimStatus, note: nosCbLines.claimNote, resolvedAt: nosCbLines.claimResolvedAt, runNumber: nosRunImports.number,
+  }).from(nosCbLines).innerJoin(nosRunImports, eq(nosRunImports.id, nosCbLines.importId))
+    .where(and(eq(nosRunImports.status, "committed"), sql`${nosCbLines.claimStatus} is not null`))
+    .orderBy(sql`${nosCbLines.claimStatus} = 'resolved'`, sql`${nosRunImports.number} desc`, nosCbLines.row);
+}
+
+export async function updateNosClaim(db: Db, user: PublicUser, id: string, status: "open" | "resolved", note: string | null) {
+  if (user.role !== "admin") throw new AuthError(403, "Só o Administrador.");
+  const [r] = await db.update(nosCbLines).set({ claimStatus: status, claimNote: note, claimResolvedAt: status === "resolved" ? new Date() : null })
+    .where(and(eq(nosCbLines.id, id), sql`${nosCbLines.claimStatus} is not null`)).returning({ nif: nosCbLines.nif, cycle: nosCbLines.cycle });
+  if (!r) throw new AuthError(404, "Reclamação não encontrada.");
+  await db.insert(auditLog).values({ userId: user.id, action: "reclamacao_cb", entity: "nos_cb_line", entityId: id, details: `CB ${r.cycle} · NIF ${r.nif} → ${status === "resolved" ? "resolvida" : "aberta"}${note ? ` · ${note}` : ""}` });
+  return { ok: true };
+}
+
+/** Excel para enviar ao NOPTIS / NOS com os chargebacks em aberto (sem comissões dos comerciais). */
+export async function nosClaimsXlsx(db: Db) {
+  const ExcelJS = (await import("exceljs")).default;
+  const rows = (await listNosClaims(db)).filter((r) => r.status === "open");
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("A reclamar");
+  ws.columns = [
+    { header: "Ciclo do CB", key: "cycle", width: 12 }, { header: "Ciclo da venda", key: "originCycle", width: 14 }, { header: "NIF", key: "nif", width: 12 },
+    { header: "Nome Cliente", key: "name", width: 36 }, { header: "Tipo", key: "kind", width: 8 }, { header: "Tipo CB", key: "type", width: 10 },
+    { header: "% Chargeback", key: "percent", width: 12 }, { header: "Múltiplo do CB", key: "multiple", width: 14 }, { header: "Charge Back", key: "amount", width: 13 },
+    { header: "Comissão recebida", key: "earned", width: 17 }, { header: "Total devolvido", key: "returned", width: 15 }, { header: "Motivo", key: "reason", width: 70 },
+  ];
+  ws.getRow(1).font = { bold: true };
+  for (const r of rows) ws.addRow({
+    cycle: r.cycle, originCycle: r.originCycle, nif: r.nif, name: r.name, kind: r.kind, type: r.type === "total" ? "CB Total" : r.type === "partial" ? "CB Parcial" : "",
+    percent: n(r.percent), multiple: n(r.multiple), amount: n(r.amount), earned: n(r.earned), returned: n(r.returned), reason: r.messages.join(" "),
+  });
+  for (const k of ["amount", "earned", "returned"]) ws.getColumn(k).numFmt = '#,##0.00 "€"';
+  ws.getColumn("percent").numFmt = "0%";
+  return Buffer.from(await wb.xlsx.writeBuffer());
 }

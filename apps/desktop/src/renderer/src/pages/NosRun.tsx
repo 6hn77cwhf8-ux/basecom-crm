@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type NosRunImport, type NosRunSaved, type RunCheckStatus } from "../api";
+import { api, type NosClaim, type NosRunImport, type NosRunSaved, type RunCheckStatus } from "../api";
 import { btn, btnDark, btnLink, c, Chip, ErrorText, Field, fmtDate, fmtEur, input, Kpi, nameCase, segItem, segWrap, td, th } from "../ui";
 import { Modal } from "./Wallet";
 
@@ -152,6 +152,55 @@ function RevertDialog({ r, onClose, onDone }: { r: NosRunSaved; onClose: () => v
         <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
           <button style={btn} onClick={onClose}>Cancelar</button>
           <button style={{ ...btnDark, background: c.danger }} disabled={busy || code.length !== 6} onClick={() => { setBusy(true); api.revertNosRun(r.id, code).then(onDone).catch((e) => setErr(e.message)).finally(() => setBusy(false)); }}>Anular</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** «A reclamar à NOS» (09/12/2026): chargebacks que devolvem mais do que a venda rendeu; Excel para o NOPTIS / NOS. */
+export function NosClaimsDialog({ onClose }: { onClose: () => void }) {
+  const [claims, setClaims] = useState<NosClaim[] | null>(null);
+  const [show, setShow] = useState<"open" | "resolved">("open");
+  const [notes, setNotes] = useState<Record<string, string>>({});
+  const [err, setErr] = useState("");
+  const load = () => api.nosClaims().then(setClaims).catch((e) => setErr(e.message));
+  useEffect(() => { load(); }, []);
+  const set = (cl: NosClaim, status: "open" | "resolved") => api.updateNosClaim(cl.id, status, (notes[cl.id] ?? cl.note ?? "").trim() || null).then(load).catch((e) => setErr(e.message));
+  const list = (claims ?? []).filter((x) => x.status === show);
+  const open = (claims ?? []).filter((x) => x.status === "open");
+  const extra = open.reduce((a, x) => a + Math.max(0, Math.min(Math.abs(Number(x.amount ?? 0)), Number(x.returned ?? 0) - Number(x.earned ?? 0))), 0);
+  return (
+    <Modal title="A reclamar à NOS" onClose={onClose} width={1000}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+        <p style={{ margin: 0, fontSize: 14, color: c.muted }}>Chargebacks que devolvem mais do que a venda rendeu, ou com múltiplo maior do que o da venda. Envie o Excel ao NOPTIS / NOS e marque cada um como resolvido quando tiver resposta.</p>
+        <div style={{ display: "flex", gap: 12 }}>
+          <Kpi label="Em aberto" value={open.length} hint="chargebacks a reclamar" active={show === "open"} onClick={() => setShow("open")} />
+          <Kpi label="Devolvido a mais" value={<span style={{ color: open.length ? c.danger : undefined }}>{fmtEur(extra)}</span>} hint="nos que estão em aberto" />
+          <Kpi label="Resolvidos" value={(claims ?? []).length - open.length} active={show === "resolved"} onClick={() => setShow("resolved")} />
+        </div>
+        <ErrorText>{err}</ErrorText>
+        <div style={{ maxHeight: "50vh", overflowY: "auto", border: `1px solid ${c.line}`, borderRadius: 12 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+            <thead><tr><th style={th}>Empresa</th><th style={th}>CB / venda</th><th style={{ ...th, textAlign: "right" }}>Desconta</th><th style={{ ...th, textAlign: "right" }}>Rendeu / devolvido</th><th style={th}>Motivo</th><th style={th}>Nota e estado</th></tr></thead>
+            <tbody>
+              {list.map((x) => (
+                <tr key={x.id}>
+                  <td style={{ ...td, minWidth: 160 }}>{nameCase(x.name ?? "")}<div style={{ fontSize: 12, color: c.muted }}>{x.nif}</div></td>
+                  <td style={{ ...td, whiteSpace: "nowrap" }}>{x.cycle} · RUN nº {x.runNumber}<div style={{ fontSize: 12, color: c.muted }}>venda {x.originCycle ?? "?"} · {x.kind ?? "?"} · {mult(x.multiple == null ? null : Number(x.multiple))}</div></td>
+                  <td style={{ ...td, textAlign: "right", fontWeight: 700, whiteSpace: "nowrap" }}>{fmtEur(Math.abs(Number(x.amount ?? 0)))}</td>
+                  <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{x.earned == null ? "—" : fmtEur(x.earned)}<div style={{ fontSize: 12, color: c.muted }}>{fmtEur(x.returned ?? 0)} no total</div></td>
+                  <td style={{ ...td, minWidth: 200, color: c.danger, fontSize: 12 }}>{x.messages.map((m, i) => <div key={i}>{m}</div>)}</td>
+                  <td style={{ ...td, width: 190 }}><div style={{ display: "flex", flexDirection: "column", gap: 6 }}><input aria-label="Nota" style={{ ...input, width: "100%", height: 32, boxSizing: "border-box" }} placeholder="Resposta da NOS" value={notes[x.id] ?? x.note ?? ""} onChange={(e) => setNotes({ ...notes, [x.id]: e.target.value })} />{x.status === "open" ? <button style={{ ...btn, height: 32 }} onClick={() => set(x, "resolved")}>Marcar resolvido</button> : <button style={btnLink} onClick={() => set(x, "open")}>Reabrir</button>}</div></td>
+                </tr>
+              ))}
+              {!list.length && <tr><td colSpan={6} style={{ ...td, color: c.muted, textAlign: "center", padding: 22 }}>{claims ? (show === "open" ? "Nada a reclamar." : "Nenhum resolvido.") : "A carregar…"}</td></tr>}
+            </tbody>
+          </table>
+        </div>
+        <div style={{ display: "flex", gap: 10, justifyContent: "flex-end" }}>
+          <button style={btnDark} disabled={!open.length} onClick={() => api.exportNosClaims().catch((e) => setErr(e.message))}>Excel para a NOS ({open.length})</button>
+          <button style={btn} onClick={onClose}>Fechar</button>
         </div>
       </div>
     </Modal>
