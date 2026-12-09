@@ -355,3 +355,11 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - Na ficha de uma empresa da carteira de um colega, o GC - Atendimento tem «Submeter ao Chefe de Equipa»: descreve o pedido do cliente; vai aviso ao Chefe de Equipa (sem equipa, ao Administrador), fica nota na ficha e o Chefe passa a ver a ficha.
 - Reunião do Gestor Comercial: 50 min no calendário (Configurações → Limites de tempo).
 - Calendário na app Android: por decidir (ver resposta ao Leonardo).
+
+## Respostas do Leonardo (09/12/2026)
+
+- Ficheiros RUN/CB: o Leonardo envia a 10/12.
+- Agenda na app Android: maqueta (proposta 2) **aprovada**. Por construir.
+- Avisos de tempos do Gestor Comercial: «não precisamos de grandes avisos, tem de ter mais autonomia». Proposta por confirmar: sem avisos de tempos, mantendo o ponto.
+- App para iPhone: não avança para já.
+- Comissões: há **novos ponderadores** — aguarda os valores do Leonardo.
