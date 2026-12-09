@@ -363,3 +363,11 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - Avisos de tempos do Gestor Comercial: «não precisamos de grandes avisos, tem de ter mais autonomia». Proposta por confirmar: sem avisos de tempos, mantendo o ponto.
 - App para iPhone: não avança para já.
 - Comissões: há **novos ponderadores** — aguarda os valores do Leonardo.
+
+## Agenda na app Android (09/12/2026 · 1.ª parte construída)
+
+- A app abre na Agenda. Separadores: **Hoje** (A seguir, Agenda de hoje, Em atraso, Próximos dias), **Calendário** (Dia, Semana, Mês, Lista) e **Mais** (Definições e ligação ao CRM).
+- Detalhe da tarefa: Navegar (Google Maps ou Waze), Ligar (pelo CRM: a chamada fica registada), Iniciar (reunião) ou Terminar (com feedback).
+- **Em cliente:** cronómetro com a duração prevista, pausa, nota rápida (escrever ou ditar); «Terminar e registar» fecha a tarefa com a nota. O resultado da oportunidade continua a registar-se no CRM.
+- **Alarme antes das reuniões:** ligado por omissão, 15 min antes; o comercial liga/desliga e escolhe o tempo (5, 10, 15, 30, 60 min) em Mais › Definições. Alarme antes das chamadas: desligado por omissão. A app atualiza a Agenda de 15 em 15 min.
+- **2.ª parte (por fazer):** Nova marcação (+), Clientes, Remarcar no telemóvel, calendários Pessoal e Google, lista de verificação da reunião, mapa no detalhe, estado «Em cliente» no CRM ao carregar em Iniciar.
