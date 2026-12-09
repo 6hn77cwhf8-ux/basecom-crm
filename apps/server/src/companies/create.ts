@@ -3,6 +3,7 @@ import { cleanNif, isValidNif, normalizeCompanyName, normalizePhone, splitSaluta
 import type { Db } from "../db/client.js";
 import { auditLog, companies, companyContacts, companyNotes } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
+import { reassignCompany } from "../campaigns/service.js";
 
 export type NewCompanyInput = {
   nif: string; name: string; kind: "NN" | "NC" | "FC";
@@ -18,7 +19,9 @@ export type NewCompanyInput = {
 
 /**
  * Criar uma empresa no CRM (20 nov): qualquer perfil; NN, NC ou FC; NIF válido e sem duplicados (se já existir,
- * devolve a existente). Fica sem carteira e sem campanha; entra nas campanhas quando o Administrador as atualizar.
+ * devolve a existente). Fica sem carteira.
+ * 10/12/2026 (o Leonardo: «não estão a aparecer empresas novas»): entra logo nas campanhas ativas em que encaixa,
+ * como as do «Carregar Excel» — antes só entrava quando o Administrador atualizava a lista.
  */
 export async function createCompany(db: Db, by: PublicUser, input: NewCompanyInput) {
   const nif = cleanNif(input.nif);
@@ -70,5 +73,6 @@ export async function createCompany(db: Db, by: PublicUser, input: NewCompanyInp
     await tx.insert(auditLog).values({ userId: by.id, action: "empresa_criada", entity: "company", entityId: co!.id, details: `${nif} · ${name} · ${input.kind}` });
     return co!.id;
   });
-  return { id, existed: false };
+  const { joined } = await reassignCompany(db, id);
+  return { id, existed: false, inCampaigns: joined.length };
 }

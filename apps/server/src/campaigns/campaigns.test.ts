@@ -3,6 +3,7 @@ import { eq, inArray, sql } from "drizzle-orm";
 import { createDb } from "../db/client.js";
 import { calls, campaignEntries, campaigns, companies, companyContacts, opportunities, saleLines, sales, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
+import { createCompany } from "../companies/create.js";
 import { createCampaign, listCampaigns, previewCampaign, refreshCampaign, updateCampaign } from "./service.js";
 
 const url = process.env.DATABASE_URL;
@@ -153,5 +154,17 @@ describe.skipIf(!url)("campanhas: que empresas entram", () => {
     expect((await previewCampaign(db, { districts: [d] }, [ana.id])).total).toBe(0);
     await db.update(saleLines).set({ state: "not_activated" }).where(eq(saleLines.id, l!.id));
     expect((await previewCampaign(db, { districts: [d] }, [ana.id])).total).toBe(1);
+  });
+
+  it("empresa criada à mão entra logo nas campanhas ativas onde encaixa (10/12/2026)", async () => {
+    const d = `${district} N`;
+    const { id } = await createCampaign(db, toPublic(admin), { name: `Novas ${tag}`, mode: "new", script: "Olá", filters: { districts: [d] }, memberIds: [ana.id] });
+    created.push(id);
+    const nif = (() => { const b = `5${tag}7`.padEnd(8, "0").slice(0, 8); const s = [...b].reduce((a, x, i) => a + Number(x) * (9 - i), 0); const r = 11 - (s % 11); return b + (r >= 10 ? 0 : r); })();
+    const r = await createCompany(db, toPublic(admin), { nif, name: `Lead ${tag}`, kind: "NN", phones: ["912345678"], district: d });
+    co.lead = r.id;
+    expect(r).toMatchObject({ existed: false, inCampaigns: 1 });
+    const e = await db.select().from(campaignEntries).where(eq(campaignEntries.campaignId, id));
+    expect(e.map((x) => x.companyId)).toEqual([r.id]);
   });
 });
