@@ -1,0 +1,809 @@
+package pt.basecom.crm
+
+import android.app.Activity
+import android.app.AlarmManager
+import android.app.AlertDialog
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings as AndroidSettings
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.Switch
+import android.widget.TextView
+import android.widget.Toast
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
+
+/**
+ * Agenda na app BASECOM (09/12/2026, maqueta «proposta 2» aprovada pelo Leonardo).
+ * Separadores: Hoje · Calendário (Dia, Semana, Mês, Lista) · Mais (Definições e ligação ao CRM).
+ * Detalhe da tarefa com Navegar, Ligar e Iniciar; «Em cliente» com cronómetro e nota rápida.
+ * Ainda por fazer: Nova marcação (+), Clientes e os calendários Pessoal/Google.
+ */
+class HomeActivity : Activity() {
+    private val orange = Color.parseColor("#FF5A00")
+    private val ink = Color.parseColor("#0B0B0B")
+    private val muted = Color.parseColor("#6E6E73")
+    private val line = Color.parseColor("#E5E5EA")
+    private val surface = Color.parseColor("#F5F5F7")
+    private val soft = Color.parseColor("#FFF1E8")
+    private val green = Color.parseColor("#1E6F33")
+    private val red = Color.parseColor("#A1000F")
+    private val blue = Color.parseColor("#2563EB")
+    private val blueSoft = Color.parseColor("#EEF3FE")
+    private val grey = Color.parseColor("#9CA3AF")
+
+    private val days = listOf("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo")
+    private val daysShort = listOf("Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom")
+    private val months = listOf("janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro")
+    private val stagePt = mapOf("interest" to "Interesse", "survey" to "Levantamento", "proposal" to "Proposta enviada", "negotiation" to "Em negociação",
+        "documents" to "Aguarda docs", "won" to "Ganha", "lost" to "Perdida")
+
+    private lateinit var api: Api
+    private lateinit var settings: Settings
+    private lateinit var content: FrameLayout
+    private lateinit var nav: LinearLayout
+    private val handler = Handler(Looper.getMainLooper())
+    private var ticker: Runnable? = null
+
+    private var data: AgendaData? = null
+    private var error: String? = null
+    private var loading = false
+    private var tab = "hoje"
+    private var calView = "semana"
+    private var anchor: LocalDate = LocalDate.now(LISBON)
+    private var detail: Task? = null
+    private var pendingTaskId: String? = null
+    private var clientView = false
+
+    // ───────── ajudas de desenho ─────────
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun rounded(fill: Int, radius: Int = 14, stroke: Int? = null) = GradientDrawable().apply {
+        setColor(fill); cornerRadius = dp(radius).toFloat(); if (stroke != null) setStroke(dp(1), stroke)
+    }
+    private fun text(t: String, size: Float, color: Int = ink, bold: Boolean = false) = TextView(this).apply {
+        text = t; textSize = size; setTextColor(color); if (bold) typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+    }
+    private fun vbox() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    private fun hbox() = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+    private fun LinearLayout.gap(h: Int) = addView(View(context), LinearLayout.LayoutParams(MATCH_PARENT, dp(h)))
+    private fun LinearLayout.full(v: View) = addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+    private fun weight(w: Float = 1f) = LinearLayout.LayoutParams(0, WRAP_CONTENT, w)
+    private fun scroll(inner: View) = ScrollView(this).apply { isFillViewport = true; addView(inner) }
+    private fun section(t: String) = text(t.uppercase(), 12f, muted, true).apply { letterSpacing = 0.06f; setPadding(0, dp(14), 0, dp(8)) }
+    private fun hhmm(d: LocalDateTime) = "%02d:%02d".format(d.hour, d.minute)
+    private fun cap(s: String) = s.replaceFirstChar { it.uppercase() }
+    private fun dayLong(d: LocalDate) = "${days[d.dayOfWeek.value - 1]}, ${d.dayOfMonth} de ${months[d.monthValue - 1]}"
+    private fun dayShort(d: LocalDate) = "${daysShort[d.dayOfWeek.value - 1]}, ${d.dayOfMonth} ${months[d.monthValue - 1].take(3)}"
+    private fun now() = LocalDateTime.now(LISBON)
+    private fun today() = LocalDate.now(LISBON)
+    private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_LONG).show()
+
+    private fun typeColor(t: Task) = when { t.isMeeting -> orange; t.isCall -> blue; else -> grey }
+    private fun typeSoft(t: Task) = when { t.isMeeting -> soft; t.isCall -> blueSoft; else -> surface }
+
+    private fun pill(t: String, fg: Int, bg: Int) = text(t, 11f, fg, true).apply { background = rounded(bg, 8); setPadding(dp(7), dp(2), dp(7), dp(2)) }
+    private fun action(t: String, primary: Boolean = false, dark: Boolean = false, onClick: () -> Unit) = text(t, 13f, if (primary || dark) Color.WHITE else orange, true).apply {
+        gravity = Gravity.CENTER; setPadding(dp(6), dp(11), dp(6), dp(11))
+        background = rounded(if (primary) orange else if (dark) Color.parseColor("#2C2C2E") else soft, 12)
+        setOnClickListener { onClick() }
+    }
+    private fun link(t: String, onClick: () -> Unit) = text(t, 15f, orange, true).apply { setPadding(dp(4), dp(8), dp(4), dp(8)); setOnClickListener { onClick() } }
+
+    // ───────── ciclo de vida ─────────
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        api = Api(this)
+        settings = Settings(this)
+        if (api.token == null) { startActivity(Intent(this, MainActivity::class.java)); finish(); return }
+        calView = settings.calView
+        window.statusBarColor = Color.WHITE
+        window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        content = FrameLayout(this).apply { setBackgroundColor(Color.WHITE) }
+        nav = hbox().apply { setBackgroundColor(Color.WHITE); setPadding(0, dp(6), 0, dp(8)) }
+        val root = vbox().apply { setBackgroundColor(Color.WHITE) }
+        root.addView(content, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        root.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)))
+        root.addView(nav, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        setContentView(root)
+        data = Agenda.cached(this)
+        handleIntent(intent)
+        render()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+        render()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (api.token == null) { startActivity(Intent(this, MainActivity::class.java)); finish(); return }
+        render()
+        load()
+    }
+
+    override fun onPause() { stopTicker(); super.onPause() }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        when {
+            clientView -> { clientView = false; render() }
+            detail != null -> { detail = null; render() }
+            tab != "hoje" -> { tab = "hoje"; render() }
+            else -> @Suppress("DEPRECATION") super.onBackPressed()
+        }
+    }
+
+    private fun handleIntent(i: Intent?) {
+        if (i == null) return
+        val id = i.getStringExtra("taskId") ?: return
+        i.removeExtra("taskId")
+        val t = data?.tasks?.find { it.id == id }
+        if (t != null) detail = t else pendingTaskId = id
+    }
+
+    private fun load() {
+        if (loading) return
+        loading = true
+        Thread {
+            try {
+                val d = Agenda.refresh(this)
+                runOnUiThread {
+                    loading = false; data = d; error = null
+                    pendingTaskId?.let { id -> d.tasks.find { it.id == id }?.let { detail = it }; pendingTaskId = null }
+                    detail = detail?.let { old -> d.tasks.find { it.id == old.id } ?: old }
+                    render()
+                }
+            } catch (e: Exception) {
+                runOnUiThread { loading = false; error = "Sem ligação ao CRM: ${e.message ?: "erro"}. Mostra a última Agenda guardada."; render() }
+            }
+        }.start()
+    }
+
+    // ───────── desenhar ─────────
+    private fun render() {
+        stopTicker()
+        content.removeAllViews()
+        val ct = clientTask()
+        if (clientView && ct == null) clientView = false
+        val v = when {
+            clientView && ct != null -> clientScreen(ct)
+            detail != null -> detailScreen(detail!!)
+            tab == "cal" -> calendarScreen()
+            tab == "mais" -> moreScreen()
+            else -> todayScreen()
+        }
+        content.addView(v, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        nav.visibility = if (clientView) View.GONE else View.VISIBLE
+        window.statusBarColor = if (clientView) ink else Color.WHITE
+        window.decorView.systemUiVisibility = if (clientView) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+        renderNav()
+    }
+
+    private fun renderNav() {
+        nav.removeAllViews()
+        for ((id, label, icon) in listOf(Triple("hoje", "Hoje", android.R.drawable.ic_menu_today), Triple("cal", "Calendário", android.R.drawable.ic_menu_month), Triple("mais", "Mais", android.R.drawable.ic_menu_preferences))) {
+            val on = tab == id && detail == null
+            val c = if (on) orange else muted
+            val item = vbox().apply {
+                gravity = Gravity.CENTER
+                addView(ImageView(context).apply { setImageResource(icon); setColorFilter(c) }, LinearLayout.LayoutParams(dp(24), dp(24)))
+                addView(text(label, 11f, c, on))
+                setOnClickListener { tab = id; detail = null; if (id == "cal") anchor = today(); render() }
+            }
+            nav.addView(item, weight())
+        }
+    }
+
+    private fun banner(t: String, fg: Int = red, bg: Int = Color.parseColor("#FDECEC")) = text(t, 13f, fg).apply { background = rounded(bg, 12); setPadding(dp(12), dp(10), dp(12), dp(10)) }
+
+    // ───────── Hoje ─────────
+    private fun todayScreen(): View {
+        val col = vbox().apply { setPadding(dp(16), dp(14), dp(16), dp(24)) }
+        val d = data
+        val today = today()
+        val n = now()
+        col.addView(text(dayLong(today), 13f, muted))
+        val first = (d?.userName ?: api.userName ?: "").trim().split(" ").firstOrNull() ?: ""
+        val hi = when { n.hour < 12 -> "Bom dia"; n.hour < 20 -> "Boa tarde"; else -> "Boa noite" }
+        col.addView(text(if (first.isNotBlank()) "$hi, $first" else hi, 26f, ink, true).apply { setPadding(0, dp(2), 0, dp(10)) })
+        clientTask()?.let { ct ->
+            col.full(banner("Em cliente: ${ct.company} · ${clock(elapsedMs())} — toque para abrir", ink, soft).apply { setOnClickListener { clientView = true; render() } })
+            col.gap(10)
+        }
+        error?.let { col.full(banner(it)); col.gap(10) }
+        if (d == null) {
+            col.addView(text(if (loading) "A carregar a Agenda…" else "Ainda não há Agenda neste telemóvel.", 14f, muted))
+            return scroll(col)
+        }
+        val todays = d.tasks.filter { it.day == today }
+        val chips = hbox()
+        val calls = todays.count { it.isCall }; val meetings = todays.count { it.isMeeting }; val others = todays.size - calls - meetings
+        for ((num, label) in listOf(calls to (if (calls == 1) "chamada" else "chamadas"), meetings to (if (meetings == 1) "reunião" else "reuniões"), others to (if (others == 1) "tarefa" else "tarefas"))) {
+            chips.addView(hbox().apply {
+                background = rounded(surface, 20); setPadding(dp(10), dp(5), dp(10), dp(5))
+                addView(text("$num ", 12f, orange, true)); addView(text(label, 12f, ink, true))
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(6) })
+        }
+        col.addView(chips)
+        col.gap(14)
+
+        val next = d.tasks.filter { !it.done && it.end.isAfter(n) && !it.day.isBefore(today) }.minByOrNull { it.due }
+        if (next != null) { col.full(nextCard(next)); col.gap(6) }
+
+        val overdue = d.tasks.filter { !it.done && it.day.isBefore(today) }
+        if (overdue.isNotEmpty()) {
+            col.addView(section("Em atraso (${overdue.size})"))
+            for (t in overdue) col.full(timelineItem(t, "${t.day.dayOfMonth}/${t.day.monthValue}", next?.id == t.id, late = true))
+        }
+        col.addView(section("Agenda de hoje"))
+        if (todays.isEmpty()) col.addView(text("Nada marcado para hoje.", 14f, muted))
+        var nowDrawn = false
+        for (t in todays) {
+            if (!nowDrawn && t.due.isAfter(n)) { col.full(nowLine()); nowDrawn = true }
+            col.full(timelineItem(t, hhmm(t.due), next?.id == t.id))
+        }
+        if (!nowDrawn && todays.isNotEmpty()) col.full(nowLine())
+        val upcoming = d.tasks.filter { !it.done && it.day.isAfter(today) }.take(5)
+        if (upcoming.isNotEmpty()) {
+            col.addView(section("Próximos dias"))
+            for (t in upcoming) col.full(timelineItem(t, "${t.day.dayOfMonth}/${t.day.monthValue}", false))
+        }
+        return scroll(col)
+    }
+
+    private fun relative(t: Task): String {
+        val n = now()
+        if (!t.due.isAfter(n) && t.end.isAfter(n)) return "Agora"
+        if (t.due.isBefore(n)) return "Atrasada"
+        val mins = Duration.between(n, t.due).toMinutes()
+        return when {
+            mins < 60 -> "Daqui a ${maxOf(1, mins)} min"
+            t.day == today() -> "Daqui a ${mins / 60} h" + (if (mins % 60 > 0) " ${mins % 60} min" else "")
+            t.day == today().plusDays(1) -> "Amanhã ${hhmm(t.due)}"
+            else -> "${dayShort(t.day)} ${hhmm(t.due)}"
+        }
+    }
+
+    private fun whenText(t: Task): String {
+        val prefix = when (t.day) { today() -> "Hoje"; today().plusDays(1) -> "Amanhã"; else -> dayShort(t.day) }
+        return "$prefix · ${hhmm(t.due)}–${hhmm(t.end)}"
+    }
+
+    private fun nextCard(t: Task): View {
+        val c = vbox().apply { background = rounded(ink, 18); setPadding(dp(16), dp(14), dp(16), dp(14)); setOnClickListener { detail = t; render() } }
+        val top = hbox()
+        top.addView(text("A SEGUIR", 11f, Color.parseColor("#B0B0B5"), true), weight())
+        top.addView(pill(relative(t), Color.WHITE, orange))
+        c.full(top)
+        c.addView(text(t.company, 17f, Color.WHITE, true).apply { setPadding(0, dp(8), 0, dp(3)) })
+        c.addView(text("${t.type} · ${whenText(t)}", 13f, Color.parseColor("#D1D1D6")))
+        t.fullAddress?.let { c.addView(text(it, 13f, Color.parseColor("#D1D1D6"))) }
+        c.gap(12)
+        val row = hbox()
+        val buttons = mutableListOf<View>()
+        if (t.fullAddress != null) buttons.add(action("Navegar", dark = true) { navigate(t) })
+        if (t.phone != null) buttons.add(action("Ligar", dark = true) { call(t) })
+        buttons.add(if (t.isMeeting) action("Iniciar", primary = true) { startClient(t) } else action("Ver", primary = true) { detail = t; render() })
+        buttons.forEachIndexed { i, b -> row.addView(b, weight().apply { if (i > 0) leftMargin = dp(6) }) }
+        c.full(row)
+        return c
+    }
+
+    private fun nowLine() = FrameLayout(this).apply {
+        setPadding(0, dp(2), 0, dp(8))
+        addView(View(context).apply { setBackgroundColor(red) }, FrameLayout.LayoutParams(MATCH_PARENT, dp(2)).apply { topMargin = dp(3); leftMargin = dp(48) })
+        addView(View(context).apply { background = rounded(red, 4) }, FrameLayout.LayoutParams(dp(8), dp(8)).apply { leftMargin = dp(44) })
+    }
+
+    private fun timelineItem(t: Task, left: String, isNext: Boolean, late: Boolean = false): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, 0, 0, dp(8)) }
+        row.addView(text(left, 12f, if (late) red else muted).apply { gravity = Gravity.END; setPadding(0, dp(10), dp(10), 0) }, LinearLayout.LayoutParams(dp(48), WRAP_CONTENT))
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; background = rounded(typeSoft(t), 12)
+            if (t.done) alpha = 0.55f
+            setOnClickListener { detail = t; render() }
+        }
+        card.addView(View(this).apply { background = rounded(typeColor(t), 3) }, LinearLayout.LayoutParams(dp(4), MATCH_PARENT))
+        val body = vbox().apply { setPadding(dp(10), dp(8), dp(10), dp(8)) }
+        val head = hbox()
+        head.addView(text(t.type, 13f, ink, true).apply { if (t.done) paintFlags = paintFlags or Paint.STRIKE_THRU_TEXT_FLAG }, weight())
+        when {
+            t.done -> head.addView(pill("✓ Feito", green, Color.parseColor("#E3F1E6")))
+            isNext -> head.addView(pill("A seguir", Color.WHITE, orange))
+        }
+        body.full(head)
+        val sub = listOfNotNull(t.company, if (t.isMeeting) "${t.minutes} min" else null, t.locality).joinToString(" · ")
+        body.addView(text(sub, 12f, muted).apply { maxLines = 2 })
+        card.addView(body, weight())
+        row.addView(card, weight())
+        return row
+    }
+
+    // ───────── Calendário ─────────
+    private fun calendarScreen(): View {
+        val col = vbox().apply { setPadding(dp(16), dp(12), dp(16), dp(12)) }
+        val top = hbox()
+        val title = when (calView) {
+            "dia" -> cap(dayLong(anchor))
+            else -> "${cap(months[anchor.monthValue - 1])} ${anchor.year}"
+        }
+        top.addView(text(title, if (calView == "dia") 18f else 20f, ink, true), weight())
+        top.addView(link("Hoje") { anchor = today(); render() })
+        top.addView(link("‹") { shift(-1) })
+        top.addView(link("›") { shift(1) })
+        col.full(top)
+        val seg = hbox().apply { background = rounded(surface, 11); setPadding(dp(3), dp(3), dp(3), dp(3)) }
+        for ((id, label) in listOf("dia" to "Dia", "semana" to "Semana", "mes" to "Mês", "lista" to "Lista")) {
+            val on = calView == id
+            seg.addView(text(label, 13f, if (on) ink else muted, true).apply {
+                gravity = Gravity.CENTER; setPadding(0, dp(7), 0, dp(7))
+                if (on) background = rounded(Color.WHITE, 9)
+                setOnClickListener { calView = id; settings.calView = id; render() }
+            }, weight())
+        }
+        col.gap(6); col.full(seg); col.gap(10)
+        error?.let { col.full(banner(it)); col.gap(8) }
+        val tasks = data?.tasks ?: emptyList()
+        when (calView) {
+            "dia" -> { col.addView(timeGrid(listOf(anchor), tasks), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f)) }
+            "semana" -> {
+                val monday = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
+                col.addView(timeGrid((0L..5L).map { monday.plusDays(it) }, tasks), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+                col.full(legend())
+            }
+            "mes" -> col.addView(scroll(monthView(tasks)), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            else -> col.addView(scroll(listView(tasks)), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        }
+        return col
+    }
+
+    private fun shift(dir: Int) {
+        anchor = when (calView) {
+            "dia" -> anchor.plusDays(dir.toLong())
+            "semana" -> anchor.plusWeeks(dir.toLong())
+            "mes" -> anchor.plusMonths(dir.toLong())
+            else -> anchor.plusDays(30L * dir)
+        }
+        render()
+    }
+
+    private fun legend() = hbox().apply {
+        setPadding(0, dp(8), 0, 0)
+        for ((c, l) in listOf(orange to "Reunião", blue to "Ligar", grey to "Outras tarefas")) {
+            addView(View(context).apply { background = rounded(c, 3) }, LinearLayout.LayoutParams(dp(9), dp(9)).apply { rightMargin = dp(5) })
+            addView(text(l, 11f, muted), LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { rightMargin = dp(14) })
+        }
+    }
+
+    /** Grelha de horas (08h–21h) com as tarefas por dia; tarefas que se sobrepõem ficam lado a lado. */
+    private fun timeGrid(daysList: List<LocalDate>, tasks: List<Task>): View {
+        val startH = 8; val endH = 21; val hour = dp(52)
+        val single = daysList.size == 1
+        val wrap = vbox()
+        if (!single) {
+            val head = hbox()
+            head.addView(View(this), LinearLayout.LayoutParams(dp(28), 1))
+            for (d in daysList) {
+                val isToday = d == today()
+                head.addView(vbox().apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                    setOnClickListener { anchor = d; calView = "dia"; settings.calView = "dia"; render() }
+                    addView(text(daysShort[d.dayOfWeek.value - 1], 11f, muted))
+                    addView(text("${d.dayOfMonth}", 15f, if (isToday) Color.WHITE else ink, true).apply {
+                        gravity = Gravity.CENTER; if (isToday) background = rounded(orange, 13)
+                    }, LinearLayout.LayoutParams(dp(26), dp(26)))
+                }, weight())
+            }
+            wrap.full(head)
+            wrap.gap(4)
+        }
+        val grid = hbox().apply { gravity = Gravity.TOP }
+        val hours = vbox()
+        for (h in startH until endH) hours.addView(text("%02d".format(h), 10f, muted), LinearLayout.LayoutParams(dp(28), hour))
+        grid.addView(hours)
+        for (d in daysList) {
+            val frame = FrameLayout(this)
+            val lines = vbox()
+            for (h in startH until endH) {
+                lines.addView(View(this), LinearLayout.LayoutParams(MATCH_PARENT, hour - dp(1)))
+                lines.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)))
+            }
+            frame.addView(lines, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            frame.addView(View(this).apply { setBackgroundColor(line) }, FrameLayout.LayoutParams(dp(1), MATCH_PARENT))
+            if (d.dayOfWeek.value == 6) frame.setBackgroundColor(Color.parseColor("#FAFAFB"))
+            // Faixas: cada tarefa vai para a primeira faixa livre.
+            val dayTasks = tasks.filter { it.day == d }.sortedBy { it.due }
+            val laneEnds = mutableListOf<LocalDateTime>()
+            val laneOf = dayTasks.map { t ->
+                val i = laneEnds.indexOfFirst { !it.isAfter(t.due) }
+                if (i >= 0) { laneEnds[i] = t.end; i } else { laneEnds.add(t.end); laneEnds.size - 1 }
+            }
+            val lanes = hbox().apply { gravity = Gravity.TOP }
+            val laneFrames = (0 until maxOf(1, laneEnds.size)).map { FrameLayout(this) }
+            laneFrames.forEach { lanes.addView(it, LinearLayout.LayoutParams(0, hour * (endH - startH), 1f)) }
+            dayTasks.forEachIndexed { i, t ->
+                val fromMin = (t.due.hour - startH) * 60 + t.due.minute
+                val top = (fromMin.coerceIn(0, (endH - startH) * 60 - 15) * hour) / 60
+                val h = maxOf(dp(20), t.minutes * hour / 60 - dp(2))
+                val label = if (single) "${hhmm(t.due)} · ${t.type} · ${t.company}" else t.company
+                val ev = text(label, if (single) 12f else 9f, if (t.isMeeting) Color.WHITE else ink, true).apply {
+                    setPadding(dp(4), dp(2), dp(3), dp(2)); maxLines = if (single) 2 else 3
+                    background = rounded(when { t.isMeeting -> orange; t.isCall -> Color.parseColor("#DCE7FD"); else -> Color.parseColor("#E5E7EB") }, 6)
+                    if (t.done) alpha = 0.5f
+                    setOnClickListener { detail = t; render() }
+                }
+                laneFrames[laneOf[i]].addView(ev, FrameLayout.LayoutParams(MATCH_PARENT, h).apply { topMargin = top; leftMargin = dp(2); rightMargin = dp(1) })
+            }
+            frame.addView(lanes, FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+            if (d == today()) {
+                val n = now()
+                val min = (n.hour - startH) * 60 + n.minute
+                if (min in 0 until (endH - startH) * 60) frame.addView(View(this).apply { setBackgroundColor(red) }, FrameLayout.LayoutParams(MATCH_PARENT, dp(2)).apply { topMargin = min * hour / 60 })
+            }
+            grid.addView(frame, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+        }
+        val sv = scroll(grid)
+        // Abre às 08h–09h (topo) ou perto da hora atual.
+        sv.post { val n = now(); if (n.hour > 10) sv.scrollTo(0, (n.hour - startH - 1) * hour) }
+        wrap.addView(sv, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        return wrap
+    }
+
+    private fun monthView(tasks: List<Task>): View {
+        val col = vbox()
+        val first = anchor.withDayOfMonth(1)
+        var d = first.minusDays((first.dayOfWeek.value - 1).toLong())
+        val head = hbox()
+        for (l in listOf("S", "T", "Q", "Q", "S", "S", "D")) head.addView(text(l, 11f, muted).apply { gravity = Gravity.CENTER }, weight())
+        col.full(head); col.gap(4)
+        val byDay = tasks.groupBy { it.day }
+        while (d.isBefore(first.plusMonths(1))) {
+            val row = hbox()
+            for (i in 0 until 7) {
+                val day = d
+                val inMonth = day.monthValue == anchor.monthValue
+                val sel = day == anchor
+                val cell = vbox().apply {
+                    gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, dp(6), 0, dp(6))
+                    if (sel) background = rounded(ink, 10)
+                    setOnClickListener { anchor = day; render() }
+                }
+                cell.addView(text("${day.dayOfMonth}", 14f, when { sel -> Color.WHITE; day == today() -> orange; inMonth -> ink; else -> Color.parseColor("#C7C7CC") }, sel || day == today()))
+                val dots = hbox().apply { gravity = Gravity.CENTER; setPadding(0, dp(3), 0, 0) }
+                for (t in (byDay[day] ?: emptyList()).take(4)) dots.addView(View(this).apply { background = rounded(typeColor(t), 3) }, LinearLayout.LayoutParams(dp(5), dp(5)).apply { leftMargin = dp(1); rightMargin = dp(1) })
+                cell.addView(dots, LinearLayout.LayoutParams(MATCH_PARENT, dp(9)))
+                row.addView(cell, weight())
+                d = d.plusDays(1)
+            }
+            col.full(row)
+        }
+        col.addView(section(dayLong(anchor)))
+        val list = byDay[anchor] ?: emptyList()
+        if (list.isEmpty()) col.addView(text("Nada marcado neste dia.", 14f, muted))
+        for (t in list) col.full(listRow(t))
+        return col
+    }
+
+    private fun listView(tasks: List<Task>): View {
+        val col = vbox()
+        val from = anchor
+        val to = anchor.plusDays(30)
+        val grouped = tasks.filter { !it.day.isBefore(from) && it.day.isBefore(to) }.groupBy { it.day }.toSortedMap()
+        if (grouped.isEmpty()) col.addView(text("Nada marcado entre ${from.dayOfMonth}/${from.monthValue} e ${to.dayOfMonth}/${to.monthValue}.", 14f, muted))
+        for ((day, list) in grouped) {
+            col.addView(section(if (day == today()) "Hoje · ${dayLong(day)}" else dayLong(day)))
+            for (t in list) col.full(listRow(t))
+        }
+        return col
+    }
+
+    private fun listRow(t: Task): View {
+        val row = hbox().apply { setPadding(0, dp(9), 0, dp(9)); setOnClickListener { detail = t; render() }; if (t.done) alpha = 0.55f }
+        row.addView(View(this).apply { background = rounded(typeColor(t), 3) }, LinearLayout.LayoutParams(dp(4), dp(36)).apply { rightMargin = dp(10) })
+        val body = vbox()
+        body.addView(text(t.company, 14f, ink, true))
+        body.addView(text(listOfNotNull(t.type, t.locality).joinToString(" · "), 12f, muted))
+        row.addView(body, weight())
+        row.addView(text(hhmm(t.due), 13f, muted))
+        val wrap = vbox()
+        wrap.full(row)
+        wrap.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)))
+        return wrap
+    }
+
+    // ───────── Detalhe ─────────
+    private fun detailScreen(t: Task): View {
+        val col = vbox().apply { setPadding(dp(16), dp(8), dp(16), dp(24)) }
+        val top = hbox()
+        top.addView(link("‹ Voltar") { detail = null; render() }, weight())
+        col.full(top)
+        col.addView(text("CRM BASECOM · ${t.type}".uppercase(), 11f, orange, true).apply { letterSpacing = 0.05f })
+        col.addView(text(t.company, 22f, ink, true).apply { setPadding(0, dp(3), 0, dp(3)) })
+        col.addView(text(whenText(t) + if (t.isMeeting) " (${t.minutes} min)" else "", 14f, muted))
+        if (t.done) { col.gap(6); col.addView(pill("✓ Feita", green, Color.parseColor("#E3F1E6"))) }
+        col.gap(12)
+        val acts = hbox()
+        val buttons = mutableListOf<View>()
+        if (t.fullAddress != null) buttons.add(action("Navegar") { navigate(t) })
+        if (t.phone != null) buttons.add(action("Ligar") { call(t) })
+        if (!t.done) buttons.add(if (t.isMeeting) action("Iniciar", primary = true) { startClient(t) } else action("Terminar", primary = true) { askClose(t) })
+        buttons.forEachIndexed { i, b -> acts.addView(b, weight().apply { if (i > 0) leftMargin = dp(8) }) }
+        col.full(acts)
+        col.gap(12)
+        val info = vbox().apply { background = rounded(surface, 14); setPadding(dp(12), dp(2), dp(12), dp(2)) }
+        val rows = mutableListOf<Pair<String, String>>()
+        t.nosOp?.let { rows.add("Oportunidade" to "OP $it") }
+        t.stage?.let { rows.add("Etapa" to (stagePt[it] ?: it)) }
+        t.person?.let { rows.add("Contacto" to it) }
+        t.phone?.let { rows.add("Telefone" to it) }
+        t.fullAddress?.let { rows.add("Morada" to it) }
+        if (t.isMeeting || t.isCall) {
+            val on = (t.isMeeting && settings.alarmMeetings) || (t.isCall && settings.alarmCalls)
+            rows.add("Alarme" to (if (on) "${settings.alarmMinutes} min antes" else "Desligado"))
+        }
+        rows.forEachIndexed { i, (k, v) ->
+            val r = hbox().apply { setPadding(0, dp(10), 0, dp(10)) }
+            r.addView(text(k, 13f, muted), LinearLayout.LayoutParams(dp(110), WRAP_CONTENT))
+            r.addView(text(v, 13f, ink, true).apply { gravity = Gravity.END }, weight())
+            info.full(r)
+            if (i < rows.size - 1) info.addView(View(this).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1)))
+        }
+        if (rows.isNotEmpty()) col.full(info)
+        t.description?.let { desc ->
+            col.addView(section("Notas"))
+            col.full(text(desc.split(" · ").joinToString("\n"), 14f, Color.parseColor("#333333")).apply {
+                background = rounded(surface, 14); setPadding(dp(12), dp(10), dp(12), dp(10)); setLineSpacing(0f, 1.25f)
+            })
+        }
+        return scroll(col)
+    }
+
+    // ───────── Em cliente ─────────
+    private val prefs get() = getSharedPreferences("basecom", MODE_PRIVATE)
+
+    private fun clientTask(): Task? {
+        val id = prefs.getString("clientTask", null) ?: return null
+        return data?.tasks?.find { it.id == id && !it.done }
+    }
+
+    private fun elapsedMs(): Long {
+        val start = prefs.getLong("clientStart", 0)
+        if (start == 0L) return 0
+        val pausedTotal = prefs.getLong("clientPausedMs", 0)
+        val pauseAt = prefs.getLong("clientPauseAt", 0)
+        val end = if (pauseAt > 0) pauseAt else System.currentTimeMillis()
+        return maxOf(0, end - start - pausedTotal)
+    }
+
+    private fun clock(ms: Long): String {
+        val s = ms / 1000
+        return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, (s / 60) % 60, s % 60) else "%02d:%02d".format(s / 60, s % 60)
+    }
+
+    private fun startClient(t: Task) {
+        if (prefs.getString("clientTask", null) != t.id) {
+            prefs.edit().putString("clientTask", t.id).putLong("clientStart", System.currentTimeMillis())
+                .putLong("clientPausedMs", 0).putLong("clientPauseAt", 0).putString("clientNote", "").apply()
+        }
+        clientView = true
+        render()
+    }
+
+    private fun clientScreen(t: Task): View {
+        val dim = Color.parseColor("#9A9AA0")
+        val col = vbox().apply { setBackgroundColor(ink); setPadding(dp(18), dp(10), dp(18), dp(18)) }
+        val paused = prefs.getLong("clientPauseAt", 0) > 0
+        val top = hbox()
+        top.addView(text("‹ Minimizar", 15f, dim, true).apply { setPadding(0, dp(8), 0, dp(8)); setOnClickListener { clientView = false; render() } }, weight())
+        top.addView(text(if (paused) "Em pausa" else "● A decorrer", 14f, orange, true))
+        col.full(top)
+        col.addView(text("EM CLIENTE · ${t.type.uppercase()}", 11f, orange, true).apply { letterSpacing = 0.05f; setPadding(0, dp(10), 0, 0) })
+        col.addView(text(t.company, 21f, Color.WHITE, true))
+        val timer = text(clock(elapsedMs()), 58f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(6)) }
+        col.full(timer)
+        val bar = hbox().apply { background = rounded(Color.parseColor("#2A2A2C"), 4) }
+        val fill = View(this).apply { background = rounded(orange, 4) }
+        val rest = View(this)
+        bar.addView(fill, LinearLayout.LayoutParams(0, dp(6), 0f))
+        bar.addView(rest, LinearLayout.LayoutParams(0, dp(6), 1f))
+        col.full(bar)
+        val startAt = LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(prefs.getLong("clientStart", System.currentTimeMillis())), LISBON)
+        val until = startAt.plusMinutes(t.minutes.toLong())
+        val times = hbox().apply { setPadding(0, dp(6), 0, 0) }
+        times.addView(text("Início ${hhmm(startAt)}", 12f, dim), weight())
+        times.addView(text("Previsto até ${hhmm(until)}", 12f, dim))
+        col.full(times)
+        col.gap(18)
+        t.fullAddress?.let { col.addView(text(it, 13f, dim)); col.gap(4) }
+        t.person?.let { col.addView(text("Contacto: $it", 13f, dim)); col.gap(12) }
+        col.addView(text("Nota rápida", 12f, dim, true))
+        col.gap(6)
+        val note = EditText(this).apply {
+            setText(prefs.getString("clientNote", "") ?: "")
+            hint = "Escrever ou ditar (microfone do teclado)"
+            setHintTextColor(Color.parseColor("#6E6E73")); setTextColor(Color.WHITE); textSize = 15f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 4; gravity = Gravity.TOP or Gravity.START
+            background = rounded(Color.parseColor("#1C1C1E"), 14); setPadding(dp(12), dp(10), dp(12), dp(10))
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) { prefs.edit().putString("clientNote", s?.toString() ?: "").apply() }
+            })
+        }
+        col.full(note)
+        col.addView(View(this), LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+        val bottom = hbox()
+        bottom.addView(action(if (paused) "Retomar" else "Pausa", dark = true) { togglePause() }, weight(1f))
+        bottom.addView(action("Terminar e registar", primary = true) { finishClient(t, note.text.toString()) }, weight(2.2f).apply { leftMargin = dp(8) })
+        col.full(bottom)
+
+        val tick = object : Runnable {
+            override fun run() {
+                val ms = elapsedMs()
+                timer.text = clock(ms)
+                val frac = (ms.toFloat() / (t.minutes * 60_000f)).coerceIn(0f, 1f)
+                fill.layoutParams = LinearLayout.LayoutParams(0, dp(6), frac)
+                rest.layoutParams = LinearLayout.LayoutParams(0, dp(6), 1f - frac)
+                fill.background = rounded(if (ms > t.minutes * 60_000L) red else orange, 4)
+                bar.requestLayout()
+                handler.postDelayed(this, 1000)
+            }
+        }
+        ticker = tick
+        handler.post(tick)
+        return scroll(col)
+    }
+
+    private fun stopTicker() { ticker?.let { handler.removeCallbacks(it) }; ticker = null }
+
+    private fun togglePause() {
+        val p = prefs
+        val at = p.getLong("clientPauseAt", 0)
+        if (at > 0) p.edit().putLong("clientPausedMs", p.getLong("clientPausedMs", 0) + (System.currentTimeMillis() - at)).putLong("clientPauseAt", 0).apply()
+        else p.edit().putLong("clientPauseAt", System.currentTimeMillis()).apply()
+        render()
+    }
+
+    private fun finishClient(t: Task, note: String) {
+        if (note.trim().length < 3) { toast("Escreva uma nota curta do que ficou combinado (fica na ficha da empresa)."); return }
+        val text = "Reunião em cliente (${clock(elapsedMs())}): ${note.trim()}"
+        closeTask(t, text) {
+            prefs.edit().remove("clientTask").remove("clientStart").remove("clientPausedMs").remove("clientPauseAt").remove("clientNote").apply()
+            clientView = false; detail = null
+            toast("Reunião terminada. O resultado da oportunidade regista-se no CRM.")
+        }
+    }
+
+    private fun askClose(t: Task) {
+        val input = EditText(this).apply { hint = "O que ficou feito?"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE; minLines = 2 }
+        val box = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(input) }
+        AlertDialog.Builder(this).setTitle("Terminar «${t.type}»").setMessage(t.company).setView(box)
+            .setNegativeButton("Cancelar", null)
+            .setPositiveButton("Terminar") { _, _ ->
+                val n = input.text.toString().trim()
+                if (n.length < 3) toast("Escreva o feedback da tarefa.") else closeTask(t, n) { detail = null; toast("Tarefa terminada.") }
+            }.show()
+    }
+
+    private fun closeTask(t: Task, note: String, after: () -> Unit) {
+        Thread {
+            val err = try { api.closeTask(t.id, note); null } catch (e: Exception) { e.message ?: "erro" }
+            runOnUiThread {
+                if (err != null) toast("Não foi possível terminar: $err")
+                else { after(); render(); load() }
+            }
+        }.start()
+    }
+
+    // ───────── Navegar e Ligar ─────────
+    private fun navigate(t: Task) {
+        val q = Uri.encode(t.fullAddress ?: t.company)
+        val first = if (settings.waze) Uri.parse("https://waze.com/ul?q=$q&navigate=yes") else Uri.parse("google.navigation:q=$q")
+        try { startActivity(Intent(Intent.ACTION_VIEW, first)) }
+        catch (_: ActivityNotFoundException) {
+            try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$q"))) } catch (_: ActivityNotFoundException) { toast("Não há nenhuma app de mapas instalada.") }
+        }
+    }
+
+    private fun call(t: Task) {
+        if (t.done) { toast("Esta tarefa já está feita. Para voltar a ligar, use o CRM."); return }
+        toast("A pedir a chamada ao CRM…")
+        Thread {
+            val r = try { Result.success(api.callTask(t.id)) } catch (e: Exception) { Result.failure<String>(e) }
+            runOnUiThread {
+                r.onSuccess { toast("A ligar para $it. A chamada fica registada no CRM.") }
+                r.onFailure { toast("Não foi possível ligar: ${it.message}") }
+            }
+        }.start()
+    }
+
+    // ───────── Mais › Definições ─────────
+    private fun moreScreen(): View {
+        val col = vbox().apply { setPadding(dp(16), dp(14), dp(16), dp(24)) }
+        col.addView(text("Definições", 24f, ink, true))
+        col.addView(section("Alarmes da Agenda"))
+        val g1 = group()
+        g1.switchRow("Alarme antes das reuniões", settings.alarmMeetings) { settings.alarmMeetings = it; reschedule() }
+        g1.valueRow("Quanto tempo antes", "${settings.alarmMinutes} min ›") {
+            val opts = listOf(5, 10, 15, 30, 60)
+            settings.alarmMinutes = opts[(opts.indexOf(settings.alarmMinutes) + 1) % opts.size]; reschedule(); render()
+        }
+        g1.switchRow("Alarme antes das chamadas", settings.alarmCalls) { settings.alarmCalls = it; reschedule() }
+        g1.switchRow("Vibrar", settings.vibrate, last = true) { settings.vibrate = it }
+        col.full(g1)
+        col.addView(text("Cada comercial liga ou desliga o seu alarme. Não altera nada nos outros telemóveis.", 12f, muted).apply { setPadding(dp(2), dp(6), 0, 0) })
+        val am = getSystemService(AlarmManager::class.java)
+        if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
+            col.gap(8)
+            col.full(banner("Para o alarme tocar à hora certa, autorize «Alarmes e lembretes». Toque aqui.", ink, soft).apply {
+                setOnClickListener { try { startActivity(Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))) } catch (_: Exception) {} }
+            })
+        }
+        col.addView(section("Navegação"))
+        val g2 = group()
+        g2.valueRow("Abrir moradas em", (if (settings.waze) "Waze" else "Google Maps") + " ›", last = true) { settings.waze = !settings.waze; render() }
+        col.full(g2)
+        col.addView(section("Ligação ao CRM"))
+        val g3 = group()
+        g3.valueRow("Telefone do CRM e emparelhamento", "›") { startActivity(Intent(this, MainActivity::class.java)) }
+        g3.valueRow("Atualizar a Agenda agora", if (loading) "a atualizar…" else "›", last = true) { load(); render() }
+        col.full(g3)
+        col.gap(18)
+        val who = data?.userName ?: api.userName ?: ""
+        col.addView(text("BASECOM · versão ${packageManager.getPackageInfo(packageName, 0).versionName}" + (if (who.isNotBlank()) " · $who" else ""), 12f, muted).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        return scroll(col)
+    }
+
+    private fun reschedule() { data?.let { Alarms.schedule(this, it.tasks) } }
+
+    private fun group() = vbox().apply { background = rounded(surface, 14); setPadding(dp(12), 0, dp(12), 0) }
+
+    private fun LinearLayout.divider(last: Boolean) { if (!last) addView(View(context).apply { setBackgroundColor(line) }, LinearLayout.LayoutParams(MATCH_PARENT, dp(1))) }
+
+    private fun LinearLayout.switchRow(label: String, value: Boolean, last: Boolean = false, onChange: (Boolean) -> Unit) {
+        val r = hbox().apply { setPadding(0, dp(6), 0, dp(6)) }
+        r.addView(text(label, 14f, ink), weight())
+        r.addView(Switch(context).apply {
+            isChecked = value
+            thumbTintList = android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(orange, Color.WHITE))
+            trackTintList = android.content.res.ColorStateList(arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()), intArrayOf(Color.parseColor("#FFB98F"), Color.parseColor("#D1D1D6")))
+            setOnCheckedChangeListener { _, on -> onChange(on) }
+        })
+        full(r)
+        divider(last)
+    }
+
+    private fun LinearLayout.valueRow(label: String, value: String, last: Boolean = false, onClick: () -> Unit) {
+        val r = hbox().apply { setPadding(0, dp(13), 0, dp(13)); setOnClickListener { onClick() } }
+        r.addView(text(label, 14f, ink), weight())
+        r.addView(text(value, 14f, ink, true))
+        full(r)
+        divider(last)
+    }
+
+}

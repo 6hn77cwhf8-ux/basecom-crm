@@ -130,12 +130,21 @@ class PhoneService : Service() {
         if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) nm.notify(7, n)
     }
 
+    /** Agenda (09/12/2026): de 15 em 15 min vai buscar a Agenda ao CRM e volta a pôr os alarmes das reuniões. */
+    private var lastAgenda = 0L
+    private fun refreshAgenda() {
+        if (System.currentTimeMillis() - lastAgenda < 15 * 60_000L) return
+        lastAgenda = System.currentTimeMillis()
+        try { Agenda.refresh(this) } catch (_: Exception) {}
+    }
+
     /** Ciclo principal: espera por pedidos do CRM; em falha de rede, volta a tentar com pausa crescente. */
     private fun loop() {
         var backoff = 2_000L
         while (running && api.token != null) {
             try {
                 checkUpdate()
+                refreshAgenda()
                 val cmd = api.next()
                 backoff = 2_000L
                 if (cmd != null) main.post {

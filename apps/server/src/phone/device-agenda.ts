@@ -1,0 +1,44 @@
+import { eq, sql } from "drizzle-orm";
+import type { Db } from "../db/client.js";
+import { users } from "../db/schema.js";
+import { AuthError, toPublic } from "../auth/service.js";
+import { getSetting } from "../settings.js";
+import { callFromTask, closeTask } from "../agenda/service.js";
+
+/**
+ * Agenda na app Android (09/12/2026, maqueta «proposta 2» aprovada pelo Leonardo).
+ * O telemóvel só vê a Agenda do comercial a quem está emparelhado: tarefas abertas e as feitas hoje.
+ */
+async function deviceUser(db: Db, userId: string) {
+  const u = await db.query.users.findFirst({ where: eq(users.id, userId) });
+  if (!u || !u.active) throw new AuthError(401, "Este utilizador já não está ativo.");
+  return toPublic(u);
+}
+
+export async function deviceAgenda(db: Db, userId: string) {
+  const u = await deviceUser(db, userId);
+  const r = await db.execute(sql`select t.id, t.type, t.due_at as "dueAt", t.status, t.description, t.origin, t.done_at as "doneAt",
+      c.id as "companyId", c.name as company, c.address, c.postal_code as "postalCode", c.locality, c.municipality,
+      o.nos_op as "nosOp", o.stage,
+      (select cc.value from company_contacts cc where cc.company_id = c.id and cc.kind = 'phone' and cc.status = 'valid' order by cc.is_primary desc, cc.created_at limit 1) as phone,
+      (select cc.person_name from company_contacts cc where cc.company_id = c.id and cc.kind = 'phone' and cc.status = 'valid' order by cc.is_primary desc, cc.created_at limit 1) as person
+    from tasks t join companies c on c.id = t.company_id left join opportunities o on o.id = t.opportunity_id
+    where t.assigned_to = ${u.id}::uuid
+      and (t.status = 'open' or (t.status = 'done' and t.done_at >= date_trunc('day', now() at time zone 'Europe/Lisbon') at time zone 'Europe/Lisbon'))
+    order by t.due_at limit 800`);
+  const limits = (await getSetting(db, "timeLimits")) as { meetingMinutes?: number };
+  return { user: { name: u.name, role: u.role, fieldSales: u.fieldSales }, meetingMinutes: limits.meetingMinutes ?? 50, tasks: r.rows };
+}
+
+/** «Ligar» na app: a mesma chamada que a Agenda do CRM (o telemóvel marca o número e o registo fica no CRM). */
+export async function deviceCallTask(db: Db, userId: string, taskId: string) {
+  const r = await callFromTask(db, await deviceUser(db, userId), taskId);
+  if (!r.phone) throw new AuthError(400, "Esta empresa não tem um telefone válido.");
+  return { callId: r.callId, phone: r.phone.value };
+}
+
+/** «Terminar» na app (Em cliente ou na tarefa): fecha a tarefa com a nota escrita no telemóvel. */
+export async function deviceCloseTask(db: Db, userId: string, taskId: string, note: string) {
+  await closeTask(db, await deviceUser(db, userId), taskId, "done", note);
+  return { ok: true };
+}

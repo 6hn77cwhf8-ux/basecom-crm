@@ -38,6 +38,7 @@ class MainActivity : Activity() {
     private lateinit var pairCard: LinearLayout
     private lateinit var updateCard: LinearLayout
     private lateinit var updateText: TextView
+    private lateinit var agendaBtn: Button
 
     private val orange = Color.parseColor("#FF5A00")
     private val ink = Color.parseColor("#0B0B0B")
@@ -108,6 +109,10 @@ class MainActivity : Activity() {
         status.gap(6)
         statusText = text("", 14f, muted)
         status.addView(statusText)
+        // 09/12/2026: a app abre na Agenda; este ecrã fica para a ligação ao CRM.
+        status.gap(12)
+        agendaBtn = button("Abrir a Agenda", true) { startActivity(Intent(this, HomeActivity::class.java)); finish() }
+        status.addView(agendaBtn, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         root.addView(status)
         root.gap(16)
 
@@ -192,6 +197,7 @@ class MainActivity : Activity() {
             else -> setStatus(green, "Ligado ao CRM", "Emparelhado com ${api.userName}. Pode fechar esta janela: as chamadas pedidas no CRM são marcadas aqui.")
         }
         pairCard.visibility = if (t == null) View.VISIBLE else View.GONE
+        agendaBtn.visibility = if (t == null) View.GONE else View.VISIBLE
         if (t != null && missingPerms().isEmpty()) PhoneService.start(this)
     }
 

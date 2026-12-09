@@ -67,5 +67,14 @@ class Api(private val ctx: Context) {
         Pair(r.getLong("versionCode"), r.optString("versionName"))
     } catch (_: Exception) { null }
 
+    /** Agenda do comercial emparelhado (09/12/2026). */
+    fun agenda(): JSONObject = request("GET", "/device/agenda")
+
+    /** «Ligar» na Agenda: o CRM regista a chamada e manda este telemóvel marcar o número. */
+    fun callTask(id: String): String = request("POST", "/device/agenda/$id/call").optString("phone")
+
+    /** «Terminar»: fecha a tarefa no CRM com a nota escrita no telemóvel. */
+    fun closeTask(id: String, note: String) { request("POST", "/device/agenda/$id/close", JSONObject().put("note", note)) }
+
     val apkUrl: String get() = "$server/android/BASECOM.apk"
 }
