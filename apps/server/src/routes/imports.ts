@@ -6,6 +6,7 @@ import { verifyStepUp } from "../auth/service.js";
 import { deleteCompanies } from "../companies/wallet.js";
 import { importNosProcesses } from "../sales/nos-import.js";
 import { importLeads } from "../imports/leads.js";
+import { importNosRun, listNosRunCb, listNosRuns, revertNosRun } from "../sales/run-import.js";
 import { commitBase, discardBatch, listBatchRows, listBatches, previewBase, revertBatch, uploadBase } from "../imports/base.js";
 
 const MAX_FILE = 40 * 1024 * 1024;
@@ -39,6 +40,20 @@ export async function importRoutes(app: FastifyInstance, opts: { db: Db; encrypt
     const q = z.object({ apply: z.enum(["1"]).optional() }).parse(req.query);
     if (q.apply) await verifyStepUp(db, encryptionKey, req.user!.id, code.parse({ code: String(req.headers["x-code"] ?? "") }).code, "importacao_processos_nos");
     return importNosProcesses(db, req.user!, req.body as Buffer, !!q.apply);
+  });
+
+  // RUN / CB da NOS (09/12/2026): sem «apply» só mostra; gravar e anular pedem o código 2FA. Só o Administrador.
+  app.post("/imports/nos-run", { ...admin, bodyLimit: MAX_FILE }, async (req) => {
+    const q = z.object({ apply: z.enum(["1"]).optional(), cycle: z.string().max(20).optional() }).parse(req.query);
+    const name = decodeURIComponent(String(req.headers["x-file-name"] ?? "RUN.xlsx")).slice(0, 200);
+    if (q.apply) await verifyStepUp(db, encryptionKey, req.user!.id, code.parse({ code: String(req.headers["x-code"] ?? "") }).code, "importacao_run");
+    return importNosRun(db, req.user!, name, req.body as Buffer, !!q.apply, q.cycle);
+  });
+  app.get("/nos-runs", admin, async () => ({ runs: await listNosRuns(db) }));
+  app.get("/nos-runs/:id/cb", admin, async (req) => ({ cb: await listNosRunCb(db, id.parse(req.params).id) }));
+  app.post("/nos-runs/:id/revert", admin, async (req) => {
+    await verifyStepUp(db, encryptionKey, req.user!.id, code.parse(req.body).code, "anular_run");
+    return revertNosRun(db, req.user!, id.parse(req.params).id);
   });
 
   app.post("/imports/:id/preview", admin, async (req) => {

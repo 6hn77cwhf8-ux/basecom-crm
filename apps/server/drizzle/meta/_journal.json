@@ -302,6 +302,13 @@
       "when": 1796671134418,
       "tag": "0042_acesso_permanente",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1796813731529,
+      "tag": "0043_nos_run",
+      "breakpoints": true
     }
   ]
 }

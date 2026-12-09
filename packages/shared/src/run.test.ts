@@ -40,9 +40,24 @@ describe("RUN/CB: leitura", () => {
     expect(cbOnly.cb[0]).toMatchObject({ originCycle: "C04/2026", kind: "XSell", amount: -34.27 });
   });
 
+  it("lê linhas do RUN coladas por baixo dos chargebacks, sem cabeçalho", () => {
+    const f = parseRunSheet([...C1, ["Consultor Comercial", "Ana Teste", 500000005, 1, "EPS LDA", "Receita adicionada", "Up-Sell", 10, 15, 5, 5, 36, 1, "__", 5, 1.5, 7.5]]);
+    expect(f.run).toHaveLength(4);
+    expect(f.run[3]).toMatchObject({ nif: "500000005", kind: "Upsell", commission: 7.5 });
+    expect(f.cb).toHaveLength(1);
+    expect(f.warnings.join()).toMatch(/por baixo dos chargebacks/);
+  });
+
+  it("ignora notas à mão com NIF dentro do bloco", () => {
+    const f = parseRunSheet([C1[0]!, C1[1]!, [null, null, 500000009, "NC", null, 7.45, null, 7.45, "nota", "C3/20206", null, "Leo"]]);
+    expect(f.run).toHaveLength(1);
+    expect(f.warnings[0]).toMatch(/notas à mão/);
+  });
+
   it("ciclos e tipos", () => {
     expect(parseCycle("RUN___CB_C1_26.xlsx")).toBe("C01/2026");
     expect(parseCycle("2025/C13")).toBe("C13/2025");
+    expect(parseCycle("C3/2026")).toBe("C03/2026");
     expect(movementKind("Receita fidelizada")).toBe("FID");
     expect(movementKind("Outra coisa")).toBeNull();
   });

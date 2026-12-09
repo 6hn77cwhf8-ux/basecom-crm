@@ -10,6 +10,8 @@ function cellValue(v: ExcelJS.CellValue): unknown {
   if ("richText" in v) return v.richText.map((t) => t.text).join("").trim();
   if ("text" in v) return String(v.text).trim();
   if ("error" in v) return null;
+  // Fórmula sem resultado guardado (ex.: fórmula partilhada): sem valor.
+  if ("formula" in v || "sharedFormula" in v) return null;
   return String(v);
 }
 

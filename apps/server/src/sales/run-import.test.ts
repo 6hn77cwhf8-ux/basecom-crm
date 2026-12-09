@@ -1,0 +1,99 @@
+/** Importação do RUN / CB da NOS (09/12/2026). Dados inventados. */
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import ExcelJS from "exceljs";
+import { inArray, sql } from "drizzle-orm";
+import { createDb } from "../db/client.js";
+import { companies, nosRunImports, users } from "../db/schema.js";
+import { toPublic } from "../auth/service.js";
+import { createOpportunity, winOpportunity } from "../opportunities/service.js";
+import { registerSale } from "./service.js";
+import { importNosRun, revertNosRun } from "./run-import.js";
+
+const url = process.env.DATABASE_URL;
+const RUN_H = ["Nome do DC", "NIF", "Nome Cliente", "Tipo Movimento", "Cross-Sell/Up-Sell", "Receita Liquida Cliente_inicio Ciclo", "Receita Liquida Cliente_Final Ciclo", "Receita Liquida", "Receita Ponderada", "Valor do cliente", "MULTIPLO COMISSIONAMENTO 2º ESCALÃO", "VALOR DA COMISSÃO COM PENALIZAÇÕES DE PEX"];
+const CB_H = ["Nome", "NIF", "Nome Cliente", "Tipo Movimento", "% Chargeback", "CicloPagamento", "Mensalidade Final_Ciclo Comissionamento", "Mensalidade Atual", "Redução de Receita", "Tipo CB", "Multiplos Finais", "Charge Back a atribuir"];
+
+async function xlsx(rows: unknown[][]) {
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("RUN");
+  rows.forEach((r) => ws.addRow(r));
+  return Buffer.from(await wb.xlsx.writeBuffer());
+}
+
+describe.skipIf(!url)("Importação do RUN / CB", () => {
+  const { db, pool } = createDb(url ?? "postgres://x@localhost/x");
+  const tag = String(Date.now()).slice(-6);
+  const year = 2100 + (Number(tag) % 800);
+  type U = typeof users.$inferSelect;
+  let ana: U, adm: U;
+  const nifA = `5${tag}01`, nifB = `5${tag}02`;
+  const runIds: string[] = [];
+
+  beforeAll(async () => {
+    const mk = (nm: string, role: "sales" | "admin") => db.insert(users).values({ name: `${nm} ${tag}`, email: `${nm}-run${tag}@basecom.pt`, role, passwordHash: "x", mustChangePassword: false }).returning().then((r) => r[0]!);
+    ana = await mk("ana", "sales"); adm = await mk("adm", "admin");
+    const [c] = await db.insert(companies).values({ nif: nifA, name: `RUN ${tag} A`, nameKey: `run ${tag} a`, accountType: "prospect" }).returning();
+    const o = await createOpportunity(db, toPublic(ana), { companyId: c!.id });
+    await winOpportunity(db, toPublic(ana), o.id, { soldTypes: { NN: 100 }, nosOp: `73${tag}`.slice(0, 7), l2b: { monthly: 100, contractMonths: 24 } });
+    await registerSale(db, toPublic(ana), o.id, [{ kind: "NN", productId: "4p", option: "1 Gbps", quantity: 1, monthly: 100, contractMonths: 24 }]);
+  });
+  afterAll(async () => {
+    await db.delete(nosRunImports).where(inArray(nosRunImports.id, runIds));
+    await db.delete(companies).where(inArray(companies.nif, [nifA, nifB]));
+    await db.execute(sql`delete from audit_log where user_id in ${[ana.id, adm.id]}`);
+    await db.execute(sql`delete from opportunities where owner_id in ${[ana.id, adm.id]}`);
+    await db.delete(users).where(inArray(users.id, [ana.id, adm.id]));
+    await pool.end();
+  });
+  const valueOf = async (nif: string) => (await db.execute(sql`select l.value::float as v, s.owner_id as "ownerId", l.state, l.cycle from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id where c.nif = ${nif}`)).rows as { v: number; ownerId: string; state: string; cycle: string }[];
+  const idOf = async (n: number) => (await db.select({ id: nosRunImports.id }).from(nosRunImports).where(sql`number = ${n}`))[0]!.id;
+
+  it("liga a venda do CRM, cria venda antiga, marca «não paga» e verifica os chargebacks", async () => {
+    const run = await xlsx([
+      RUN_H,
+      ["Ana", nifA, "A LDA", "Receita angariada", "", 0, 100, 100, 100, 100, 7.5, 750],
+      ["Ana", nifB, "B LDA", "Receita adicionada", "Cross-Sell", 50, 40, -10, 20, 0, 4.5, 0],
+      [null, null, null, null, null, null, null, null, null, null, "total", 750],
+    ]);
+    const c1 = `C01/${year}`;
+    const before = (await valueOf(nifA))[0]!.v;
+    // Pré-visualização: não grava nada.
+    const pre = await importNosRun(db, toPublic(adm), "RUN.xlsx", run, false, c1);
+    expect(pre.summary.run).toMatchObject({ lines: 2, linked: 1, created: 1, newCompanies: 1, notPaid: 1, commission: 750 });
+    expect(pre.run[1]!.warnings.join()).toMatch(/não paga pela NOS/);
+    expect(await valueOf(nifB)).toHaveLength(0);
+    await expect(importNosRun(db, toPublic(ana), "RUN.xlsx", run, false, c1)).rejects.toThrow(/Só o Administrador/);
+
+    const done = await importNosRun(db, toPublic(adm), "RUN.xlsx", run, true, c1);
+    runIds.push(await idOf(done.number!));
+    expect((await valueOf(nifA))[0]!.v).toBe(100);
+    const b = (await valueOf(nifB))[0]!;
+    expect(b).toMatchObject({ v: 20, state: "active", cycle: c1 });
+    await expect(importNosRun(db, toPublic(adm), "RUN.xlsx", run, true, c1)).rejects.toThrow(/já foi gravado/);
+
+    // CB provisório do ciclo seguinte: dois descontos da mesma venda; o segundo passa o que ela rendeu.
+    const cb = await xlsx([
+      ["cb provisorio"], [],
+      CB_H,
+      ["Ana", nifA, "A LDA", "Receita angariada", 1, `${year}/C01`, 100, 60, -40, "CB Parcial", 7.5, -300],
+      ["Ana", nifA, "A LDA", "Receita angariada", 1, `${year}/C01`, 60, 0, -60, "CB Total", 7.5, -500],
+      ["Ana", `5${tag}99`, "Z LDA", "Receita angariada", 1, `${year}/C01`, 10, 0, -10, "CB Total", 7.5, -75],
+    ]);
+    const cbDone = await importNosRun(db, toPublic(adm), "CB provisorio.xlsx", cb, true, `C02/${year}`);
+    runIds.push(await idOf(cbDone.number!));
+    expect(cbDone.summary.provisional).toBe(true);
+    expect(cbDone.cb.map((c) => c.check.status)).toEqual(["ok", "over", "unverified"]);
+    expect(cbDone.summary.cb).toMatchObject({ lines: 3, over: 1, overAmount: 50 });
+
+    // Um novo CB da mesma venda já conta com os 800 € gravados.
+    const more = await xlsx([CB_H, ["Ana", nifA, "A LDA", "Receita angariada", 1, `${year}/C01`, 0, 0, 0, "CB Total", 7.5, -10]]);
+    const again = await importNosRun(db, toPublic(adm), "CB.xlsx", more, false, `C03/${year}`);
+    expect(again.cb[0]!.check).toMatchObject({ status: "over", returned: 810, earned: 750 });
+
+    // Anular o RUN: a venda antiga e a empresa criada desaparecem; a venda do CRM volta ao valor anterior.
+    await revertNosRun(db, toPublic(adm), runIds[0]!);
+    expect(await valueOf(nifB)).toHaveLength(0);
+    expect((await db.select().from(companies).where(inArray(companies.nif, [nifB]))).length).toBe(0);
+    expect((await valueOf(nifA))[0]!.v).toBe(before);
+  });
+});

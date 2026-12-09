@@ -74,8 +74,10 @@ export function parseNif(v: unknown): string | null {
 /** «2026/C04», «C4/2026», «C4_26» → «C04/2026». */
 export function parseCycle(v: unknown): string | null {
   const s = String(v ?? "").toUpperCase();
-  let m = s.match(/(20\d{2})\s*\/\s*C\s*(\d{1,2})/);
+  let m = s.match(/(2\d{3})\s*\/\s*C\s*(\d{1,2})/);
   if (m) return `C${m[2]!.padStart(2, "0")}/${m[1]}`;
+  m = s.match(/C\s*(\d{1,2})\s*\/\s*(2\d{3})(?!\d)/);
+  if (m) return `C${m[1]!.padStart(2, "0")}/${m[2]}`;
   m = s.match(/C\s*(\d{1,2})\s*[/_\- ]\s*(20)?(\d{2})(?!\d)/);
   if (m) return `C${m[1]!.padStart(2, "0")}/20${m[3]}`;
   return null;
@@ -125,20 +127,30 @@ export function parseRunSheet(rows: unknown[][]): RunFile {
   const out: RunFile = { run: [], cb: [], warnings: [] };
   let block: { kind: "run" | "cb"; col: Record<string, number> } | null = null;
   let unknownMovements = 0;
+  let handNotes = 0;
+  let orphanRun = 0;
+  let lastRun: Record<string, number> | null = null;
   rows.forEach((raw, i) => {
     const r = raw ?? [];
     const header = r.map(normHeader);
     const k = blockKind(header);
-    if (k) { block = { kind: k, col: k === "run" ? columns(header, RUN_COLS) : columns(header, CB_COLS) }; return; }
+    if (k) { block = { kind: k, col: k === "run" ? columns(header, RUN_COLS) : columns(header, CB_COLS) }; if (k === "run") lastRun = block.col; return; }
     if (!block) return;
-    const c = block.col;
+    let c = block.col;
+    let kindHere = block.kind;
+    // Linhas do RUN coladas por baixo do bloco CB sem cabeçalho (visto no C2/2026): lêem-se com as colunas do RUN.
+    if (kindHere === "cb" && lastRun && !movementKind(r[c.movement!]) && movementKind(r[lastRun.movement!]) && parseNif(r[lastRun.nif!])) {
+      c = lastRun; kindHere = "run"; orphanRun++;
+    }
     const get = (name: string) => (c[name]! >= 0 ? r[c[name]!] : null);
     const nif = parseNif(get("nif"));
     if (!nif) return; // linhas em branco, totais e notas escritas à mão
     const str = (name: string) => { const v = get(name); const s = v === null || v === undefined ? "" : String(v).trim(); return s && s !== "__" ? s : null; };
     const num = (name: string) => parseNum(get(name));
     const movement = str("movement") ?? "";
-    if (block.kind === "run") {
+    // Notas escritas à mão dentro do bloco (NIF com valores soltos): o tipo de movimento não tem letras.
+    if (!/[a-z]/i.test(movement)) { handNotes++; return; }
+    if (kindHere === "run") {
       const kind = movementKind(movement, get("crossUp"));
       if (!kind) unknownMovements++;
       out.run.push({
@@ -155,6 +167,8 @@ export function parseRunSheet(rows: unknown[][]): RunFile {
       });
     }
   });
+  if (orphanRun) out.warnings.push(`${orphanRun} linha(s) do RUN por baixo dos chargebacks, sem cabeçalho: lidas com as colunas do RUN.`);
+  if (handNotes) out.warnings.push(`${handNotes} linha(s) com NIF mas sem tipo de movimento (notas à mão): ignoradas.`);
   if (unknownMovements) out.warnings.push(`${unknownMovements} linha(s) do RUN com tipo de movimento desconhecido.`);
   if (!out.run.length && !out.cb.length) out.warnings.push("Não encontrei o bloco RUN nem o bloco CB (procurei as colunas «NIF» com «Receita Ponderada» ou «Tipo CB»).");
   return out;
@@ -181,6 +195,7 @@ export interface CbOrigin {
 }
 
 export type CbStatus = "ok" | "over" | "warning" | "unverified";
+/** returned: total devolvido desta venda, já com os chargebacks anteriores. */
 export interface CbCheck { status: CbStatus; earned: number | null; returned: number; messages: string[] }
 
 /** «C04/2026» → número de ordem (C1/2026 = 0). */
@@ -228,5 +243,5 @@ export function checkChargeback(cb: CbLine, cycle: string, origin: CbOrigin | nu
   if (cb.type === "partial" && cb.reduction !== null && origin.revenueNet !== null && Math.abs(cb.reduction) > Math.abs(origin.revenueNet) + 0.01) {
     warn(`Redução de receita (${eur(Math.abs(cb.reduction))}) maior do que a receita da venda (${eur(Math.abs(origin.revenueNet))}).`);
   }
-  return { status, earned, returned, messages };
+  return { status, earned, returned: Math.round(total * 100) / 100, messages };
 }

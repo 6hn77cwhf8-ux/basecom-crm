@@ -576,3 +576,87 @@ export const companyAccess = pgTable("company_access", {
   reason: text("reason").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("company_access_pk").on(t.companyId, t.userId)]);
+
+/**
+ * RUN e chargebacks da NOS (09/12/2026, só o Administrador e a gerência): um registo por ficheiro gravado.
+ * O ficheiro original fica guardado; anular apaga as linhas e as vendas antigas criadas por ele.
+ */
+export const nosRunImports = pgTable("nos_run_imports", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  number: serial("number").notNull(),
+  /** Ciclo do RUN (ex.: C04/2026): o dos movimentos e o do pagamento dos chargebacks. */
+  cycle: text("cycle").notNull(),
+  fileName: text("file_name").notNull(),
+  fileSha256: text("file_sha256").notNull(),
+  fileData: bytea("file_data").notNull(),
+  /** CB provisório (ficheiro só com chargebacks, antes do RUN final). */
+  provisional: boolean("provisional").notNull().default(false),
+  /** committed | reverted */
+  status: text("status").notNull().default("committed"),
+  summary: jsonb("summary").notNull(),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  revertedAt: timestamp("reverted_at", { withTimezone: true }),
+});
+
+/** Linhas do RUN (vendidos): o que a NOS pagou por cada movimento. */
+export const nosRunLines = pgTable("nos_run_lines", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  importId: uuid("import_id").notNull().references(() => nosRunImports.id, { onDelete: "cascade" }),
+  cycle: text("cycle").notNull(),
+  row: integer("row").notNull(),
+  nif: text("nif").notNull(),
+  companyId: uuid("company_id").references(() => companies.id, { onDelete: "set null" }),
+  name: text("name"),
+  dc: text("dc"),
+  movement: text("movement").notNull(),
+  kind: text("kind"),
+  revenueStart: numeric("revenue_start", { precision: 12, scale: 2 }),
+  revenueEnd: numeric("revenue_end", { precision: 12, scale: 2 }),
+  revenueNet: numeric("revenue_net", { precision: 12, scale: 2 }),
+  weighted: numeric("weighted", { precision: 12, scale: 2 }),
+  permanenceEnd: numeric("permanence_end", { precision: 8, scale: 2 }),
+  permanenceFactor: numeric("permanence_factor", { precision: 8, scale: 4 }),
+  clientValue: numeric("client_value", { precision: 12, scale: 2 }),
+  /** «Valor do cliente» = 0: a NOS mostra mas não paga (downgrades). */
+  notPaid: boolean("not_paid").notNull().default(false),
+  multiple: numeric("multiple", { precision: 8, scale: 4 }),
+  commission: numeric("commission", { precision: 12, scale: 2 }),
+  /** Linha de venda do CRM ligada (encontrada ou criada como venda antiga). */
+  saleLineId: uuid("sale_line_id").references(() => saleLines.id, { onDelete: "set null" }),
+  /** Valor concluído da linha antes da importação (para anular). */
+  previousValue: numeric("previous_value", { precision: 12, scale: 2 }),
+  /** Venda antiga criada por esta linha (apagada ao anular). */
+  createdOpportunityId: uuid("created_opportunity_id"),
+  createdCompany: boolean("created_company").notNull().default(false),
+}, (t) => [index("nos_run_lines_nif_idx").on(t.nif, t.cycle), index("nos_run_lines_import_idx").on(t.importId)]);
+
+/** Chargebacks: ligados ao ciclo original e verificados contra o que a venda rendeu. */
+export const nosCbLines = pgTable("nos_cb_lines", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  importId: uuid("import_id").notNull().references(() => nosRunImports.id, { onDelete: "cascade" }),
+  /** Ciclo em que o chargeback é descontado. */
+  cycle: text("cycle").notNull(),
+  row: integer("row").notNull(),
+  nif: text("nif").notNull(),
+  companyId: uuid("company_id").references(() => companies.id, { onDelete: "set null" }),
+  name: text("name"),
+  dc: text("dc"),
+  movement: text("movement").notNull(),
+  kind: text("kind"),
+  percent: numeric("percent", { precision: 6, scale: 4 }),
+  /** Ciclo da venda original (CicloPagamento). */
+  originCycle: text("origin_cycle"),
+  monthlyBefore: numeric("monthly_before", { precision: 12, scale: 2 }),
+  monthlyNow: numeric("monthly_now", { precision: 12, scale: 2 }),
+  reduction: numeric("reduction", { precision: 12, scale: 2 }),
+  /** total | partial */
+  type: text("type"),
+  multiple: numeric("multiple", { precision: 8, scale: 4 }),
+  amount: numeric("amount", { precision: 12, scale: 2 }),
+  /** ok | over | warning | unverified */
+  checkStatus: text("check_status").notNull(),
+  checkMessages: jsonb("check_messages").$type<string[]>().notNull(),
+  earned: numeric("earned", { precision: 12, scale: 2 }),
+  returned: numeric("returned", { precision: 12, scale: 2 }),
+}, (t) => [index("nos_cb_lines_origin_idx").on(t.nif, t.originCycle), index("nos_cb_lines_import_idx").on(t.importId)]);
