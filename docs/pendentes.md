@@ -385,7 +385,7 @@ Ficheiros reais (dados de clientes): não entram no repositório. Estrutura obse
 ## Conta-corrente dos chargebacks e empresas ganhas (10/12/2026)
 - **Regra do CB ao comercial (Leonardo, 10/12):** desconta-se a parte que o NIF pesou na comissão do ciclo original, sempre em percentagem: comissão × pontos perdidos ÷ pontos do ciclo (ex.: 2.500 pontos, 200 €, NIF com 625 pontos → 25 % → 50 €). CB Parcial: só os pontos da redução de receita. Sem comissão no ciclo original → o CB não se aplica. O desconto entra na comissão seguinte a receber; até 12 meses depois da venda; só comerciais ativos.
 - Feito: descontos criados ao gravar o RUN/CB (anular o RUN apaga-os); Comissões mostra «Descontos CB» e «A receber».
-- **Por decidir:** o que acontece quando o desconto é maior do que a comissão a receber (passa ao seguinte, fica negativo ou perde-se).
+- **Saldo (10/12):** o Leonardo confirma que o desconto é sempre a percentagem da comissão do ciclo original (nunca passa essa comissão). Se o pagamento seguinte for menor do que o desconto, o ecrã mostra «A receber» negativo — a confirmar com o Leonardo quando acontecer o primeiro caso real.
 - RUN/CB: «Valor do cliente» 0 fica só como informação; vendas antigas com contrato pela permanência; chargebacks a mais → lista «A reclamar à NOS» + Excel.
 - **Empresa ganha voltava a cair no Ligar** (ex.: NIF 516063995): as campanhas não excluíam empresas ganhas e a venda no «Em cliente» não tirava as tags. Corrigido: com venda em curso ou ativa fica fora das campanhas; volta só se todas as linhas caírem.
 - **Ponto:** começar a contar o tempo no primeiro toque do dia na app Android (resposta de 10/12) — por fazer.
