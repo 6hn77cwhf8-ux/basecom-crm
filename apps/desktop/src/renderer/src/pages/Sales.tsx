@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { cycleForDate, isIncompleteFid, lineValue, PRODUCT_GROUP_LABEL, type ProductGroup } from "@basecom/shared";
 import { api, type LineState, type NosImport, type Pendency, type SaleCatalog, type SaleLineDraft, type SaleLineRow, type ToRegister, type User } from "../api";
-import { btn, btnDark, btnLink, c, card, Chip, ErrorText, Field, fmtDate, fmtEur, input, Kpi, nameCase, PageHeader, segItem, segWrap, td, th } from "../ui";
+import { btn, btnDark, btnLink, c, card, Chip, ErrorText, euroTyping, parseEuroText, Field, fmtDate, fmtEur, input, Kpi, nameCase, PageHeader, segItem, segWrap, td, th } from "../ui";
 import { Modal } from "./Wallet";
 import { NosClaimsDialog, NosRunDialog } from "./NosRun";
 
@@ -10,7 +10,7 @@ import { NosClaimsDialog, NosRunDialog } from "./NosRun";
 export const STATE_LABEL: Record<LineState, string> = { sold: "Vendida", activating: "Em ativação", active: "Ativa", deactivated: "Desativada", cancelled: "Cancelada", not_activated: "Não ativada" };
 const STATE_TONE: Record<LineState, "neutral" | "ok" | "warn" | "bad"> = { sold: "neutral", activating: "warn", active: "ok", deactivated: "bad", cancelled: "bad", not_activated: "bad" };
 const KINDS = ["NN", "XSell", "FID", "Upsell"] as const;
-const parseEur = (s: string) => { const v = Number(s.replace(/\s|€/g, "").replace(/\./g, "").replace(",", ".")); return s.trim() && Number.isFinite(v) ? v : NaN; };
+const parseEur = parseEuroText;
 const lineLabel = (l: { productName: string; option: string | null; quantity: number }) => `${l.productName}${l.option ? ` ${l.option}` : ""}${l.quantity > 1 ? ` × ${l.quantity}` : ""}`;
 
 type Draft = { kind: SaleLineDraft["kind"]; productId: string; option: string; quantity: string; monthly: string; previous: string; contract: 24 | 36; left: string };
@@ -69,8 +69,8 @@ export function RegisterSale({ opp, onClose, onDone }: { opp: { id: string; comp
               </Field>
               {p?.options?.length ? <Field label="Velocidade"><select aria-label={`Velocidade da linha ${i + 1}`} style={small} value={r.option} onChange={(e) => set(i, { option: e.target.value })}>{p.options.map((o) => <option key={o}>{o}</option>)}</select></Field> : <span />}
               {p?.quantity ? <Field label="Quant."><input aria-label={`Quantidade da linha ${i + 1}`} style={small} inputMode="numeric" value={r.quantity} onChange={(e) => set(i, { quantity: e.target.value.replace(/\D/g, "") })} /></Field> : <span />}
-              <Field label={up ? "Nova €/mês" : "€/mês"}><input aria-label={`Mensalidade da linha ${i + 1}`} style={small} inputMode="decimal" placeholder="0,00" value={r.monthly} onChange={(e) => set(i, { monthly: e.target.value })} /></Field>
-              {up ? <Field label="Antes €/mês"><input aria-label={`Mensalidade anterior da linha ${i + 1}`} style={small} inputMode="decimal" placeholder="0,00" value={r.previous} onChange={(e) => set(i, { previous: e.target.value })} /></Field>
+              <Field label={up ? "Nova €/mês" : "€/mês"}><input aria-label={`Mensalidade da linha ${i + 1}`} style={small} inputMode="decimal" placeholder="0,00" value={r.monthly} onChange={(e) => set(i, { monthly: euroTyping(e.target.value) })} /></Field>
+              {up ? <Field label="Antes €/mês"><input aria-label={`Mensalidade anterior da linha ${i + 1}`} style={small} inputMode="decimal" placeholder="0,00" value={r.previous} onChange={(e) => set(i, { previous: euroTyping(e.target.value) })} /></Field>
                 : r.kind === "FID" ? <Field label="Faltavam (meses)"><input aria-label={`Meses por cumprir da linha ${i + 1}`} style={small} inputMode="numeric" value={r.left} onChange={(e) => set(i, { left: e.target.value.replace(/\D/g, "") })} /></Field> : <span />}
               <Field label="Fidelização"><select aria-label={`Fidelização da linha ${i + 1}`} style={small} value={r.contract} onChange={(e) => set(i, { contract: Number(e.target.value) as 24 | 36 })}><option value={24}>24 meses</option><option value={36}>36 meses</option></select></Field>
               <div style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 12, color: c.muted, paddingBottom: 4 }}>

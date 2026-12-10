@@ -12,3 +12,4 @@ export * from "./holidays.js";
 export * from "./commissions.js";
 export * from "./nos-processes.js";
 export * from "./run.js";
+export * from "./euro-input.js";

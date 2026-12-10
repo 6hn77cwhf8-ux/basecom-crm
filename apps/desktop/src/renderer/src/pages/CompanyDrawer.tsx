@@ -2,7 +2,7 @@ import { CompanySales } from "./Sales";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatPhone, orderPhones } from "@basecom/shared";
 import { api, type CompanyDetail, type Contact, type User } from "../api";
-import { btn, btnDark, btnLink, c, card, Chip, ContactAction, CopyButton, ErrorText, fmtDate, foundedAgo, fmtDateTime, fmtEur, input, nameCase, RowMenu, sectionLabel, segItem, segWrap } from "../ui";
+import { btn, btnDark, btnLink, c, card, Chip, ContactAction, CopyButton, ErrorText, euroTyping, parseEuroText, fmtDate, foundedAgo, fmtDateTime, fmtEur, input, nameCase, RowMenu, sectionLabel, segItem, segWrap } from "../ui";
 import { StatusChips } from "./Companies";
 import { QuickCall } from "./QuickCall";
 import { DeleteDialog, KIND_LABEL, Modal, ReasonDialog, StatusChip, TransferDialog } from "./Wallet";
@@ -448,14 +448,14 @@ function L2BDialog({ co, onClose, onDone }: { co: CompanyDetail["company"]; onCl
   const [m, setM] = useState(co.loyaltyMonths != null ? String(co.loyaltyMonths) : "");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  const num = (x: string) => (x.trim() === "" ? null : Number(x.replace(",", ".")));
+  const num = (x: string) => (x.trim() === "" ? null : parseEuroText(x));
   const bad = (num(v) != null && Number.isNaN(num(v))) || (num(m) != null && (!Number.isInteger(num(m)) || num(m)! < 0));
   return (
     <Modal title="Corrigir o L2B" onClose={onClose} width={480}>
       <span style={{ fontSize: 13, color: c.muted }}>Ex.: o cliente paga 200 € mas o L2B em Vpro é 130 €. Fica no histórico e a empresa troca logo para as campanhas certas. As importações não apagam a correção.</span>
       <div style={{ display: "flex", gap: 12 }}>
         <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600 }}>Mensalidade L2B (€/mês)
-          <input aria-label="Mensalidade L2B" inputMode="decimal" style={{ ...input, width: 180 }} value={v} onChange={(e) => setV(e.target.value.replace(/[^0-9,.]/g, ""))} /></label>
+          <input aria-label="Mensalidade L2B" inputMode="decimal" style={{ ...input, width: 180 }} value={v} onChange={(e) => setV(euroTyping(e.target.value))} /></label>
         <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600 }}>Meses de permanência
           <input aria-label="Meses de permanência" inputMode="numeric" style={{ ...input, width: 140 }} value={m} onChange={(e) => setM(e.target.value.replace(/\D/g, ""))} /></label>
       </div>

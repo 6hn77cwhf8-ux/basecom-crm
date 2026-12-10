@@ -233,3 +233,7 @@ export function foundedAgo(d: string) {
   const m = Math.floor(days / 30.44);
   return m < 24 ? `há ${m} meses` : `há ${Math.floor(m / 12)} anos`;
 }
+
+
+// Valores em euros escritos à mão: o ponto conta como vírgula (regras em @basecom/shared, euro-input.ts).
+export { euroTyping, parseEuroText } from "@basecom/shared";

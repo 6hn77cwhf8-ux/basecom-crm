@@ -1,10 +1,10 @@
-import { c, Field, input } from "../ui";
+import { c, euroTyping, Field, input, parseEuroText } from "../ui";
 
 /** Informação do cliente (25 nov): mensalidade L2B, fidelização 24/36 e meses que faltam. */
 export type L2BDraft = { monthly: string; contract: 24 | 36 | null; left: string };
 export const emptyL2B = (contract: 24 | 36 | null = null): L2BDraft => ({ monthly: "", contract, left: "" });
 
-const num = (v: string) => { const s = v.trim().replace(/\./g, "").replace(",", "."); return s ? Number(s) : NaN; };
+const num = parseEuroText;
 
 export function l2bReady(d: L2BDraft, need: { contract?: boolean; left?: boolean }) {
   const m = num(d.monthly);
@@ -35,7 +35,7 @@ export function L2BFields({ value, onChange, need, title, recent, contactAfterMo
     <div role="group" aria-label={title} style={{ display: "flex", flexDirection: "column", gap: 10, padding: 16, background: c.fill, borderRadius: 18 }}>
       <b style={{ fontSize: 13 }}>{title}</b>
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "flex-end" }}>
-        <Field label="Mensalidade do cliente (L2B) · obrigatório"><input style={{ ...input, background: c.card, width: 150 }} inputMode="decimal" placeholder="0,00 €/mês" aria-label="Mensalidade do cliente" value={value.monthly} onChange={(e) => onChange({ ...value, monthly: e.target.value.replace(/[^0-9,.]/g, "") })} /></Field>
+        <Field label="Mensalidade do cliente (L2B) · obrigatório"><input style={{ ...input, background: c.card, width: 150 }} inputMode="decimal" placeholder="0,00 €/mês" aria-label="Mensalidade do cliente" value={value.monthly} onChange={(e) => onChange({ ...value, monthly: euroTyping(e.target.value) })} /></Field>
         {need.contract && <Field label="Fidelização · obrigatório">
           <div role="radiogroup" aria-label="Fidelização" style={{ display: "flex", gap: 6 }}>
             {([24, 36] as const).map((m) => <button key={m} type="button" role="radio" aria-checked={value.contract === m} style={pill(value.contract === m)} onClick={() => onChange({ ...value, contract: m })}>{m} meses</button>)}
