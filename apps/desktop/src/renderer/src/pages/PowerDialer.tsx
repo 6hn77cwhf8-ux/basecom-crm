@@ -145,6 +145,8 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
     if (!isAdmin) api.myCampaign().then((id) => setCampaignId(id ?? "")).catch((e) => setError(e.message));
   }, [me.id]);
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(t); }, []);
+  // 10 dez: ao voltar ao Ligar, apanha campanhas novas (ex.: a de marcações acabada de criar nas Empresas).
+  useEffect(() => { if (active) loadCampaigns(); }, [active]);
   const campaign = list.find((k) => k.id === campaignId);
 
   const load = useCallback(async (autoCall: boolean) => {
