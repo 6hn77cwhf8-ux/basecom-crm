@@ -141,6 +141,8 @@ export const companies = pgTable("companies", {
   l2bEditedAt: timestamp("l2b_edited_at", { withTimezone: true }),
   /** Passou a ex-cliente no CRM: a importação não volta a pôr o estado do portal (18 nov). */
   statusEditedAt: timestamp("status_edited_at", { withTimezone: true }),
+  /** 10 dez: dados da empresa/serviços editados na ficha — a importação deixa de alterar esses campos. */
+  dataEditedAt: timestamp("data_edited_at", { withTimezone: true }),
   /** Recusa «Insatisfeito NOS»: fora de todas as campanhas até esta data (12 meses por omissão). */
   dissatisfiedUntil: date("dissatisfied_until"),
   contactsLockedAt: timestamp("contacts_locked_at", { withTimezone: true }),

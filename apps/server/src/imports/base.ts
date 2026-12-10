@@ -468,14 +468,15 @@ export async function commitBase(db: Db, userId: string, batchId: string, opts: 
           address = case when c.address_edited_at is null then coalesce(x.address, c.address) else c.address end,
           postal_code = case when c.address_edited_at is null then coalesce(x.postal_code, c.postal_code) else c.postal_code end,
           municipality = case when c.address_edited_at is null then coalesce(x.municipality, c.municipality) else c.municipality end,
-          locality = case when c.address_edited_at is null then coalesce(x.locality, c.locality) else c.locality end, loyalty_end = coalesce(x.loyalty_end, c.loyalty_end), l2b_monthly = case when c.l2b_edited_at is null then coalesce(x.l2b_monthly, c.l2b_monthly) else c.l2b_monthly end,
-          size = coalesce(x.size, c.size), district = case when c.address_edited_at is null then coalesce(x.district, c.district) else c.district end, sector = coalesce(x.sector, c.sector),
-          annual_revenue = coalesce(x.annual_revenue, c.annual_revenue), locations_potential = coalesce(x.locations_potential, c.locations_potential),
-          rgu = coalesce(x.rgu, c.rgu), product = coalesce(x.product, c.product), technology = coalesce(x.technology, c.technology),
+          locality = case when c.address_edited_at is null then coalesce(x.locality, c.locality) else c.locality end, loyalty_end = case when c.data_edited_at is null then coalesce(x.loyalty_end, c.loyalty_end) else c.loyalty_end end, l2b_monthly = case when c.l2b_edited_at is null then coalesce(x.l2b_monthly, c.l2b_monthly) else c.l2b_monthly end,
+          size = case when c.data_edited_at is null then coalesce(x.size, c.size) else c.size end, district = case when c.address_edited_at is null then coalesce(x.district, c.district) else c.district end, sector = case when c.data_edited_at is null then coalesce(x.sector, c.sector) else c.sector end,
+          -- 10 dez: dados editados na ficha — o CRM manda.
+          annual_revenue = case when c.data_edited_at is null then coalesce(x.annual_revenue, c.annual_revenue) else c.annual_revenue end, locations_potential = case when c.data_edited_at is null then coalesce(x.locations_potential, c.locations_potential) else c.locations_potential end,
+          rgu = coalesce(x.rgu, c.rgu), product = case when c.data_edited_at is null then coalesce(x.product, c.product) else c.product end, technology = case when c.data_edited_at is null then coalesce(x.technology, c.technology) else c.technology end,
           loyalty_months = case when c.l2b_edited_at is null then coalesce(x.loyalty_months, c.loyalty_months) else c.loyalty_months end,
           -- Ex-cliente marcado no CRM (18 nov): a importação não volta a mudar o estado do portal.
           portal_status = case when c.status_edited_at is null then coalesce(x.portal_status, c.portal_status) else c.portal_status end,
-          nos_exit_month = coalesce(x.nos_exit_month, c.nos_exit_month), nbo_campaign = coalesce(x.nbo_campaign, c.nbo_campaign), founded_on = coalesce(x.founded_on, c.founded_on),
+          nos_exit_month = coalesce(x.nos_exit_month, c.nos_exit_month), nbo_campaign = coalesce(x.nbo_campaign, c.nbo_campaign), founded_on = case when c.data_edited_at is null then coalesce(x.founded_on, c.founded_on) else c.founded_on end,
           -- Tags (23 nov): as de campanha (lista nas Configurações) passam a ser as do ficheiro; as outras mantêm-se.
           tags = case when x.tags is null then c.tags else array(select distinct t from unnest(
             array(select unnest(c.tags) except select jsonb_array_elements_text(${campaignTags}::jsonb))

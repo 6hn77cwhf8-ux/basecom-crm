@@ -10,7 +10,7 @@ import { createOpportunity, loseOpportunity, pipelineStats } from "../opportunit
 import { tasks } from "../db/schema.js";
 import { opportunities } from "../db/schema.js";
 import { callStats } from "../time/service.js";
-import { editL2B, liftDissatisfied, markFormerClient } from "./status.js";
+import { editCompanyData, editL2B, liftDissatisfied, markFormerClient } from "./status.js";
 
 const url = process.env.DATABASE_URL;
 
@@ -217,5 +217,21 @@ describe.skipIf(!url)("correções de 18/11: ex-cliente, L2B, Insatisfeito NOS, 
     const s2 = await pipelineStats(db, toPublic(admin));
     expect(s2.metric).toBe("eur");
     expect(s2.byUser.find((u) => u.id === ana.id)).toMatchObject({ open: 1, openValue: 750 });
+  });
+
+  it("10 dez: editar os dados na ficha — prospeto passa a cliente NC; comercial só nas da sua carteira", async () => {
+    const id = await company(90);
+    await expect(editCompanyData(db, toPublic(ana), id, { sector: "Restauração" })).rejects.toThrow(/sua carteira/);
+    await expect(editCompanyData(db, toPublic(admin), id, { accountType: "client" })).rejects.toThrow(/NC ou FC/);
+    await editCompanyData(db, toPublic(admin), id, { accountType: "client", walletKind: "NC", sector: " Restauração ", loyaltyEnd: "2029-09-03" });
+    const co = (await db.select().from(companies).where(eq(companies.id, id)))[0]!;
+    expect(co).toMatchObject({ accountType: "client", walletKind: "NC", walletKindConfirmed: true, portalStatus: "CLIENTE", sector: "Restauração", loyaltyEnd: "2029-09-03" });
+    expect(co.dataEditedAt).not.toBeNull();
+    const notes = await db.select().from(companyNotes).where(eq(companyNotes.companyId, id));
+    expect(notes.map((n) => n.text).join(" ")).toMatch(/Prospeto → Cliente NOS NC.*Setor: — → Restauração/);
+    // Na carteira da Ana, ela também edita.
+    await db.update(companies).set({ ownerId: ana.id }).where(eq(companies.id, id));
+    await editCompanyData(db, toPublic(ana), id, { operator: "NOS" });
+    expect((await db.select().from(companies).where(eq(companies.id, id)))[0]!.operator).toBe("NOS");
   });
 });

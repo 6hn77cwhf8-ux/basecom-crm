@@ -1,0 +1,1 @@
+ALTER TABLE "companies" ADD COLUMN "data_edited_at" timestamp with time zone;

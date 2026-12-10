@@ -5,7 +5,7 @@ import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
 import { assertCanOpenCompany, companyScope, submitToLead } from "../companies/access.js";
 import { AuthError } from "../auth/service.js";
-import { editL2B, liftDissatisfied, markFormerClient } from "../companies/status.js";
+import { editCompanyData, editL2B, liftDissatisfied, markFormerClient } from "../companies/status.js";
 import { createCompany } from "../companies/create.js";
 import { getSetting, tagNames } from "../settings.js";
 import { setCompanyTags } from "../companies/tags.js";
@@ -105,6 +105,14 @@ export async function companyRoutes(app: FastifyInstance, opts: { db: Db }) {
   app.patch("/companies/:id/l2b", own, async (req) => {
     const b = z.object({ l2bMonthly: z.number().nullable().optional(), loyaltyMonths: z.number().int().nullable().optional() }).parse(req.body);
     return editL2B(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id, b);
+  });
+  // 10 dez: editar os dados da empresa na ficha (Administrador em todas; comercial nas da sua carteira).
+  app.patch("/companies/:id/data", own, async (req) => {
+    const t = z.string().max(200).nullable().optional();
+    const b = z.object({ accountType: z.enum(["client", "prospect"]).optional(), walletKind: z.enum(["NC", "FC"]).optional(),
+      foundedOn: z.string().date().nullable().optional(), sector: t, size: t, annualRevenue: z.number().min(0).max(1e12).nullable().optional(),
+      locationsPotential: t, economicGroup: t, operator: t, loyaltyEnd: z.string().date().nullable().optional(), product: t, technology: t }).strict().parse(req.body);
+    return editCompanyData(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id, b);
   });
   app.delete("/companies/:id/dissatisfied", own, async (req) => liftDissatisfied(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id));
   // 03 dez: o Administrador muda as tags na ficha (as que tira ficam protegidas contra a importação).

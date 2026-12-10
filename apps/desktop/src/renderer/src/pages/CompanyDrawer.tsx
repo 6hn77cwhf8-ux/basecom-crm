@@ -57,7 +57,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
   // 02 dez: com uma chamada aberta (barra em baixo), a ficha não fecha — senão perdia-se o registo da chamada.
   const callingRef = useRef(calling); callingRef.current = calling;
   const safeClose = () => { if (!callingRef.current) onClose(); };
-  const [dialog, setDialog] = useState<"transfer" | "kind" | "dnc" | "undnc" | "opp" | "delete" | "address" | "message" | "former" | "l2b" | "meeting" | "lead" | null>(null);
+  const [dialog, setDialog] = useState<"transfer" | "kind" | "dnc" | "undnc" | "opp" | "delete" | "address" | "message" | "former" | "l2b" | "data" | "meeting" | "lead" | null>(null);
   const load = () => api.company(id).then(setD).catch((e) => setError(e.message));
   useEffect(() => { setD(null); setTab("resumo"); load(); }, [id]);
   const after = () => { setDialog(null); load(); };
@@ -80,6 +80,8 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
   const canEdit = !!co && (me.role === "admin" || (!!co.ownerId && co.ownerId === me.id));
   // Contactos: também quem trabalha empresas sem carteira.
   const canEditContacts = canEdit || (!!co && !co.ownerId);
+  // 10 dez: dados da empresa e serviços NOS — o Administrador em todas; o comercial nas da sua carteira.
+  const canEditData = !!co && (me.role === "admin" || co.ownerId === me.id);
   const needsKind = !!co && co.accountType === "client" && !co.ownerId && !co.walletKindConfirmed;
 
   return (
@@ -144,6 +146,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
               text="Deixa de ser cliente NOS: perde a carteira (NC/FC), sai das campanhas de clientes atuais e entra nas de ex-clientes. As importações não voltam atrás. Indique o motivo."
               onClose={() => setDialog(null)} onConfirm={async (r) => { await api.formerClient(co.id, r); after(); }} />}
             {dialog === "l2b" && <L2BDialog co={co} onClose={() => setDialog(null)} onDone={after} />}
+            {dialog === "data" && <DataDialog co={co} onClose={() => setDialog(null)} onDone={after} />}
             {dialog === "dnc" && <ReasonDialog title="Marcar «Não contactar»" danger confirm="Marcar" text="Oposição ao contacto (RGPD). A empresa sai das campanhas e nenhuma importação a reativa. Só o Administrador pode retirar."
               onClose={() => setDialog(null)} onConfirm={async (r) => { await api.setDoNotContact(co.id, true, r); after(); }} />}
             {dialog === "undnc" && <ReasonDialog title="Retirar «Não contactar»" confirm="Retirar" text="Use só com prova de que a oposição foi retirada (fica em auditoria)."
@@ -171,7 +174,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
 
             {tab === "resumo" && (
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                <Card title="Empresa">
+                <Card title="Empresa" action={canEditData ? <button style={{ ...btnLink, fontSize: 14 }} onClick={() => setDialog("data")}>Editar</button> : undefined}>
                   <Row k="Tipo de conta" v={co.accountType === "client" ? "Cliente NOS" : "Prospeto (NN)"} />
                   <Row k="Data de constituição" v={co.foundedOn ? `${fmtDate(co.foundedOn)} · ${foundedAgo(co.foundedOn)}` : "—"} />
                   <Row k="Setor" v={co.sector ?? "—"} />
@@ -190,7 +193,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
                   <Row k="Concelho · Distrito" v={[co.municipality, co.district].filter(Boolean).join(" · ") || "—"} />
                   {co.addressEditedAt && <span style={{ fontSize: 11, color: c.muted }}>Morada editada no CRM a {fmtDate(co.addressEditedAt)}: as importações não a alteram.</span>}
                 </Card>
-                <Card title="Serviços NOS">
+                <Card title="Serviços NOS" action={canEditData ? <button style={{ ...btnLink, fontSize: 14 }} onClick={() => setDialog("data")}>Editar</button> : undefined}>
                   <Row k="Operadora atual" v={co.operator ?? "—"} />
                   <Row k="Valor L2B" v={<span style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>{co.l2bMonthly ? `${fmtEur(co.l2bMonthly)}/mês` : "—"}{co.l2bEditedAt && <Chip>corrigido no CRM</Chip>}<button title="Corrigir o L2B e os meses de permanência" onClick={() => setDialog("l2b")} style={{ border: 0, background: "none", cursor: "pointer", color: c.muted, fontSize: 13, padding: 0 }}>✎</button></span>} />
                   <Row k="Fim de fidelização" v={fmtDate(co.loyaltyEnd)} />
@@ -436,6 +439,64 @@ function AddressDialog({ co, onClose, onDone }: { co: CompanyDetail["company"]; 
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button style={btn} onClick={onClose}>Voltar</button>
           <button style={btnDark} onClick={() => api.editAddress(co.id, f).then(onDone).catch((e) => setErr(e.message))}>Guardar</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** 10 dez: editar os dados da empresa e dos serviços NOS (Administrador em todas; comercial nas da sua carteira). */
+function DataDialog({ co, onClose, onDone }: { co: CompanyDetail["company"]; onClose: () => void; onDone: () => void }) {
+  const eur = (v: string | number | null | undefined) => (v == null || v === "" ? "" : String(Number(v)).replace(".", ","));
+  const [f, setF] = useState({
+    accountType: co.accountType as "client" | "prospect", walletKind: (co.walletKindConfirmed || co.accountType !== "client" ? co.walletKind : "") as "NC" | "FC" | "",
+    foundedOn: co.foundedOn ?? "", sector: co.sector ?? "", size: co.size ?? "", annualRevenue: eur(co.annualRevenue), locationsPotential: co.locationsPotential ?? "",
+    economicGroup: co.economicGroup ?? "", operator: co.operator ?? "", loyaltyEnd: co.loyaltyEnd ?? "", product: co.product ?? "", technology: co.technology ?? "",
+  });
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v });
+  const field = (k: keyof typeof f, label: string, type = "text") => (
+    <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 13, fontWeight: 600 }}>{label}
+      <input style={input} type={type} inputMode={k === "annualRevenue" ? "decimal" : undefined} value={f[k]} onChange={(e) => set(k, k === "annualRevenue" ? euroTyping(e.target.value) : e.target.value)} /></label>
+  );
+  const needKind = f.accountType === "client" && !f.walletKind;
+  const save = () => {
+    const rev = f.annualRevenue.trim() === "" ? null : parseEuroText(f.annualRevenue);
+    if (rev != null && Number.isNaN(rev)) { setErr("Faturação anual inválida."); return; }
+    const b: Record<string, unknown> = { accountType: f.accountType, ...(f.accountType === "client" && f.walletKind ? { walletKind: f.walletKind } : {}), annualRevenue: rev,
+      foundedOn: f.foundedOn || null, loyaltyEnd: f.loyaltyEnd || null };
+    for (const k of ["sector", "size", "locationsPotential", "economicGroup", "operator", "product", "technology"] as const) b[k] = f[k].trim() || null;
+    setBusy(true); api.editCompanyData(co.id, b).then(onDone).catch((e) => setErr(e.message)).finally(() => setBusy(false));
+  };
+  const seg = (on: boolean) => ({ ...segItem, border: 0, cursor: "pointer", fontFamily: "inherit", ...(on ? { background: c.card, fontWeight: 700, boxShadow: "0 1px 2px rgba(0,0,0,.08)" } : {}) });
+  return (
+    <Modal title="Editar dados da empresa" onClose={onClose} width={620}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", gap: 16, flexWrap: "wrap", alignItems: "flex-end" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 13, fontWeight: 600 }}>Tipo de conta
+            <div style={segWrap}>
+              <button style={seg(f.accountType === "prospect")} onClick={() => set("accountType", "prospect")}>Prospeto (NN)</button>
+              <button style={seg(f.accountType === "client")} onClick={() => set("accountType", "client")}>Cliente NOS</button>
+            </div></div>
+          {f.accountType === "client" && (
+            <div style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 13, fontWeight: 600 }}>Carteira
+              <div style={segWrap}>{(["NC", "FC"] as const).map((k) => <button key={k} style={seg(f.walletKind === k)} onClick={() => set("walletKind", k)}>{k}</button>)}</div></div>
+          )}
+        </div>
+        {f.accountType === "client" && f.walletKind === "FC" && <span style={{ fontSize: 12, color: c.muted }}>Em FC, a empresa conta 50 % em tudo (pontos, valor concluído).</span>}
+        <div className="bc-stack" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+          {field("foundedOn", "Data de constituição", "date")}{field("sector", "Setor")}
+          {field("size", "Dimensão")}{field("annualRevenue", "Faturação anual (€)")}
+          {field("locationsPotential", "Potencial de localizações")}{field("economicGroup", "Grupo económico")}
+          {field("operator", "Operadora atual")}{field("loyaltyEnd", "Fim de fidelização", "date")}
+          {field("product", "Produto")}{field("technology", "Tecnologia")}
+        </div>
+        <span style={{ fontSize: 12, color: c.muted }}>O L2B e os meses de permanência corrigem-se no lápis ao lado do Valor L2B. Fica no histórico (antes → depois) e as importações deixam de alterar estes dados.</span>
+        <ErrorText>{err}</ErrorText>
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <button style={btn} onClick={onClose}>Cancelar</button>
+          <button style={btnDark} disabled={busy || needKind} title={needKind ? "Escolha NC ou FC" : undefined} onClick={save}>Guardar</button>
         </div>
       </div>
     </Modal>

@@ -368,6 +368,7 @@ export const api = {
   badges: () => call<{ agenda: number; recebidas: number; oportunidades: number; pendencias: number }>("/me/badges"),
   discardCall: (id: string) => call<{ ok: boolean }>(`/calls/${id}/discard`, { method: "POST", body: "{}" }),
   formerClient: (id: string, reason: string) => call<{ left: string[]; joined: string[] }>(`/companies/${id}/former-client`, { method: "POST", body: JSON.stringify({ reason }) }),
+  editCompanyData: (id: string, b: Record<string, unknown>) => call<{ left: string[]; joined: string[] }>(`/companies/${id}/data`, { method: "PATCH", body: JSON.stringify(b) }),
   editL2B: (id: string, b: { l2bMonthly?: number | null; loyaltyMonths?: number | null }) => call<{ left: string[]; joined: string[] }>(`/companies/${id}/l2b`, { method: "PATCH", body: JSON.stringify(b) }),
   liftDissatisfied: (id: string) => call<{ left: string[]; joined: string[] }>(`/companies/${id}/dissatisfied`, { method: "DELETE" }),
   missedCount: () => call<{ n: number }>("/phone/missed-count").then((r) => r.n),

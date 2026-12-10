@@ -65,3 +65,60 @@ export async function liftDissatisfied(db: Db, by: PublicUser, companyId: string
   await db.insert(auditLog).values({ userId: by.id, action: "insatisfeito_retirado", entity: "company", entityId: co.id, details: co.dissatisfiedUntil });
   return reassignCompany(db, co.id);
 }
+
+/** Campos da ficha que se editam à mão (10 dez): blocos «Empresa» e «Serviços NOS» (o L2B tem a sua própria correção). */
+export type CompanyDataInput = {
+  accountType?: "client" | "prospect"; walletKind?: "NC" | "FC";
+  foundedOn?: string | null; sector?: string | null; size?: string | null; annualRevenue?: number | null; locationsPotential?: string | null;
+  economicGroup?: string | null; operator?: string | null; loyaltyEnd?: string | null; product?: string | null; technology?: string | null;
+};
+const DATA_LABEL: Record<string, string> = {
+  foundedOn: "Data de constituição", sector: "Setor", size: "Dimensão", annualRevenue: "Faturação anual", locationsPotential: "Potencial de localizações",
+  economicGroup: "Grupo económico", operator: "Operadora atual", loyaltyEnd: "Fim de fidelização", product: "Produto", technology: "Tecnologia",
+};
+
+/**
+ * Editar os dados da empresa na ficha (10 dez): o Administrador em todas; cada comercial nas da sua carteira.
+ * Passar a Cliente NOS pede NC ou FC (fica identificado). Fica no histórico (antes → depois), a empresa troca logo de
+ * campanhas e as importações seguintes não apagam o que foi editado.
+ */
+export async function editCompanyData(db: Db, by: PublicUser, companyId: string, input: CompanyDataInput) {
+  const co = await load(db, companyId);
+  if (by.role !== "admin" && co.ownerId !== by.id) throw new AuthError(403, "Só edita os dados das empresas da sua carteira. Fale com o Administrador.");
+  const patch: Partial<typeof companies.$inferInsert> = {};
+  const changes: string[] = [];
+  const show = (v: unknown) => (v == null || v === "" ? "—" : String(v));
+  for (const k of Object.keys(DATA_LABEL) as (keyof typeof DATA_LABEL)[]) {
+    if (!(k in input)) continue;
+    let v = (input as Record<string, unknown>)[k];
+    if (typeof v === "string") v = v.trim() || null;
+    const cur = (co as Record<string, unknown>)[k];
+    const same = k === "annualRevenue" ? Number(cur ?? NaN) === Number(v ?? NaN) || (cur == null && v == null) : (cur ?? null) === (v ?? null);
+    if (same) continue;
+    (patch as Record<string, unknown>)[k] = k === "annualRevenue" && v != null ? String(v) : v;
+    changes.push(`${DATA_LABEL[k]}: ${show(cur)} → ${show(v)}`);
+  }
+  const now = new Date();
+  let statusChanged = false;
+  if (input.accountType && input.accountType !== co.accountType) {
+    if (input.accountType === "client") {
+      if (!input.walletKind) throw new AuthError(400, "Indique se o cliente é NC ou FC.");
+      Object.assign(patch, { accountType: "client", walletKind: input.walletKind, walletKindConfirmed: true, portalStatus: "CLIENTE" });
+      changes.unshift(`Tipo de conta: Prospeto → Cliente NOS ${input.walletKind}`);
+    } else {
+      Object.assign(patch, { accountType: "prospect", walletKind: "NC", walletKindConfirmed: false, ...(co.portalStatus?.toUpperCase() === "CLIENTE" ? { portalStatus: "PROSPECT" } : {}) });
+      changes.unshift("Tipo de conta: Cliente NOS → Prospeto");
+    }
+    statusChanged = true;
+  } else if (co.accountType === "client" && input.walletKind && (input.walletKind !== co.walletKind || !co.walletKindConfirmed)) {
+    Object.assign(patch, { walletKind: input.walletKind, walletKindConfirmed: true });
+    changes.push(`Carteira: ${co.walletKindConfirmed ? co.walletKind : "por identificar"} → ${input.walletKind}`);
+  }
+  if (!changes.length) return { left: [], joined: [] };
+  await db.transaction(async (tx) => {
+    await tx.update(companies).set({ ...patch, dataEditedAt: now, ...(statusChanged ? { statusEditedAt: now } : {}), updatedAt: now }).where(eq(companies.id, co.id));
+    await tx.insert(companyNotes).values({ companyId: co.id, kind: "note", userId: by.id, text: `Dados corrigidos no CRM · ${changes.join(" · ")}` });
+    await tx.insert(auditLog).values({ userId: by.id, action: "dados_empresa_alterados", entity: "company", entityId: co.id, details: changes.join(" · ") });
+  });
+  return reassignCompany(db, co.id);
+}
