@@ -5,7 +5,8 @@ import { btn, btnDark, btnLink, c, card, ErrorText, Field, input, nameCase, segI
 import { OpField, opValid, SaleTypesPicker, typesToNumbers, type TypesDraft } from "./ClientWork";
 import { DatePicker } from "./DatePicker";
 import { emptyL2B, L2BFields, l2bReady, l2bValue, type L2BDraft } from "./L2BFields";
-import { emptyMeeting, MeetingFields, meetingReady, meetingValue, type MeetingDraft } from "./FieldMeeting";
+import { MeetingForm } from "./Meetings";
+import type { FieldMeeting } from "../api";
 
 export const GROUPS = [
   { id: "refuse", label: "Recusa", key: "1" }, { id: "callback", label: "Callback", key: "2" }, { id: "noanswer", label: "Não atende", key: "3" },
@@ -74,7 +75,10 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
     }).catch(() => undefined);
   }, [company.id]);
   // 07/12/2026: «Agendar reunião (Gestor Comercial)» — reunião ou pedido para ligar, na Agenda do Gestor Comercial.
-  const [mt, setMt] = useState<MeetingDraft>(emptyMeeting({ phone: company.phone, decisor: company.decisor }));
+  // 10/12/2026: está em «Outro» e abre o formulário das Marcações; o resultado guarda-se como sempre.
+  const [mt, setMt] = useState<FieldMeeting | null>(null);
+  const [mtOpen, setMtOpen] = useState(false);
+  useEffect(() => { if (outcome?.effect === "field_meeting" && !mt) setMtOpen(true); }, [outcome?.id]);
   const [now, setNow] = useState(Date.now());
   useEffect(() => { setOutcome(options.length === 1 ? options[0]! : null); setReason(null); }, [group]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
@@ -98,7 +102,7 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
   const saleTypes = typesToNumbers(types);
   const typesErr = withTypes ? saleTypesError(saleTypes) : null;
   const ready = (!askL2B || l2bReady(l2b, { contract: recentNos, left: true })) && !typesErr && (!workKind || opValid(op)) && (!askKind || !!kind) && (!byOperator || (!!comp.operator && !!date)) && !!outcome && (eff !== "not_interested" || !!reason) && (reason?.effect !== "other" || comment.trim().length > 0)
-    && (eff !== "field_meeting" || meetingReady(mt)) && (eff !== "call_later" || !!at) && (!["interested", "negotiating"].includes(eff ?? "") || (!!at && !!followUp));
+    && (eff !== "field_meeting" || !!mt) && (eff !== "call_later" || !!at) && (!["interested", "negotiating"].includes(eff ?? "") || (!!at && !!followUp));
   // SMS «Tentámos ligar»: só no «Não atendeu» do 1.º não atende, para telemóveis.
   const showSms = !!triedSms && eff === "no_answer" && /^9\d{8}$/.test(triedSms.to.replace(/\D/g, ""));
   useEffect(() => {
@@ -126,7 +130,7 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
       opCode: workKind ? op : undefined,
       saleTypes: withTypes ? saleTypes : undefined,
       l2b: askL2B ? l2bValue(l2b) : undefined,
-      meeting: eff === "field_meeting" ? meetingValue(mt) : undefined,
+      meeting: eff === "field_meeting" ? mt ?? undefined : undefined,
     });
   }
   useEffect(() => {
@@ -228,7 +232,14 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
           <span style={{ color: c.muted }}> · os valores já vêm preenchidos; altere só o que mudou.</span>
         </div>
       )}
-      {eff === "field_meeting" && <MeetingFields value={mt} onChange={setMt} companyId={company.id} />}
+      {eff === "field_meeting" && (
+        <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 14px", background: c.fill, borderRadius: 14, fontSize: 14 }}>
+          {mt ? <span style={{ flex: 1 }}><b>{mt.mode === "meeting" ? "Reunião" : "Pedido para ligar"}</b> · {new Date(mt.at).toLocaleString("pt-PT", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })} · {mt.status} · {mt.decisor}</span>
+            : <span style={{ flex: 1, color: c.muted }}>Preencha a marcação para guardar o resultado.</span>}
+          <button style={btn} onClick={() => setMtOpen(true)}>{mt ? "Editar marcação" : "Abrir marcação"}</button>
+        </div>
+      )}
+      {eff === "field_meeting" && mtOpen && <MeetingForm companyId={company.id} phone={company.phone} decisor={company.decisor} title="Agendar reunião" onClose={() => setMtOpen(false)} onDraft={(m) => { setMt(m); setMtOpen(false); }} />}
       {eff === "negotiating" && <Field label="Serviços propostos"><input style={input} value={services} onChange={(e) => setServices(e.target.value)} placeholder="Ex.: 4 linhas móveis + internet fixa" /></Field>}
       {withTypes && <SaleTypesPicker types={types} setTypes={setTypes} walletKind={kind === "NN" ? "NC" : kind ?? walletKind ?? "NC"} />}
       {workKind && (

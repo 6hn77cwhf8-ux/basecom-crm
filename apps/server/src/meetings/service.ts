@@ -52,10 +52,10 @@ export async function lookupNif(db: Db, nif: string) {
   };
 }
 
-export async function createMeeting(db: Db, by: PublicUser, companyId: string, m: FieldMeeting) {
+export async function createMeeting(db: Db, by: PublicUser, companyId: string, m: FieldMeeting, callId?: string) {
   const statuses = (await getSetting(db, "meetings")).statuses;
   if (m.status && !statuses.includes(m.status)) throw new AuthError(400, "Estado fora da lista.");
-  return scheduleFieldMeeting(db, by, companyId, m);
+  return scheduleFieldMeeting(db, by, companyId, m, callId);
 }
 
 /** Editar tudo: a tarefa na Agenda acompanha a data, o Gestor Comercial e o cancelamento. */

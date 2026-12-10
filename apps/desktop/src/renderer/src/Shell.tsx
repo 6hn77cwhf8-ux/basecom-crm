@@ -13,7 +13,7 @@ import { applyTheme, type ThemePref } from "./theme";
 import { Modal } from "./pages/Wallet";
 import { SignatureDialog } from "./pages/Signature";
 
-export type PageId = "painel" | "agenda" | "empresas" | "novos" | "recebidas" | "clientesnovos" | "atuais" | "carteira" | "pendencias" | "tickets" | "oportunidades" | "vendas" | "comissoes" | "equipa" | "objetivos" | "relatorios" | "config";
+export type PageId = "painel" | "agenda" | "marcacoes" | "empresas" | "novos" | "recebidas" | "clientesnovos" | "atuais" | "carteira" | "pendencias" | "tickets" | "oportunidades" | "vendas" | "comissoes" | "equipa" | "objetivos" | "relatorios" | "config";
 
 /** Design v2 (guia, secção 4): grupos do menu. O principal não tem título. */
 type NavItem = { id: PageId; label: string; d: string; roles?: Role[]; group: "" | "Clientes" | "Acompanhamento" | "Equipa" | "Configurações" };
@@ -22,6 +22,7 @@ export const NAV: NavItem[] = [
   { id: "novos", label: "Ligar", d: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2", roles: ["sales", "team_lead"], group: "" },
   { id: "recebidas", label: "Registo de chamadas", d: "M4 6h16M4 12h16M4 18h10M18 15l3 3-3 3", group: "" },
   { id: "agenda", label: "Agenda", d: "M4 5h16v15H4zM4 10h16M8 3v4M16 3v4", group: "" },
+  { id: "marcacoes", label: "Marcações", d: "M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4", roles: ["admin", "team_lead", "sales"], group: "" },
   { id: "oportunidades", label: "Oportunidades", d: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8M12 12h.01", group: "" },
   { id: "carteira", label: "Carteira", d: "M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18", group: "" },
   { id: "empresas", label: "Empresas", d: "M4 21V4h9v17M13 9h7v12M2 21h20M7 8h3M7 12h3M7 16h3M16 13h1M16 17h1", group: "Clientes" },

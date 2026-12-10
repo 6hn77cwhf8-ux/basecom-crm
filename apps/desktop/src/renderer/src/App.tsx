@@ -13,6 +13,7 @@ import { ImportWizard } from "./pages/ImportWizard";
 import { PowerDialer } from "./pages/PowerDialer";
 import { CallLog } from "./pages/CallLog";
 import { Agenda } from "./pages/Agenda";
+import { Meetings } from "./pages/Meetings";
 import { Opportunities } from "./pages/Opportunities";
 import { Carteira } from "./pages/Carteira";
 import { Resumo } from "./pages/Resumo";
@@ -103,6 +104,7 @@ export function App() {
         : page === "novos" ? null
         : page === "recebidas" ? <CallLog me={user} onOpenCompany={setCompanyId} />
         : page === "agenda" ? <Agenda me={user} onOpenCompany={setCompanyId} />
+        : page === "marcacoes" ? <Meetings me={user} onOpenCompany={setCompanyId} />
         : page === "carteira" ? <Carteira me={user} onOpenCompany={setCompanyId} />
         : page === "oportunidades" ? <Opportunities me={user} onOpenCompany={setCompanyId} />
         : page === "vendas" ? <Sales me={user} onOpenCompany={setCompanyId} />

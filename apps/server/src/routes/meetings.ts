@@ -4,6 +4,7 @@ import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
 import { assertCanOpenCompany } from "../companies/access.js";
 import { createMeeting, listMeetings, lookupNif, updateMeeting } from "../meetings/service.js";
+import { getSetting } from "../settings.js";
 
 /** Painel de marcações (10/12/2026): calendário, marcar pelo NIF e editar (estado, data, comercial, dados). */
 export async function meetingRoutes(app: FastifyInstance, opts: { db: Db }) {
@@ -18,13 +19,13 @@ export async function meetingRoutes(app: FastifyInstance, opts: { db: Db }) {
   });
   app.get("/meetings", any, async (req) => {
     const q = z.object({ from: instant, to: instant }).parse(req.query);
-    return { meetings: await listMeetings(db, req.user!, q.from, q.to) };
+    return { meetings: await listMeetings(db, req.user!, q.from, q.to), statuses: (await getSetting(db, "meetings")).statuses };
   });
   app.get("/meetings/nif/:nif", any, async (req) => lookupNif(db, z.object({ nif: z.string().max(20) }).parse(req.params).nif));
   app.post("/meetings", any, async (req) => {
-    const b = body.extend({ companyId: z.string().uuid() }).parse(req.body);
+    const b = body.extend({ companyId: z.string().uuid(), callId: z.string().uuid().optional() }).parse(req.body);
     await assertCanOpenCompany(db, req.user!, b.companyId);
-    return createMeeting(db, req.user!, b.companyId, b);
+    return createMeeting(db, req.user!, b.companyId, b, b.callId);
   });
   app.patch("/meetings/:id", any, async (req) => updateMeeting(db, req.user!, z.object({ id: z.string().uuid() }).parse(req.params).id, body.parse(req.body)));
 }

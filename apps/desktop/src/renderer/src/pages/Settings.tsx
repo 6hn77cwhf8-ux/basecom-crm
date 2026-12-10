@@ -8,11 +8,12 @@ import { TeamsSettings } from "./TeamsSettings";
 import { SalesSettings } from "./SalesSettings";
 import { HolidaySettings } from "./HolidaySettings";
 
-type Section = "timeLimits" | "nosRevenue" | "tags" | "catalogs" | "messages" | "campaigns" | "teams" | "sales" | "holidays" | "auth" | "audit";
+type Section = "timeLimits" | "nosRevenue" | "meetings" | "tags" | "catalogs" | "messages" | "campaigns" | "teams" | "sales" | "holidays" | "auth" | "audit";
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "timeLimits", label: "Limites de tempo" },
   { id: "nosRevenue", label: "Receita NOS (multiplicadores)" },
   { id: "tags", label: "Tags de campanha" },
+  { id: "meetings", label: "Marcações (estados)" },
   { id: "catalogs", label: "Catálogos (resultados, motivos, prazos)" },
   { id: "messages", label: "Mensagens (WhatsApp, SMS, email)" },
   { id: "campaigns", label: "Campanhas e scripts" },
@@ -66,9 +67,31 @@ export function Settings() {
           ))}
           <span style={{ fontSize: 12, color: c.muted, padding: "8px 12px" }}>As restantes secções (ciclos, comissões…) chegam com o Arranque B.</span>
         </nav>
-        {section === "audit" ? <Audit /> : section === "tags" ? <TagSettingsSection /> : section === "catalogs" ? <CatalogSettings /> : section === "messages" ? <MessageSettings /> : section === "teams" ? <TeamsSettings /> : section === "campaigns" ? <Campaigns /> : section === "sales" ? <SalesSettings /> : section === "holidays" ? <HolidaySettings /> : <Limits key={section} kind={section as NumericKey} />}
+        {section === "audit" ? <Audit /> : section === "meetings" ? <MeetingSettings /> : section === "tags" ? <TagSettingsSection /> : section === "catalogs" ? <CatalogSettings /> : section === "messages" ? <MessageSettings /> : section === "teams" ? <TeamsSettings /> : section === "campaigns" ? <Campaigns /> : section === "sales" ? <SalesSettings /> : section === "holidays" ? <HolidaySettings /> : <Limits key={section} kind={section as NumericKey} />}
       </div>
     </>
+  );
+}
+
+/** Marcações (10/12/2026): estados das reuniões, um por linha. O primeiro é o de omissão; «Cancelada» cancela a tarefa na Agenda. */
+function MeetingSettings() {
+  const [text, setText] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  useEffect(() => { api.settings().then((s) => setText((s.meetings?.statuses ?? []).join("\n"))).catch((e) => setError(e.message)); }, []);
+  if (text === null) return <section style={{ ...card, padding: 24 }}>{error ? <ErrorText>{error}</ErrorText> : "A carregar…"}</section>;
+  const list = [...new Set(text.split("\n").map((x) => x.trim()).filter(Boolean))];
+  return (
+    <section style={{ ...card, padding: 20, display: "flex", flexDirection: "column", gap: 10 }}>
+      <b style={{ fontSize: 16 }}>Estados das marcações</b>
+      <span style={{ fontSize: 13, color: c.muted }}>Um por linha, pela ordem em que aparecem. O primeiro é o de omissão numa marcação nova. Um estado começado por «Cancelad» cancela a reunião na Agenda do Gestor Comercial.</span>
+      <textarea aria-label="Estados das marcações" value={text} onChange={(e) => { setText(e.target.value); setSaved(false); }} style={{ ...input, height: 170, padding: 10, fontFamily: "inherit", lineHeight: 1.5, resize: "vertical", maxWidth: 420 }} />
+      <ErrorText>{error}</ErrorText>
+      <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+        <button style={btnDark} disabled={!list.length} onClick={() => { setError(""); api.saveSetting("meetings", { statuses: list }).then(() => setSaved(true)).catch((e) => setError(e.message)); }}>Guardar estados</button>
+        {saved && <span role="status" style={{ color: c.ok, fontSize: 13, fontWeight: 600 }}>Guardado.</span>}
+      </div>
+    </section>
   );
 }
 

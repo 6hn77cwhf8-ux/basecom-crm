@@ -27,6 +27,7 @@ export type Settings = {
   timeLimits: { resultSeconds: number; nextCallSeconds: number; campaignSwitchMinutes: number; trainingMinutes: number; breakMinutes: number; dailyMinutes: number; saturdayMinutes: number; officeMinutes: number; clientAlertMinutes: number; callbackMaxMonths: number; resultAlertSeconds: number; shortCallSeconds: number; nextCallLockSeconds?: number; idleReturnMinutes?: number; meetingMinutes?: number };
   nosRevenue: { NN: number; XSell: number; FID: number; Upsell: number };
   tags: TagSettings;
+  meetings: { statuses: string[] };
   holidays: HolidayConfig;
   sales: { products: Product[]; reasons: SaleReasons; pendencyTypes: PendencyType[]; exteriors: ExteriorsTable; fidDivisor: number; pendencyWarnDays: number };
 };
@@ -104,7 +105,9 @@ export type DialerEntry = {
 };
 export type ResultInput = { outcomeId: string; reasonId?: string; comment?: string; date?: string; at?: string; forMe?: boolean; nextAction?: string; services?: string; decisorName?: string; competitor?: { operator?: string; renewalDate?: string; text?: string }; walletKind?: "NC" | "FC" | "NN"; followUp?: "call" | "sms" | "email" | "whatsapp"; newDecisor?: { salutation?: string | null; name: string }; opCode?: string; saleTypes?: Partial<Record<"NN" | "FID" | "XSell" | "Upsell", number>>; l2b?: L2BInput; meeting?: FieldMeeting };
 /** 07/12/2026: «Agendar reunião (Gestor Comercial)». */
-export type FieldMeeting = { mode: "meeting" | "call"; at: string; address: string; decisor: string; phone: string; kind: "NC" | "NN" | "FC"; note?: string; userId?: string };
+export type FieldMeeting = { mode: "meeting" | "call"; at: string; address: string; decisor: string; phone: string; kind: "NC" | "NN" | "FC"; note?: string; userId?: string; status?: string; postalCode?: string; municipality?: string; companyName?: string };
+export type MeetingRow = { id: string; companyId: string; nif: string; mode: "meeting" | "call"; at: string; status: string; kind: "NC" | "NN" | "FC"; companyName: string; decisor: string; phone: string; address: string; postalCode: string | null; municipality: string | null; notes: string | null; assignedTo: string; assignedName: string; bookedBy: string; bookedName: string; createdAt: string; updatedAt: string };
+export type NifLookup = { found: false } | { found: true; company: { id: string; nif: string; name: string; address: string | null; postalCode: string | null; municipality: string | null; locality: string | null; kind: "NC" | "NN" | "FC" }; decisors: string[]; phones: { value: string; person: string | null }[]; field: FieldSalesList };
 export type FieldSalesList = { users: { id: string; name: string; zones: string[] }[]; suggestedId: string | null };
 export type Task = { id: string; type: string; dueAt: string; description: string | null; companyId: string; company: string; nif: string; status: string };
 export type AgendaTask = { id: string; type: string; dueAt: string; description: string | null; origin: string; status: string; opportunityId: string | null; companyId: string; company: string; nif: string; municipality: string | null; assignedName: string; assignedTo: string; phone: string | null };
@@ -335,6 +338,10 @@ export const api = {
   companyOpportunities: (id: string) => call<{ opportunities: { id: string; stage: string; stageLabel: string; services: string | null; createdAt: string; closedAt: string | null; lastActivityAt: string; nosOp: string | null; saleTypes?: Record<string, number> | null }[] }>(`/companies/${id}/opportunities`).then((r) => r.opportunities),
   createOpportunity: (b: { companyId: string; stage?: string; services?: string }) => call("/opportunities", { method: "POST", body: JSON.stringify(b) }),
   submitToLead: (companyId: string, text: string) => call<{ ok: boolean; to: string }>(`/companies/${companyId}/submit-to-lead`, { method: "POST", body: JSON.stringify({ text }) }),
+  meetings: (from: string, to: string) => call<{ meetings: MeetingRow[]; statuses: string[] }>(`/meetings?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
+  meetingNif: (nif: string) => call<NifLookup>(`/meetings/nif/${nif}`),
+  createMeeting: (m: FieldMeeting & { companyId: string }, callId?: string) => call<{ summary: string }>("/meetings", { method: "POST", body: JSON.stringify({ ...m, callId }) }),
+  updateMeeting: (id: string, m: FieldMeeting) => call<{ ok: true }>(`/meetings/${id}`, { method: "PATCH", body: JSON.stringify(m) }),
   fieldSales: (companyId: string) => call<FieldSalesList>(`/companies/${companyId}/field-sales`),
   fieldMeeting: (companyId: string, meeting: FieldMeeting, callId?: string) => call<{ summary: string }>(`/companies/${companyId}/field-meeting`, { method: "POST", body: JSON.stringify({ meeting, callId }) }),
   moveOpportunity: (id: string, stage: string, comment?: string, nosOp?: string) => call(`/opportunities/${id}/stage`, { method: "POST", body: JSON.stringify({ stage, comment, nosOp }) }),

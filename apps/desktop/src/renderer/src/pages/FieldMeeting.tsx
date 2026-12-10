@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { api, type FieldMeeting, type FieldSalesList } from "../api";
 import { btn, btnDark, c, ErrorText, Field, input } from "../ui";
 import { DatePicker } from "./DatePicker";
+import { MeetingForm } from "./Meetings";
 
 /**
  * «Agendar reunião (Gestor Comercial)» (07/12/2026): reunião ou pedido para ligar, na Agenda do Gestor Comercial.
@@ -66,35 +67,20 @@ export function MeetingFields({ value: m, onChange, companyId }: { value: Meetin
   );
 }
 
-/** Janela «Agendar reunião», por cima de tudo (também da barra da chamada e da oportunidade). */
+/**
+ * Janela «Agendar reunião», por cima de tudo (ficha, chamada, oportunidade, Em cliente).
+ * 10/12/2026: é o mesmo formulário do painel de Marcações (NIF, estado, morada separada, duplo clique nos números).
+ */
 export function FieldMeetingDialog({ companyId, company, phone, decisor, callId, onClose, onDone }: {
   companyId: string; company: string; phone?: string; decisor?: string; callId?: string; onClose: () => void; onDone?: (summary: string) => void;
 }) {
-  const [m, setM] = useState<MeetingDraft>(emptyMeeting({ phone, decisor }));
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
   const [done, setDone] = useState("");
-  useEffect(() => { const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }; window.addEventListener("keydown", esc, true); return () => window.removeEventListener("keydown", esc, true); }, [onClose]);
-  function save() {
-    setBusy(true); setErr("");
-    api.fieldMeeting(companyId, meetingValue(m), callId).then((r) => { setDone(r.summary); onDone?.(r.summary); }).catch((e) => setErr((e as Error).message)).finally(() => setBusy(false));
-  }
-  return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Agendar reunião" onClick={onClose} onMouseDown={(e) => e.stopPropagation()} style={{ position: "fixed", inset: 0, zIndex: 95, display: "grid", placeItems: "center", background: "rgba(0,0,0,0.28)" }}>
-      <div onClick={(e) => e.stopPropagation()} style={{ background: c.card, borderRadius: 22, width: 680, maxWidth: "94vw", maxHeight: "90vh", overflow: "auto", padding: "24px 26px", display: "flex", flexDirection: "column", gap: 14, boxShadow: c.shadow, boxSizing: "border-box" }}>
-        <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <h2 style={{ margin: 0, fontSize: 21, fontWeight: 800, letterSpacing: "-0.3px" }}>Agendar reunião · Gestor Comercial</h2>
-          <span style={{ fontSize: 14, color: c.muted }}>{company}{callId ? " · a chamada continua; o resultado regista-se no fim, como sempre" : ""}</span>
-        </div>
-        {done ? <div role="status" style={{ background: c.brandSoft, borderRadius: 14, padding: "12px 14px", fontSize: 15, fontWeight: 600 }}>✓ {done}.</div>
-          : <MeetingFields value={m} onChange={setM} companyId={companyId} />}
-        <ErrorText>{err}</ErrorText>
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-          {done ? <button style={btnDark} onClick={onClose}>Fechar</button> : <>
-            <button style={btn} onClick={onClose}>Cancelar</button>
-            <button style={btnDark} disabled={!meetingReady(m) || busy} onClick={save}>{busy ? "A guardar…" : m.mode === "meeting" ? "Agendar reunião" : "Agendar pedido para ligar"}</button>
-          </>}
-        </div>
+  if (done) return createPortal(
+    <div role="dialog" aria-modal="true" aria-label="Reunião agendada" onClick={onClose} style={{ position: "fixed", inset: 0, zIndex: 95, display: "grid", placeItems: "center", background: "rgba(0,0,0,0.28)" }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ background: c.card, borderRadius: 22, width: 460, maxWidth: "94vw", padding: "22px 24px", display: "flex", flexDirection: "column", gap: 14, boxShadow: c.shadow }}>
+        <div role="status" style={{ background: c.brandSoft, borderRadius: 14, padding: "12px 14px", fontSize: 15, fontWeight: 600 }}>✓ {done}.</div>
+        <button style={{ ...btnDark, alignSelf: "flex-end" }} onClick={onClose}>Fechar</button>
       </div>
     </div>, document.body);
+  return <MeetingForm companyId={companyId} phone={phone} decisor={decisor} callId={callId} title={`Agendar reunião · ${company}`} onClose={onClose} onSaved={(s) => { setDone(s); onDone?.(s); }} />;
 }

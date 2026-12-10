@@ -15,7 +15,8 @@ export async function dialerRoutes(app: FastifyInstance, opts: { db: Db }) {
   const id = z.object({ id: z.string().uuid() });
   const day = z.string().date();
   const instant = z.string().datetime({ offset: true });
-  const meetingSchema = z.object({ mode: z.enum(["meeting", "call"]), at: instant, address: z.string().trim().max(300), decisor: z.string().trim().max(120), phone: z.string().trim().max(40), kind: z.enum(["NC", "NN", "FC"]), note: z.string().max(1000).optional(), userId: z.string().uuid().optional() });
+  const meetingSchema = z.object({ mode: z.enum(["meeting", "call"]), at: instant, address: z.string().trim().max(300), decisor: z.string().trim().max(120), phone: z.string().trim().max(40), kind: z.enum(["NC", "NN", "FC"]), note: z.string().max(2000).optional(), userId: z.string().uuid().optional(),
+    status: z.string().trim().max(40).optional(), postalCode: z.string().trim().max(20).optional(), municipality: z.string().trim().max(80).optional(), companyName: z.string().trim().max(200).optional() });
 
   const admin = { preHandler: requireAuth(db, ["admin"]) };
   // Gestor Comercial (07/12/2026): sem o Ligar automático. Liga pela ficha da empresa como os outros.
