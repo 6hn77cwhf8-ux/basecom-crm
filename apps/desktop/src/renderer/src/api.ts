@@ -91,6 +91,8 @@ export type DialerEntry = {
   opportunity?: { id: string; stage: string; nosOp: string | null } | null;
   /** 03 dez: tags prioritárias da empresa (ex.: «Empresa nova»): aviso no Ligar. */
   priority?: string[];
+  /** 10 dez: recontacto — chegou o prazo de uma recusa (ex.: fim de fidelização noutra operadora). */
+  recontact?: { reason: string; loyaltyEnd: string | null; operator: string | null } | null;
   callback?: { kind: "callback" | "followup"; campaign: string | null; by: string | null; at: string | null } | null;
   entry: { id: string; attempts: number; lastOutcome: string | null; assignedToMe: boolean };
   campaign: { id: string; name: string; mode: "new" | "current"; dialMode: "power" | "preview" };

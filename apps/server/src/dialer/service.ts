@@ -39,11 +39,13 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
   // 07/12/2026: as empresas da carteira de um colega não aparecem no Ligar (ficam só para o dono da carteira).
   const walletOk = sql`(c.owner_id is null or c.owner_id = ${user.id}::uuid)`;
   const prio = (await getSetting(db, "tags")).priorityTags ?? [];
-  if (prio.length) {
+  // 10/12/2026: a fila «Recontactos» (recusas cujo prazo chegou) entra com as prioritárias, para qualquer comercial de atendimento.
+  {
+    const tagged = prio.length ? sql`exists (select 1 from unnest(c.tags) t where lower(regexp_replace(trim(t), '[[:space:]]+', ' ', 'g')) in (select lower(regexp_replace(trim(x), '[[:space:]]+', ' ', 'g')) from jsonb_array_elements_text(${JSON.stringify(prio)}::jsonb) x))` : sql`false`;
     const p = await db.execute(sql`update campaign_entries set locked_by = ${user.id}::uuid, locked_until = ${minutes(LOCK_MINUTES)}
       where id = (
         select e.id from campaign_entries e join campaigns k on k.id = e.campaign_id join companies c on c.id = e.company_id
-        where e.status = 'pending' and k.status = 'active' and exists (select 1 from unnest(c.tags) t where lower(regexp_replace(trim(t), '[[:space:]]+', ' ', 'g')) in (select lower(regexp_replace(trim(x), '[[:space:]]+', ' ', 'g')) from jsonb_array_elements_text(${JSON.stringify(prio)}::jsonb) x))
+        where e.status = 'pending' and k.status = 'active' and (${tagged} or k.filters->>'system' = 'recontact')
           and (e.assigned_to is null or e.assigned_to = ${user.id}::uuid)
           and (e.next_at is null or e.next_at <= now())
           and (e.locked_until is null or e.locked_until < now() or e.locked_by = ${user.id}::uuid)
@@ -147,6 +149,8 @@ async function buildView(db: Db, user: PublicUser, co: typeof companies.$inferSe
   const prioTags = (await getSetting(db, "tags")).priorityTags ?? [];
   return {
     priority: matchTags(co.tags, prioTags),
+    // 10/12/2026: recontacto (fim de fidelização ou prazo de uma recusa) — aviso em destaque no Ligar.
+    recontact: k && (k.filters as { system?: string } | null)?.system === "recontact" ? { reason: co.recontactReason ?? "Recontacto de uma recusa anterior", loyaltyEnd: co.loyaltyEnd, operator: co.operator } : null,
     opportunity: opp ? { id: opp.id, stage: opp.stage, nosOp: opp.nosOp } : null,
     callback: isCallback ? { kind: e!.lastOutcome === "followup_call" ? "followup" : "callback", campaign: k?.filters && (k.filters as { system?: string }).system ? null : k?.name ?? null, by: cbBy, at: e!.nextAt?.toISOString() ?? null } : null,
     entry: e ? { id: e.id, attempts: e.attempts, lastOutcome: e.lastOutcome, assignedToMe: e.assignedTo === user.id } : { id: "", attempts: 0, lastOutcome: null, assignedToMe: false },
@@ -478,6 +482,8 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
       ? operatorRefusalNote(cp.operator, input.date && input.date !== NSNR ? input.date : null, reason.monthsBefore ?? 4, reason.unknownMonths ?? 6) : null;
     const end = input.date ?? cp?.renewalDate;
     const competitorText = opRefusal ?? (cp?.operator || end ? [cp?.operator, end && end !== NSNR && `fim de fidelização ${end.slice(0, 10).split("-").reverse().join("/")}`].filter(Boolean).join(" · ") : null);
+    // Conversa nova: o recontacto que estava marcado deixa de valer (uma nova recusa volta a marcá-lo).
+    if (!NO_CONTACT.includes(outcome.effect) && (co.recontactAt || co.recontactReason)) await tx.update(companies).set({ recontactAt: null, recontactReason: null }).where(eq(companies.id, co.id));
     const note = [outcome.label, reason?.label, competitorText, cp?.text?.trim(), input.comment?.trim()].filter(Boolean).join(" · ");
     await tx.insert(companyNotes).values({ companyId: co.id, kind: "call", text: note, userId: user.id });
 
@@ -578,17 +584,26 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
         if (byOperator && input.competitor?.operator && input.competitor.operator !== NSNR) patch.operator = input.competitor.operator;
         if (nc.eligibleAt) patch.campaignEligibleFrom = nc.eligibleAt.toISOString().slice(0, 10);
         // Fidelizado recentemente (25 nov): volta a ligar 8 meses depois do início do contrato (a 28 de 36, a 16 de 24).
+        // 10/12/2026: na data, a empresa entra na fila «Recontactos» do Ligar (qualquer comercial de atendimento), em vez
+        // de uma tarefa na Agenda ou de ficar só livre para campanhas. Vale para todos os motivos com prazo.
+        let recontact: Date | null = nc.at ?? nc.eligibleAt;
+        const refused = now.toLocaleDateString("pt-PT", { timeZone: "Europe/Lisbon" });
+        let why = `${r.label} · recusou a ${refused}`;
+        if (byOperator) why = `${input.competitor?.operator && input.competitor.operator !== NSNR ? input.competitor.operator : "Outra operadora"} · ${known ? `fim de fidelização ${known.split("-").reverse().join("/")}` : "fim de fidelização NS/NR"} · recusou a ${refused}`;
         if (recentNos && l2b) {
           const rl = recentLoyalty(now, l2b.contractMonths!, l2b.monthsLeft!, r.contactAfterMonths ?? 8);
           patch.campaignEligibleFrom = rl.contactAt.toISOString().slice(0, 10);
-          await task("Ligar", nextWorkingMoment(rl.contactAt), `Refidelização: contrato de ${l2b.contractMonths} meses, faltam ${l2b.contractMonths! - (r.contactAfterMonths ?? 8)}`);
+          recontact = rl.contactAt;
+          why = `Refidelização NOS · contrato de ${l2b.contractMonths} meses · recusou a ${refused}`;
         }
+        // Decisor indeciso: até à data também não entra noutras campanhas (evita duas chamadas).
+        if (r.effect === "followup_task" && nc.at) patch.campaignEligibleFrom = nc.at.toISOString().slice(0, 10);
+        if (recontact && r.effect !== "company_closed" && r.effect !== "other") { patch.recontactAt = lisbonDay(recontact > now ? recontact : now); patch.recontactReason = why; }
         if (l2b) await applyL2B(tx as unknown as Db, co.id, user.id, l2b, l2b.monthsLeft ?? null, recentNos ? "fidelizado recentemente" : "recusa depois de proposta");
         if (r.effect === "company_closed") { patch.inactive = true; await leaveAllCampaigns(); }
         // Insatisfeito NOS: como o RGPD, mas até uma data — sai de todas as campanhas e não volta antes dela.
         if (r.effect === "dissatisfied" && nc.eligibleAt) { patch.dissatisfiedUntil = nc.eligibleAt.toISOString().slice(0, 10); await leaveAllCampaigns(); }
         if (Object.keys(patch).length) await tx.update(companies).set({ ...patch, updatedAt: now }).where(eq(companies.id, co.id));
-        if (nc.at && (r.effect !== "cooldown")) await task("Ligar", nextWorkingMoment(nc.at), `Primeiro contacto após «${r.label}»`);
         if (r.effect === "other" && input.at) await task("Ligar", nextWorkingMoment(new Date(input.at)), input.comment!.trim());
         summary.push(`Fora da campanha: ${r.label}`);
         break;
@@ -678,6 +693,34 @@ export async function completeTask(db: Db, user: PublicUser, id: string, status:
 }
 
 /** Campanha automática «Callbacks» (escondida nas listas): recebe os callbacks feitos fora de uma campanha. */
+/** Campanha automática «Recontactos» (escondida nas listas): recusas cujo prazo chegou. */
+export async function recontactCampaign(db: Db, byUserId: string) {
+  const r = await db.execute(sql`select id from campaigns where filters->>'system' = 'recontact' limit 1`);
+  const id = (r.rows[0] as { id?: string } | undefined)?.id;
+  if (id) return id;
+  const [k] = await db.insert(campaigns).values({ name: "Recontactos (automática)", mode: "new", status: "active", filters: { system: "recontact" }, createdBy: byUserId }).returning({ id: campaigns.id });
+  return k!.id;
+}
+
+/**
+ * 10/12/2026 (corre ao arrancar e de 10 em 10 minutos): as empresas cujo recontacto chegou entram na fila «Recontactos».
+ * Sem telefone válido, bloqueadas, encerradas ou ainda «Insatisfeito NOS» não entram. As de carteira ficam para o dono.
+ */
+export async function enqueueRecontacts(db: Db) {
+  const due = (await db.execute(sql`select count(*)::int as n from companies where recontact_at <= current_date`)).rows[0] as { n: number };
+  if (!due.n) return 0;
+  const admin = (await db.execute(sql`select id from users where role = 'admin' order by created_at limit 1`)).rows[0] as { id: string } | undefined;
+  if (!admin) return 0;
+  const kId = await recontactCampaign(db, admin.id);
+  const r = await db.execute(sql`insert into campaign_entries (campaign_id, company_id, assigned_to)
+    select ${kId}::uuid, c.id, c.owner_id from companies c
+    where c.recontact_at <= current_date and not c.do_not_contact and not c.inactive and (c.dissatisfied_until is null or c.dissatisfied_until <= current_date)
+      and exists (select 1 from company_contacts cc where cc.company_id = c.id and cc.kind = 'phone' and cc.status = 'valid')
+      and not exists (select 1 from campaign_entries e where e.campaign_id = ${kId}::uuid and e.company_id = c.id and e.status = 'pending')`);
+  await db.execute(sql`update companies set recontact_at = null where recontact_at <= current_date`);
+  return r.rowCount ?? 0;
+}
+
 export async function callbacksCampaign(db: Db, byUserId: string) {
   const r = await db.execute(sql`select id from campaigns where filters->>'system' = 'callbacks' limit 1`);
   const id = (r.rows[0] as { id?: string } | undefined)?.id;

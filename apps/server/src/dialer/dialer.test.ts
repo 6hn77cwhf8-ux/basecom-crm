@@ -166,8 +166,10 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
     const { n } = await call(ana, { outcomeId: "not_interested", reasonId: "loyal_other", date: "2027-09-30", competitor: { operator: "MEO" } });
     const co = (await db.query.companies.findFirst({ where: eq(companies.id, n.company.id) }))!;
     expect(co).toMatchObject({ loyaltyEnd: "2027-09-30", operator: "MEO", campaignEligibleFrom: "2027-05-30" });
-    const [t] = await db.select().from(tasks).where(eq(tasks.companyId, n.company.id));
-    expect(t!.dueAt.toISOString().slice(0, 10)).toBe("2027-05-31"); // 30/05/2027 é domingo: passa para o dia útil seguinte
+    // 10 dez: já não cria tarefa «Ligar» na Agenda — volta pela fila «Recontactos» no dia certo.
+    expect(await db.select().from(tasks).where(eq(tasks.companyId, n.company.id))).toEqual([]);
+    expect(co.recontactAt).toBe("2027-05-30"); // entra na fila nesse dia (domingo: fica para o 1.º dia de trabalho)
+    expect(co.recontactReason).toMatch(/^MEO · fim de fidelização 30\/09\/2027 · recusou a /);
     const notes = await db.select().from(companyNotes).where(eq(companyNotes.companyId, n.company.id));
     // 10 dez: uma só linha no histórico.
     expect(notes.map((x) => x.text)).toEqual(["Sem interesse · Fidelizado a outra operadora · MEO até 30/09/2027 · novo contacto 4 meses antes"]);

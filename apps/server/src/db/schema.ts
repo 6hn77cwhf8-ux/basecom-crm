@@ -152,6 +152,12 @@ export const companies = pgTable("companies", {
   inactive: boolean("inactive").notNull().default(false),
   /** Não entra em campanhas antes desta data (prazo de reutilização do motivo de recusa). */
   campaignEligibleFrom: date("campaign_eligible_from"),
+  /**
+   * 10/12/2026: recontacto depois de uma recusa com prazo. Nessa data a empresa entra na fila «Recontactos» do Ligar
+   * (qualquer comercial de atendimento; as de carteira só o dono), à frente e com aviso. O motivo é o texto do aviso.
+   */
+  recontactAt: date("recontact_at"),
+  recontactReason: text("recontact_reason"),
   /** Duplicado provável (nome parecido + telefone ou código postal): lista de revisão. */
   needsReview: text("needs_review"),
   district: text("district"),

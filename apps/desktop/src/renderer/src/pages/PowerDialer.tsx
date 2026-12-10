@@ -367,6 +367,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
                 <span style={{ fontSize: 15 }}><b>{step === "opening" ? "Abertura" : "Apresentação"}</b><span style={{ color: c.muted }}> · passo {step === "opening" ? 1 : 2} de 2</span></span>
                 <span style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
                   {cur.opportunity && <OppBadge o={cur.opportunity} onChanged={() => load(false)} onError={setError} />}
+                  {cur.recontact && <RecontactBadge r={cur.recontact} />}
                   {!!cur.priority?.length && <PriorityBadge tags={cur.priority} founded={cur.company.foundedOn} />}
                   {cur.callback && <CallbackBanner cb={cur.callback} />}
                   {phase === "calling" && <span style={{ display: "inline-flex", alignItems: "center", gap: 7, fontSize: 15, fontWeight: 700, color: c.ok, fontVariantNumeric: "tabular-nums" }}><span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 999, background: c.ok }} />{received ? "Chamada recebida" : "Em chamada"} · {mmss(callSecs)}</span>}
@@ -583,6 +584,19 @@ function CallbackBanner({ cb }: { cb: NonNullable<DialerEntry["callback"]> }) {
 }
 
 /** 03 dez: empresa com tag prioritária (ex.: «Empresa nova») — etiqueta verde para o comercial saber logo. */
+/** 10 dez: aviso em destaque quando a empresa volta por ter chegado o prazo de uma recusa. */
+function RecontactBadge({ r }: { r: NonNullable<DialerEntry["recontact"]> }) {
+  const loyalty = /fideliza/i.test(r.reason);
+  return (
+    <span role="status" title="Recontacto: chegou o prazo combinado numa recusa anterior"
+      style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 800, letterSpacing: "0.3px", color: "#fff", background: c.warn, borderRadius: 999, padding: "5px 14px" }}>
+      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: "currentColor" }}><path d="M12 4V1L8 5l4 4V6a6 6 0 1 1-6 6H4a8 8 0 1 0 8-8z" /></svg>
+      {loyalty ? "FIM DE FIDELIZAÇÃO" : "RECONTACTO"}
+      <span style={{ fontWeight: 600, letterSpacing: 0 }}>· {loyalty ? r.reason.replace(/fim de fidelização /i, "") : r.reason}</span>
+    </span>
+  );
+}
+
 function PriorityBadge({ tags, founded }: { tags: string[]; founded?: string | null }) {
   return (
     <span role="status" title="Empresa prioritária: passa à frente no Ligar até fechar na campanha"

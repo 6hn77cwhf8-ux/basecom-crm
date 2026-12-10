@@ -4,6 +4,7 @@ import { buildApp } from "./app.js";
 import { applyDueWalletChanges } from "./companies/wallet.js";
 import { pendencyDeadlineAlerts } from "./sales/service.js";
 import { refillActiveCampaigns } from "./campaigns/service.js";
+import { enqueueRecontacts } from "./dialer/service.js";
 
 const config = loadConfig();
 const { db } = createDb(config.DATABASE_URL);
@@ -16,6 +17,7 @@ const tick = () => {
   applyDueWalletChanges(db).then((n) => n && app.log.info(`Carteira: ${n} transferência(s) aplicada(s)`)).catch((e) => app.log.error(e));
   pendencyDeadlineAlerts(db).catch((e) => app.log.error(e));
   // Empresas novas (de qualquer origem, incluindo as já carregadas) entram sozinhas nas campanhas ativas onde encaixam.
+  enqueueRecontacts(db).then((n) => n && app.log.info(`Recontactos: ${n} empresa(s) na fila`)).catch((e) => app.log.error(e));
   refillActiveCampaigns(db).then((n) => n && app.log.info(`Campanhas: ${n} empresa(s) acrescentada(s)`)).catch((e) => app.log.error(e));
 };
 tick();

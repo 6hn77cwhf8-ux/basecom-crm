@@ -139,7 +139,8 @@ describe.skipIf(!url)("correções de 18/11: ex-cliente, L2B, Insatisfeito NOS, 
     expect((await db.query.opportunities.findFirst({ where: eq(opportunities.id, opp.id) }))).toMatchObject({ stage: "lost", lostReasonId: "loyal_other", closedVia: "call" });
     const open = await db.select().from(tasks).where(and(eq(tasks.companyId, co), eq(tasks.status, "open")));
     expect(open.map((t) => t.type)).not.toContain("Follow-up WhatsApp"); // a da oportunidade foi anulada
-    expect(open.map((t) => t.description)).toContain("Primeiro contacto após «Fidelizado a outra operadora»"); // a nova, da recusa, fica
+    expect(open).toEqual([]); // 10 dez: a recusa já não cria tarefa — volta pela fila «Recontactos»
+    expect((await db.query.companies.findFirst({ where: eq(companies.id, co) }))!.recontactAt).toBe("2028-06-02");
     // Mesmo que alguém volte a pôr a empresa numa fila, o Ligar não a dá enquanto o prazo da recusa durar.
     await db.update(campaignEntries).set({ status: "pending", lockedBy: null, lockedUntil: null, nextAt: null }).where(and(eq(campaignEntries.companyId, co), eq(campaignEntries.campaignId, kB)));
     for (let i = 0; i < 20; i++) { const n = await nextEntry(db, toPublic(ana), kB); if (!n) break; expect(n.company.id).not.toBe(co); await db.update(campaignEntries).set({ status: "done" }).where(eq(campaignEntries.id, n.entry.id)); }
