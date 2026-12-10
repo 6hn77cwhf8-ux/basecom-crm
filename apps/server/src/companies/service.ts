@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNotNull, isNull, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lte, sql, type SQL } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { companies, companyContacts, companyNotes, users } from "../db/schema.js";
 import { AuthError } from "../auth/service.js";
@@ -21,7 +21,11 @@ export type CompanyFilters = {
   q?: string; accountType?: "client" | "prospect"; owner?: string; wallet?: "NC" | "FC";
   status?: "dnc" | "review" | "nif" | "mismatch" | "unidentified";
   /** Ordenação por coluna, como no Excel (vazios sempre no fim). */
-  sort?: SortKey; dir?: "asc" | "desc"; municipality?: string; district?: string; sector?: string; tag?: string; offset?: number; limit?: number;
+  sort?: SortKey; dir?: "asc" | "desc"; offset?: number; limit?: number;
+  /** 10 dez: escolha múltipla (qualquer um dos escolhidos). */
+  municipality?: string[]; district?: string[]; sector?: string[]; tag?: string[]; operator?: string[]; size?: string[];
+  /** 10 dez: intervalos (de / até, inclusive). */
+  l2bMin?: number; l2bMax?: number; loyaltyFrom?: string; loyaltyTo?: string; foundedFrom?: string; foundedTo?: string; revenueMin?: number; revenueMax?: number;
 };
 
 const ACCENTED = "áàâãäéèêëíìîïóòôõöúùûüç";
@@ -71,10 +75,20 @@ function where(f: CompanyFilters) {
   if (f.status === "nif") c.push(eq(companies.nifValid, false));
   if (f.status === "mismatch") c.push(MISMATCH);
   if (f.status === "unidentified") c.push(UNIDENTIFIED);
-  if (f.municipality) c.push(eq(companies.municipality, f.municipality));
-  if (f.district) c.push(eq(companies.district, f.district));
-  if (f.sector) c.push(eq(companies.sector, f.sector));
-  if (f.tag) c.push(sql`${f.tag} = any(${companies.tags})`);
+  if (f.municipality?.length) c.push(inArray(companies.municipality, f.municipality));
+  if (f.district?.length) c.push(inArray(companies.district, f.district));
+  if (f.sector?.length) c.push(inArray(companies.sector, f.sector));
+  if (f.operator?.length) c.push(inArray(companies.operator, f.operator));
+  if (f.size?.length) c.push(inArray(companies.size, f.size));
+  if (f.tag?.length) c.push(sql`${companies.tags} && ${sql.raw("ARRAY[")}${sql.join(f.tag.map((t) => sql`${t}`), sql`, `)}${sql.raw("]::text[]")}`);
+  if (f.l2bMin != null) c.push(gte(companies.l2bMonthly, String(f.l2bMin)));
+  if (f.l2bMax != null) c.push(lte(companies.l2bMonthly, String(f.l2bMax)));
+  if (f.revenueMin != null) c.push(gte(companies.annualRevenue, String(f.revenueMin)));
+  if (f.revenueMax != null) c.push(lte(companies.annualRevenue, String(f.revenueMax)));
+  if (f.loyaltyFrom) c.push(gte(companies.loyaltyEnd, f.loyaltyFrom));
+  if (f.loyaltyTo) c.push(lte(companies.loyaltyEnd, f.loyaltyTo));
+  if (f.foundedFrom) c.push(gte(companies.foundedOn, f.foundedFrom));
+  if (f.foundedTo) c.push(lte(companies.foundedOn, f.foundedTo));
   return and(...c.filter(Boolean));
 }
 

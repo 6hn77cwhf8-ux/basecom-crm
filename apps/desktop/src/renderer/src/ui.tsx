@@ -237,3 +237,53 @@ export function foundedAgo(d: string) {
 
 // Valores em euros escritos à mão: o ponto conta como vírgula (regras em @basecom/shared, euro-input.ts).
 export { euroTyping, parseEuroText } from "@basecom/shared";
+
+/**
+ * Lista com escolha múltipla num botão (10/12/2026): «Concelho: Aveiro +2 ▾» abre uma caixa com pesquisa e caixas de
+ * marcar. Vazio = todos.
+ */
+export function MultiDropdown({ label, all, value, onChange, counts, width = 280 }: { label: string; all: string[]; value?: string[]; onChange: (v: string[] | undefined) => void; counts?: Record<string, number>; width?: number }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState("");
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const out = (e: MouseEvent) => { if (box.current && !box.current.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("mousedown", out);
+    return () => document.removeEventListener("mousedown", out);
+  }, [open]);
+  const v = value ?? [];
+  const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+  const shown = all.filter((x) => !q || norm(x).includes(norm(q))).slice(0, 300);
+  const flip = (x: string) => { const n = v.includes(x) ? v.filter((y) => y !== x) : [...v, x]; onChange(n.length ? n : undefined); };
+  const text = v.length === 0 ? `${label}: todos` : v.length === 1 ? `${label}: ${v[0]}` : `${label}: ${v[0]} +${v.length - 1}`;
+  return (
+    <div ref={box} style={{ position: "relative" }}>
+      <button type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={label} onClick={() => setOpen(!open)}
+        style={{ ...input, height: 36, display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer", maxWidth: 230, fontWeight: v.length ? 700 : 400, whiteSpace: "nowrap" }}>
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{text}</span><span aria-hidden="true" style={{ fontSize: 10 }}>▾</span>
+      </button>
+      {open && (
+        <div role="listbox" aria-multiselectable="true" style={{ position: "absolute", top: "100%", left: 0, marginTop: 6, zIndex: 60, width, maxWidth: "90vw", background: c.card, borderRadius: 14, boxShadow: c.shadow, padding: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+          <input autoFocus style={{ ...input, height: 34 }} placeholder="Procurar…" value={q} onChange={(e) => setQ(e.target.value)} />
+          <div style={{ maxHeight: 300, overflow: "auto", display: "flex", flexDirection: "column" }}>
+            {shown.map((x) => (
+              <label key={x} style={{ display: "flex", alignItems: "center", gap: 8, padding: "7px 6px", borderRadius: 8, fontSize: 14, cursor: "pointer" }}>
+                <input type="checkbox" checked={v.includes(x)} onChange={() => flip(x)} />
+                <span style={{ flex: 1 }}>{x}</span>{counts?.[x] != null && <span style={{ fontSize: 12, color: c.muted }}>{counts[x]!.toLocaleString("pt-PT")}</span>}
+              </label>
+            ))}
+            {!shown.length && <span style={{ fontSize: 13, color: c.muted, padding: 6 }}>Nada encontrado.</span>}
+          </div>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: `1px solid ${c.line}`, paddingTop: 6 }}>
+            <span style={{ fontSize: 12.5, color: c.muted }}>{v.length ? `${v.length} escolhido(s)` : "Todos"}</span>
+            <span style={{ display: "flex", gap: 6 }}>
+              {v.length > 0 && <button type="button" style={{ ...btn, height: 30, fontSize: 13 }} onClick={() => onChange(undefined)}>Limpar</button>}
+              <button type="button" style={{ ...btnDark, height: 30, fontSize: 13 }} onClick={() => setOpen(false)}>OK</button>
+            </span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

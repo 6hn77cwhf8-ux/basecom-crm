@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type CompanyFilters, type CompanyKpis, type CompanyRow, type FilterOptions, type User } from "../api";
-import { btn, btnDark, c, card, Chip, ErrorText, fmtEur, fmtInt, input, Kpi, nameCase, PageHeader, td, th } from "../ui";
+import { btn, btnDark, c, card, Chip, ErrorText, euroTyping, fmtEur, fmtInt, input, Kpi, MultiDropdown, nameCase, PageHeader, parseEuroText, td, th } from "../ui";
 import { NewCompanyDialog } from "./NewCompany";
 import { DeleteDialog, ScheduledDialog, TransferDialog } from "./Wallet";
 
@@ -42,7 +42,13 @@ export function Companies({ me, onOpen, onImport, preset }: { me: User; onOpen: 
   const allPicked = pageIds.length > 0 && pageIds.every((id) => picked.has(id));
 
   const set = (k: keyof CompanyFilters, v: string) => { setF((o) => ({ ...o, [k]: v || undefined })); setPage(0); };
-  const active = useMemo(() => Object.entries(f).filter(([k, v]) => v && k !== "sort" && k !== "dir").length, [f]);
+  const setMany = (k: keyof CompanyFilters, v: string[] | undefined) => { setF((o) => ({ ...o, [k]: v })); setPage(0); };
+  const setNum = (k: keyof CompanyFilters, v: number | undefined) => { setF((o) => ({ ...o, [k]: v })); setPage(0); };
+  const [more, setMore] = useState(false);
+  // Concelhos: só os dos distritos escolhidos (se houver).
+  const towns = f.district?.length && opts.municipalitiesByDistrict ? [...new Set(f.district.flatMap((d) => opts.municipalitiesByDistrict![d] ?? []))].sort((a, b) => a.localeCompare(b, "pt")) : opts.municipalities;
+  const extra = ["operator", "size", "l2bMin", "l2bMax", "revenueMin", "revenueMax", "loyaltyFrom", "loyaltyTo", "foundedFrom", "foundedTo"].filter((k) => f[k as keyof CompanyFilters] != null).length;
+  const active = useMemo(() => Object.entries(f).filter(([k, v]) => (Array.isArray(v) ? v.length : v != null && v !== "") && k !== "sort" && k !== "dir").length, [f]);
   const clear = () => { setF(preset ? { accountType: preset.accountType } : {}); setQ(""); setPage(0); };
   const sel = { ...input, height: 36, minWidth: 0 };
 
@@ -99,21 +105,15 @@ export function Companies({ me, onOpen, onImport, preset }: { me: User; onOpen: 
           <select style={sel} aria-label="Estado" value={f.status ?? ""} onChange={(e) => set("status", e.target.value)}>
             <option value="">Estado: todos</option><option value="dnc">Não contactar</option><option value="review">A rever</option><option value="nif">NIF a verificar</option><option value="mismatch">Dados não cruzam (folha ≠ portal)</option><option value="unidentified">Clientes com NC/FC por identificar</option>
           </select>
-          <select style={{ ...sel, maxWidth: 170 }} aria-label="Distrito" value={f.district ?? ""} onChange={(e) => { setF((o) => ({ ...o, district: e.target.value || undefined, municipality: undefined })); setPage(0); }}>
-            <option value="">Distrito: todos</option>{opts.districts.map((p) => <option key={p} value={p}>{p}</option>)}
-          </select>
-          <select style={{ ...sel, maxWidth: 170 }} aria-label="Concelho" value={f.municipality ?? ""} onChange={(e) => set("municipality", e.target.value)}>
-            <option value="">Concelho: todos</option>{(f.district && opts.municipalitiesByDistrict?.[f.district] ? opts.municipalitiesByDistrict[f.district]! : opts.municipalities).map((p) => <option key={p} value={p}>{p}</option>)}
-          </select>
-          <select style={{ ...sel, maxWidth: 200 }} aria-label="Setor" value={f.sector ?? ""} onChange={(e) => set("sector", e.target.value)}>
-            <option value="">Setor: todos</option>{opts.sectors.map((p) => <option key={p} value={p}>{p}</option>)}
-          </select>
-          {!!opts.tags?.length && <select style={{ ...sel, maxWidth: 200 }} aria-label="Tag" value={f.tag ?? ""} onChange={(e) => set("tag", e.target.value)}>
-            <option value="">Tag: todas</option>{opts.tags.map((t) => <option key={t.v} value={t.v}>{t.v} ({fmtInt(t.n)})</option>)}
-          </select>}
+          <MultiDropdown label="Distrito" all={opts.districts} value={f.district} onChange={(v) => { setF((o) => ({ ...o, district: v, municipality: undefined })); setPage(0); }} />
+          <MultiDropdown label="Concelho" all={towns} value={f.municipality} onChange={(v) => setMany("municipality", v)} />
+          <MultiDropdown label="Setor" all={opts.sectors} value={f.sector} onChange={(v) => setMany("sector", v)} width={340} />
+          {!!opts.tags?.length && <MultiDropdown label="Tag" all={opts.tags.map((t) => t.v)} counts={Object.fromEntries(opts.tags.map((t) => [t.v, t.n]))} value={f.tag} onChange={(v) => setMany("tag", v)} width={340} />}
+          <button style={{ ...btn, height: 36, fontWeight: extra ? 700 : 600 }} aria-expanded={more} onClick={() => setMore(!more)}>Mais filtros{extra ? ` (${extra})` : ""} {more ? "▴" : "▾"}</button>
           <span style={{ fontSize: 13, color: c.muted, marginLeft: "auto" }}>{data ? `${fmtInt(data.total)} empresas` : "A carregar…"}</span>
           {active > 0 && <button style={{ ...btn, height: 36 }} onClick={clear}>Limpar</button>}
         </div>
+        {more && <MoreFilters f={f} opts={opts} setMany={setMany} setNum={setNum} set={set} />}
         <ErrorText>{error}</ErrorText>
         <div style={{ overflow: "auto" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
@@ -188,4 +188,32 @@ export function StatusChips({ r }: { r: Pick<CompanyRow, "doNotContact" | "needs
       {!any && !r.ownerId && !r.walletKindConfirmed && <span style={{ color: c.muted }}>—</span>}
     </span>
   );
+}
+
+/** 10 dez: L2B, fim de fidelização, operadora, dimensão, data de constituição e faturação (de / até). */
+function MoreFilters({ f, opts, setMany, setNum, set }: { f: CompanyFilters; opts: FilterOptions; setMany: (k: keyof CompanyFilters, v: string[] | undefined) => void;
+  setNum: (k: keyof CompanyFilters, v: number | undefined) => void; set: (k: keyof CompanyFilters, v: string) => void }) {
+  const box = { ...input, height: 36, width: 120 };
+  const money = (k: keyof CompanyFilters, ph: string) => <EuroBox key={k} value={f[k] as number | undefined} placeholder={ph} style={box} onChange={(v) => setNum(k, v)} />;
+  const day = (k: keyof CompanyFilters, label: string) => <input aria-label={label} type="date" style={{ ...box, width: 150 }} value={(f[k] as string | undefined) ?? ""} onChange={(e) => set(k, e.target.value)} />;
+  const group = (label: string, children: React.ReactNode) => (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}><span style={{ fontSize: 12.5, fontWeight: 600, color: c.muted }}>{label}</span><div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>{children}</div></div>
+  );
+  return (
+    <div style={{ display: "flex", gap: 18, padding: "10px 12px 14px", borderBottom: `1px solid ${c.line}`, flexWrap: "wrap", alignItems: "flex-end" }}>
+      {group("Valor L2B (€/mês)", <>{money("l2bMin", "de")}<span>–</span>{money("l2bMax", "até")}</>)}
+      {group("Fim de fidelização", <>{day("loyaltyFrom", "Fim de fidelização de")}<span>–</span>{day("loyaltyTo", "Fim de fidelização até")}</>)}
+      {group("Operadora e dimensão", <><MultiDropdown label="Operadora" all={opts.operators ?? []} value={f.operator} onChange={(v) => setMany("operator", v)} /><MultiDropdown label="Dimensão" all={opts.sizes ?? []} value={f.size} onChange={(v) => setMany("size", v)} /></>)}
+      {group("Data de constituição", <>{day("foundedFrom", "Constituída de")}<span>–</span>{day("foundedTo", "Constituída até")}</>)}
+      {group("Faturação anual (€)", <>{money("revenueMin", "de")}<span>–</span>{money("revenueMax", "até")}</>)}
+    </div>
+  );
+}
+
+/** Caixa de euros: escreve-se com vírgula ou ponto; aplica ao sair da caixa ou com Enter. */
+function EuroBox({ value, placeholder, style, onChange }: { value?: number; placeholder: string; style: React.CSSProperties; onChange: (v: number | undefined) => void }) {
+  const [t, setT] = useState(value != null ? String(value).replace(".", ",") : "");
+  useEffect(() => { setT(value != null ? String(value).replace(".", ",") : ""); }, [value]);
+  const apply = () => { const n = parseEuroText(t); onChange(t.trim() === "" || Number.isNaN(n) ? undefined : n); };
+  return <input aria-label={placeholder} inputMode="decimal" placeholder={placeholder} style={style} value={t} onChange={(e) => setT(euroTyping(e.target.value))} onBlur={apply} onKeyDown={(e) => { if (e.key === "Enter") apply(); }} />;
 }

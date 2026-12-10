@@ -37,7 +37,7 @@ export type CompanyRow = {
   l2bMonthly: string | null; portalStatus: string | null; walletKindConfirmed: boolean;
 };
 export type CompanyKpis = { total: number; noOwner: number; withOwner: number; nc: number; fc: number; clients: number; dnc: number; review: number; mismatch: number; unidentified: number };
-export type CompanyFilters = Partial<{ sort: string; dir: "asc" | "desc"; q: string; accountType: string; owner: string; wallet: string; status: string; municipality: string; district: string; sector: string; tag: string; offset: number; limit: number }>;
+export type CompanyFilters = Partial<{ sort: string; dir: "asc" | "desc"; q: string; accountType: string; owner: string; wallet: string; status: string; municipality: string[]; district: string[]; sector: string[]; tag: string[]; operator: string[]; size: string[]; l2bMin: number; l2bMax: number; revenueMin: number; revenueMax: number; loyaltyFrom: string; loyaltyTo: string; foundedFrom: string; foundedTo: string; offset: number; limit: number }>;
 export type FilterOptions = { municipalities: string[]; districts: string[]; sectors: string[]; operators?: string[]; products?: string[]; technologies?: string[]; portalStatuses?: string[]; sizes?: string[]; municipalitiesByDistrict?: Record<string, string[]>; nboCampaigns?: { v: string; n: number }[]; l2bBuckets?: { b: number; n: number }[]; loyaltyBuckets?: { le9: number; le21: number; gt21: number }; tags?: { v: string; n: number }[]; tagConfig?: TagSettings };
 export type TagSettings = { groups: { name: string; tags: string[] }[]; minCompanies: number; priorityTags?: string[] };
 export type CampaignFilters = Partial<{ accountType: "client" | "prospect"; districts: string[]; municipalities: string[]; sectors: string[]; operators: string[]; sizes: string[]; products: string[]; technologies: string[]; portalStatus: string[]; loyaltyEndFrom: string; loyaltyEndTo: string; onlyWithoutOwner: boolean; nboCampaigns: string[]; l2bRanges: [number, number | null][]; l2bMin: number; l2bMax: number; loyaltyMonths: ("le9" | "le21" | "gt21")[]; takeFromOtherCampaigns: boolean; tags: string[]; monthsLeftMin: number; monthsLeftMax: number; l2bMode: "join" | "restrict" }>;
@@ -171,7 +171,8 @@ function workChanged<T>(x: T): T { try { window.dispatchEvent(new Event(WORK_EVE
 
 const qs = (o: Record<string, unknown>) => {
   const p = new URLSearchParams();
-  for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== "" && v !== null) p.set(k, String(v));
+  // Listas (ex.: vários concelhos): o parâmetro repete-se.
+  for (const [k, v] of Object.entries(o)) if (Array.isArray(v)) v.forEach((x) => p.append(k, String(x))); else if (v !== undefined && v !== "" && v !== null) p.set(k, String(v));
   const s = p.toString();
   return s ? `?${s}` : "";
 };

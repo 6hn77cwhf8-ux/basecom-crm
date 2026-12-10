@@ -22,11 +22,16 @@ export async function companyRoutes(app: FastifyInstance, opts: { db: Db }) {
   /** Rotas /companies/:id: recusa as empresas de outra carteira. */
   const own = { preHandler: [requireAuth(db), async (req: { user?: unknown; params: unknown }) => assertCanOpenCompany(db, req.user as never, z.object({ id: z.string().uuid() }).parse(req.params).id)] };
 
+  const many = z.preprocess((v) => (v === undefined || Array.isArray(v) ? v : [v]), z.array(z.string().max(100)).max(400).optional());
+  const num = z.coerce.number().min(0).max(1e12).optional();
+  const day = z.string().date().optional();
   const filters = z.object({
       q: z.string().max(100).optional(), accountType: z.enum(["client", "prospect"]).optional(),
       owner: z.union([z.literal("none"), z.literal("any"), z.string().uuid()]).optional(), wallet: z.enum(["NC", "FC"]).optional(),
-      status: z.enum(["dnc", "review", "nif", "mismatch", "unidentified"]).optional(), municipality: z.string().max(100).optional(),
-      district: z.string().max(100).optional(), sector: z.string().max(100).optional(), tag: z.string().max(60).optional(),
+      status: z.enum(["dnc", "review", "nif", "mismatch", "unidentified"]).optional(),
+      // 10 dez: vários concelhos, distritos, setores, tags, operadoras e dimensões (o parâmetro repete-se).
+      municipality: many, district: many, sector: many, tag: many, operator: many, size: many,
+      l2bMin: num, l2bMax: num, revenueMin: num, revenueMax: num, loyaltyFrom: day, loyaltyTo: day, foundedFrom: day, foundedTo: day,
       sort: z.enum(SORT_KEYS).optional(), dir: z.enum(["asc", "desc"]).optional(),
       offset: z.coerce.number().int().min(0).optional(), limit: z.coerce.number().int().min(1).max(200).optional(),
     });
