@@ -472,12 +472,14 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
     // 26 nov: nova conversa sem recusa (callback, interesse, proposta…): o prazo de uma recusa antiga deixa de valer.
     if (!NO_CONTACT.includes(outcome.effect) && !["not_interested", "company_closed", "do_not_contact", "redial", "discarded"].includes(outcome.effect) && co.campaignEligibleFrom)
       await tx.update(companies).set({ campaignEligibleFrom: null }).where(eq(companies.id, co.id));
-    const note = [outcome.label, reason?.label, input.comment?.trim()].filter(Boolean).join(" · ");
+    // 10 dez: uma só linha no histórico por chamada (resultado, motivo, operadora, próximo contacto e comentário).
+    const cp = input.competitor;
+    const opRefusal = outcome.effect === "not_interested" && reason && OPERATOR_REASONS.includes(reason.effect) && cp?.operator
+      ? operatorRefusalNote(cp.operator, input.date && input.date !== NSNR ? input.date : null, reason.monthsBefore ?? 4, reason.unknownMonths ?? 6) : null;
+    const end = input.date ?? cp?.renewalDate;
+    const competitorText = opRefusal ?? (cp?.operator || end ? [cp?.operator, end && end !== NSNR && `fim de fidelização ${end.slice(0, 10).split("-").reverse().join("/")}`].filter(Boolean).join(" · ") : null);
+    const note = [outcome.label, reason?.label, competitorText, cp?.text?.trim(), input.comment?.trim()].filter(Boolean).join(" · ");
     await tx.insert(companyNotes).values({ companyId: co.id, kind: "call", text: note, userId: user.id });
-    if (input.competitor && (input.competitor.operator || input.competitor.text)) {
-      const cp = input.competitor;
-      await tx.insert(companyNotes).values({ companyId: co.id, kind: "note", userId: user.id, text: `Outra operadora: ${[cp.operator, (input.date ?? cp.renewalDate) && `fim de fidelização ${input.date ?? cp.renewalDate}`, cp.text].filter(Boolean).join(" · ")}` });
-    }
 
     // Tentativas desta empresa nesta campanha, hoje (Lisboa).
     const today = lisbonDay(now);
@@ -571,7 +573,6 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
         const byOperator = OPERATOR_REASONS.includes(r.effect);
         // Por outra operadora: só a data de fim; o contacto fica marcado X meses antes (4 por omissão, configurável).
         const nc = nextContactFor(r, now, base);
-        if (byOperator) await tx.insert(companyNotes).values({ companyId: co.id, kind: "note", userId: user.id, text: operatorRefusalNote(input.competitor!.operator!, known, r.monthsBefore ?? 4, r.unknownMonths ?? 6) });
         const patch: Partial<typeof companies.$inferInsert> = {};
         if (byOperator && known) patch.loyaltyEnd = known;
         if (byOperator && input.competitor?.operator && input.competitor.operator !== NSNR) patch.operator = input.competitor.operator;

@@ -168,7 +168,8 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
     const [t] = await db.select().from(tasks).where(eq(tasks.companyId, n.company.id));
     expect(t!.dueAt.toISOString().slice(0, 10)).toBe("2027-05-31"); // 30/05/2027 é domingo: passa para o dia útil seguinte
     const notes = await db.select().from(companyNotes).where(eq(companyNotes.companyId, n.company.id));
-    expect(notes.map((x) => x.text)).toContain("Cliente da MEO até 30/09/2027, agendado contacto para 4 meses antes.");
+    // 10 dez: uma só linha no histórico.
+    expect(notes.map((x) => x.text)).toEqual(["Sem interesse · Fidelizado a outra operadora · MEO até 30/09/2027 · novo contacto 4 meses antes"]);
   });
 
   it("Recusa com NS/NR (cliente não refere a data nem a operadora): contacto daqui a 6 meses, sem apagar o que a ficha já tinha", async () => {
@@ -180,7 +181,7 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
     expect(co.loyaltyEnd).toBeNull();
     expect(co.operator).not.toBe("NS/NR");
     const notes = await db.select().from(companyNotes).where(eq(companyNotes.companyId, n.company.id));
-    expect(notes.map((x) => x.text)).toContain("Cliente de outra operadora (operadora NS/NR), fim da fidelização NS/NR, agendado contacto para daqui a 6 meses.");
+    expect(notes.filter((x) => x.kind === "call").map((x) => x.text)).toEqual(["Sem interesse · Fidelizado a outra operadora · Operadora NS/NR · fim NS/NR · novo contacto daqui a 6 meses"]);
     // Devolve a empresa à fila para os testes seguintes.
     await db.update(companies).set({ campaignEligibleFrom: null }).where(eq(companies.id, n.company.id));
     await db.update(campaignEntries).set({ status: "pending", nextAt: null, lockedBy: null, lockedUntil: null }).where(eq(campaignEntries.companyId, n.company.id));

@@ -191,11 +191,12 @@ export function opportunityAlert(lastActivityAt: Date, now: Date, rules: Opportu
 
 /** Nota automática da recusa por outra operadora: «Cliente da MEO até 30/09/2027, agendado contacto para 4 meses antes.» */
 export function operatorRefusalNote(operator: string, endDate: string | null, monthsBefore: number, unknownMonths = 6): string {
-  const who = operator === NSNR ? "Cliente de outra operadora (operadora NS/NR)" : `Cliente da ${operator}`;
+  // 10 dez: compacto, para caber na mesma linha do resultado no histórico.
+  const who = operator === NSNR ? "Operadora NS/NR" : operator;
   const months = (n: number) => `${n} ${n === 1 ? "mês" : "meses"}`;
-  if (!endDate || endDate === NSNR) return `${who}, fim da fidelização NS/NR, agendado contacto para daqui a ${months(unknownMonths)}.`;
+  if (!endDate || endDate === NSNR) return `${who} · fim NS/NR · novo contacto daqui a ${months(unknownMonths)}`;
   const [y, m, d] = endDate.slice(0, 10).split("-");
-  return `${who} até ${d}/${m}/${y}, agendado contacto para ${months(monthsBefore)} antes.`;
+  return `${who} até ${d}/${m}/${y} · novo contacto ${months(monthsBefore)} antes`;
 }
 
 /** Próxima ação (18 nov): só estes quatro, com data. A chamada volta à fila do comercial; os outros vão para a Agenda. */
