@@ -44,7 +44,7 @@ export type CampaignFilters = Partial<{ accountType: "client" | "prospect"; dist
 export type CampaignPreview = { matching: number; total: number; clients: number; in_wallet: number; blocked: number; sold?: number; cooldown: number; no_phone: number; other_wallet: number; other_campaign: number };
 export type Campaign = { id: string; name: string; mode: "new" | "current"; status: "active" | "paused" | "ended"; script: string; scriptPitchNew: string | null; scriptPitchCurrent: string | null; dialMode: "power" | "preview"; filters: CampaignFilters; createdAt: string; members: { id: string; name: string }[]; total: number; pending: number; ready: number; done: number; exhausted: number };
 export type Contact = { id: string; kind: "phone" | "email" | "person"; value: string; phoneType: string | null; personName: string | null; salutation: string | null; isPrimary: boolean; status: string ; statusNote?: string | null };
-export type Note = { id: string; kind: string; text: string; at: string; user: string | null; batchId: string | null };
+export type Note = { id: string; kind: string; text: string; at: string; user: string | null; batchId: string | null; phone?: string | null };
 export type CompanyDetail = {
   company: CompanyRow & { size: string | null; employeesBand: string | null; l2bMonthly: string | null; address: string | null; postalCode: string | null; economicGroup: string | null; lastSourceYear: number | null; sources: string | null; createdAt: string; updatedAt: string;
     annualRevenue: string | null; locationsPotential: string | null; rgu: Record<string, number> | null; product: string | null; technology: string | null;

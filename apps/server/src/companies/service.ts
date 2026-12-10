@@ -172,7 +172,11 @@ export async function getCompany(db: Db, id: string) {
   const [c] = await db.select({ company: companies, owner: users.name }).from(companies).leftJoin(users, eq(users.id, companies.ownerId)).where(eq(companies.id, id));
   if (!c) throw new AuthError(404, "Empresa não encontrada.");
   const contacts = await db.select().from(companyContacts).where(eq(companyContacts.companyId, id)).orderBy(desc(companyContacts.isPrimary), asc(companyContacts.kind), asc(companyContacts.createdAt));
-  const notes = await db.select({ id: companyNotes.id, kind: companyNotes.kind, text: companyNotes.text, at: companyNotes.at, user: users.name, batchId: companyNotes.batchId })
+  // 10 dez: nas notas de chamada, o número que foi ligado (a chamada gravada pela mesma pessoa no mesmo momento).
+  const phone = sql<string | null>`(select x.phone from calls x where x.company_id = ${companyNotes.companyId} and ${companyNotes.kind} = 'call'
+      and x.user_id is not distinct from ${companyNotes.userId} and x.saved_at between ${companyNotes.at} - interval '2 minutes' and ${companyNotes.at} + interval '2 minutes'
+      order by abs(extract(epoch from x.saved_at - ${companyNotes.at})) limit 1)`;
+  const notes = await db.select({ id: companyNotes.id, kind: companyNotes.kind, text: companyNotes.text, at: companyNotes.at, user: users.name, batchId: companyNotes.batchId, phone })
     .from(companyNotes).leftJoin(users, eq(users.id, companyNotes.userId)).where(eq(companyNotes.companyId, id)).orderBy(desc(companyNotes.at)).limit(300);
   const { batchId: _b, nameKey: _k, ...company } = c.company;
   return { company: { ...company, owner: c.owner }, contacts, notes };

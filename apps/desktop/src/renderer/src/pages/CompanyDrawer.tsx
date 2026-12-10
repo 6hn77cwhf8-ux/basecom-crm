@@ -41,7 +41,7 @@ function Rgu({ rgu }: { rgu: Record<string, number> | null }) {
   );
 }
 
-const NOTE_KIND: Record<string, string> = { feedback: "Feedback importado", campaign: "Campanha", note: "Nota", wallet: "Carteira", client_work: "Em cliente", message: "Mensagem" };
+const NOTE_KIND: Record<string, string> = { call: "Chamada", feedback: "Feedback importado", campaign: "Campanha", note: "Nota", wallet: "Carteira", client_work: "Em cliente", message: "Mensagem" };
 
 /** Ficha da empresa em gaveta (maqueta «Ficha»): abre por cima do ecrã atual; «Voltar» fecha. */
 export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClose: () => void }) {
@@ -307,7 +307,40 @@ function Contacts({ d, canEdit, onChange, onCall }: { d: CompanyDetail; canEdit:
       {d.company.contactsLockedAt && <p style={{ margin: "0 0 6px", fontSize: 12, color: c.muted }}>Contactos confirmados no CRM (editados ou já atendidos): as importações não os alteram.</p>}
       {adding && <AddContact companyId={d.company.id} onClose={() => setAdding(false)} onDone={() => { setAdding(false); onChange(); }} />}
       {good.length === 0 && <p style={{ fontSize: 14, color: c.muted }}>Sem contactos válidos.</p>}
-      {good.map(row)}
+      {/* 10 dez: um cartão por pessoa — nome, telefones e emails juntos. */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))", gap: 10 }}>
+        {people(good).map((g) => (
+          <div key={g.key} style={{ background: c.card, borderRadius: 14, padding: "12px 14px", display: "flex", flexDirection: "column", gap: 8, boxShadow: "0 1px 2px rgba(0,0,0,.06)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              {editing === g.key ? (
+                <span style={{ display: "flex", gap: 6, flex: 1 }}>
+                  <select style={{ ...input, height: 30, width: 76 }} value={nm.sal} onChange={(e) => setNm({ ...nm, sal: e.target.value })}><option value="">—</option><option>Sr.</option><option>Srª</option><option>Dr.</option><option>Drª</option><option>Eng.</option><option>Engª</option></select>
+                  <input style={{ ...input, height: 30, flex: 1, minWidth: 0 }} autoFocus value={nm.name} onChange={(e) => setNm({ ...nm, name: e.target.value })} />
+                  <button style={{ ...small, height: 30 }} onClick={() => Promise.all(g.items.map((x) => api.editContact(x.id, { personName: nm.name || null, salutation: nm.sal || null }))).then(() => { setEditing(null); onChange(); })}>Guardar</button>
+                </span>
+              ) : (
+                <>
+                  <b style={{ fontSize: 15, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{g.name ?? <span style={{ color: c.muted, fontWeight: 600 }}>Contacto da empresa</span>}</b>
+                  {g.decisor && <Chip tone={g.decisor === "Decisor principal" ? "brand" : "neutral"}>{g.decisor}</Chip>}
+                  {canEdit && <button title="Editar o nome" onClick={() => { setEditing(g.key); setNm({ sal: g.items[0]!.salutation ?? "", name: g.items[0]!.personName ?? "" }); }} style={{ border: 0, background: "none", cursor: "pointer", color: c.muted, fontSize: 13, padding: 0 }}>✎</button>}
+                </>
+              )}
+            </div>
+            {g.items.filter((x) => x.kind !== "person").sort((a, b) => (a.kind === b.kind ? 0 : a.kind === "phone" ? -1 : 1)).map((x) => (
+              <div key={x.id} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 14, flexWrap: "wrap" }}>
+                <span style={{ color: c.muted, width: 52, fontSize: 12.5 }}>{x.kind === "phone" ? (x.phoneType === "mobile" ? "Móvel" : x.phoneType === "landline" ? "Fixo" : "Telefone") : "Email"}</span>
+                <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {x.kind === "phone" ? <ContactAction kind="phone" value={x.value} label={formatPhone(x.value)} onCall={() => onCall(x)} /> : <ContactAction kind="email" value={x.value} label={x.value} />}
+                  {x.isPrimary && <span style={{ color: c.muted }}> · principal</span>}
+                </span>
+                {x.status === "exhausted" && <Chip tone="warn">{x.statusNote ?? "Em quarentena"}</Chip>}
+                {canEdit && <button title="Marcar incorreto" style={{ border: 0, background: "none", padding: "2px 4px", cursor: "pointer", fontFamily: "inherit", fontSize: 12.5, color: c.muted, textDecoration: "underline" }} onClick={() => api.setContactStatus(x.id, "incorrect").then(onChange)}>Incorreto</button>}
+              </div>
+            ))}
+            {g.items.every((x) => x.kind === "person") && <span style={{ fontSize: 13, color: c.muted }}>Sem telefone nem email</span>}
+          </div>
+        ))}
+      </div>
       {bad.length > 0 && (
         <div style={{ marginTop: 8 }}>
           <button style={{ border: 0, background: "none", padding: 0, cursor: "pointer", fontSize: 13, color: c.muted }} onClick={() => setShowBad(!showBad)}>{showBad ? "▾" : "▸"} Incorretos ({bad.length})</button>
@@ -316,6 +349,20 @@ function Contacts({ d, canEdit, onChange, onCall }: { d: CompanyDetail; canEdit:
       )}
     </section>
   );
+}
+
+/** Junta os contactos por pessoa (nome sem diferença de maiúsculas); sem nome = «Contacto da empresa». Decisores primeiro. */
+function people(list: Contact[]) {
+  const by = new Map<string, { key: string; name: string | null; decisor: string | null; items: Contact[] }>();
+  for (const x of list) {
+    const key = x.personName?.trim().toLowerCase() || "__empresa";
+    const g = by.get(key) ?? { key, name: x.personName ? `${x.salutation ? x.salutation + " " : ""}${x.personName}` : null, decisor: null, items: [] };
+    if (x.kind === "person") g.decisor = x.isPrimary ? "Decisor principal" : g.decisor ?? "2.º decisor";
+    if (!g.name && x.personName) g.name = x.personName;
+    g.items.push(x); by.set(key, g);
+  }
+  const rank = (g: { decisor: string | null; name: string | null }) => (g.decisor === "Decisor principal" ? 0 : g.decisor ? 1 : g.name ? 2 : 3);
+  return [...by.values()].sort((a, b) => rank(a) - rank(b));
 }
 
 function AddContact({ companyId, onClose, onDone }: { companyId: string; onClose: () => void; onDone: () => void }) {
@@ -376,7 +423,7 @@ function History({ d, limit, onMore }: { d: CompanyDetail; limit?: number; onMor
       {d.notes.length === 0 && <p style={{ fontSize: 14, color: c.muted }}>Sem histórico.</p>}
       {items.map((n) => (
         <div key={n.id} style={{ display: "flex", justifyContent: "space-between", gap: 16, padding: "9px 0", borderBottom: `1px solid ${c.line}`, fontSize: 14 }}>
-          <span><b>{n.text}</b> <span style={{ color: c.muted }}>· {NOTE_KIND[n.kind] ?? n.kind}{n.batchId ? " (base antiga)" : n.user ? ` · ${n.user}` : ""}</span></span>
+          <span><b>{n.text}</b>{n.phone && <b> · {formatPhone(n.phone)}</b>} <span style={{ color: c.muted }}>· {NOTE_KIND[n.kind] ?? n.kind}{n.batchId ? " (base antiga)" : n.user ? ` · ${n.user}` : ""}</span></span>
           <span style={{ color: c.muted, whiteSpace: "nowrap" }}>{n.batchId ? `importado ${fmtDate(n.at)}` : fmtDateTime(n.at)}</span>
         </div>
       ))}
