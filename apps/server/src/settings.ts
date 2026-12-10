@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { DEFAULT_ATTEMPT_RULES, DEFAULT_OPERATORS, DEFAULT_OPPORTUNITY_RULES, DEFAULT_OUTCOMES, DEFAULT_REASONS, DEFAULT_TASK_TYPES, DEFAULT_MESSAGE_TEMPLATES, DEFAULT_PROPOSAL_CHANNELS, DEFAULT_SIGNATURE, DEFAULT_NOS_MULTIPLIERS, DEFAULT_CAMPAIGN_TAGS, DEFAULT_TAG_MIN_COMPANIES, DEFAULT_PRODUCTS, DEFAULT_HOLIDAYS, DEFAULT_SALE_REASONS, DEFAULT_PENDENCY_TYPES, DEFAULT_EXTERIORS, DEFAULT_SALE_VALUE_RULES, DEFAULT_COMMISSION_PLAN } from "@basecom/shared";
+import { DEFAULT_ATTEMPT_RULES, DEFAULT_OPERATORS, DEFAULT_OPPORTUNITY_RULES, DEFAULT_OUTCOMES, DEFAULT_REASONS, DEFAULT_TASK_TYPES, DEFAULT_MESSAGE_TEMPLATES, DEFAULT_PROPOSAL_CHANNELS, DEFAULT_SIGNATURE, DEFAULT_NOS_MULTIPLIERS, DEFAULT_CAMPAIGN_TAGS, DEFAULT_TAG_MIN_COMPANIES, DEFAULT_PRODUCTS, DEFAULT_HOLIDAYS, DEFAULT_SALE_REASONS, DEFAULT_PENDENCY_TYPES, DEFAULT_EXTERIORS, DEFAULT_SALE_VALUE_RULES, DEFAULT_COMMISSION_PLAN, DEFAULT_MEETING_STATUSES } from "@basecom/shared";
 import type { Db } from "./db/client.js";
 import { auditLog, settings } from "./db/schema.js";
 import { AuthError } from "./auth/errors.js";
@@ -150,6 +150,11 @@ export const SETTINGS = {
     schema: z.object({ NN: z.number().min(0).max(50), XSell: z.number().min(0).max(50), FID: z.number().min(0).max(50), Upsell: z.number().min(0).max(50) }),
     defaults: DEFAULT_NOS_MULTIPLIERS,
   },
+  /** 10/12/2026: marcações de reuniões — estados (o primeiro é o de omissão; «Cancelada» cancela a tarefa na Agenda). */
+  meetings: {
+    schema: z.object({ statuses: z.array(z.string().trim().min(1).max(40)).min(1).max(12) }),
+    defaults: { statuses: DEFAULT_MEETING_STATUSES },
+  },
   messages: {
     schema: z.object({
       templates: z.array(z.object({ id: z.string().min(1).max(40), label: z.string().trim().min(2).max(60), text: z.string().trim().min(5).max(1000), active: z.boolean() })).min(1),
@@ -170,7 +175,9 @@ export async function getSetting<K extends SettingKey>(db: Db, key: K): Promise<
   if (key === "catalogs") {
     const c = v as SettingValue<"catalogs">;
     // 07/12/2026: «comercial de rua» passou a «Gestor Comercial» (o nome antigo gravado também muda).
-    const outcomes = c.outcomes.map((o) => (o.id === "field_meeting" && ["Agendar reunião (comercial de rua)", "Agendar reunião (G Comercial)"].includes(o.label) ? { ...o, label: "Agendar reunião (Gestor Comercial)" } : o));
+    // 10/12/2026: «Agendar reunião» passou do grupo Proposta para Outro.
+    const outcomes = c.outcomes.map((o) => (o.id === "field_meeting" && ["Agendar reunião (comercial de rua)", "Agendar reunião (G Comercial)"].includes(o.label) ? { ...o, label: "Agendar reunião (Gestor Comercial)" } : o))
+      .map((o) => (o.id === "field_meeting" && o.group !== "other" ? { ...o, group: "other" as const } : o));
     const missing = DEFAULT_OUTCOMES.filter((d) => !outcomes.some((o) => o.id === d.id));
     if (missing.length || outcomes.some((o, i) => o !== c.outcomes[i])) return { ...c, outcomes: [...outcomes, ...missing] } as SettingValue<K>;
   }

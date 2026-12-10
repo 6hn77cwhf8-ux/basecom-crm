@@ -39,7 +39,7 @@ export const DEFAULT_OUTCOMES: Outcome[] = [
   { id: "interested", label: "Interessado", group: "proposal", effect: "interested", active: true },
   { id: "proposal_sent", label: "Proposta enviada", group: "proposal", effect: "proposal_sent", active: true },
   { id: "negotiating", label: "Em negociação", group: "proposal", effect: "negotiating", active: true },
-  { id: "field_meeting", label: "Agendar reunião (Gestor Comercial)", group: "proposal", effect: "field_meeting", active: true },
+  { id: "field_meeting", label: "Agendar reunião (Gestor Comercial)", group: "other", effect: "field_meeting", active: true },
   { id: "sale", label: "Venda fechada", group: "sale", effect: "sale", active: true },
   { id: "company_closed", label: "Empresa encerrada", group: "other", effect: "company_closed", active: true },
   { id: "do_not_contact", label: "Não contactar / Oposição", group: "other", effect: "do_not_contact", active: true },
@@ -206,3 +206,6 @@ export const FOLLOW_UPS = [
 ] as const;
 export type FollowUp = (typeof FOLLOW_UPS)[number]["id"];
 export const followUpLabel = (f: string) => FOLLOW_UPS.find((x) => x.id === f)?.label ?? f;
+
+/** Estados de uma marcação de reunião (10/12/2026, lista do Leonardo; configurável nas Configurações). O primeiro é o de omissão. */
+export const DEFAULT_MEETING_STATUSES = ["Pré-Agendado", "Agendado", "Não realizada", "Reagendada", "Cancelada"];

@@ -2,10 +2,11 @@ import { daySummary, endClient } from "../time/service.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { createDb } from "../db/client.js";
-import { companyNotes, notifications, calls, campaignEntries, campaignMembers, campaigns, companies, companyContacts, opportunities, tasks, users, walletChanges } from "../db/schema.js";
+import { companyNotes, notifications, calls, campaignEntries, campaignMembers, campaigns, companies, companyContacts, opportunities, tasks, meetings, users, walletChanges } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createCampaign } from "../campaigns/service.js";
 import { scheduleFieldMeeting } from "./meeting.js";
+import { listMeetings, lookupNif, updateMeeting } from "../meetings/service.js";
 import { endCall, skipEntry, myDialerCampaign, nextEntry, saveResult, setDialerCampaign, startCall, type ResultInput } from "./service.js";
 
 const url = process.env.DATABASE_URL;
@@ -293,7 +294,26 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
       expect((await scheduleFieldMeeting(db, toPublic(ana), coId, { ...m, userId: sul.id })).summary).toContain(sul.name);
       await db.update(users).set({ zones: [] }).where(eq(users.id, norte.id));
       await expect(scheduleFieldMeeting(db, toPublic(ana), coId, m)).rejects.toThrow(/escolha/);
+
+      // 10/12/2026 — painel de marcações: estado (o 1.º da lista por omissão), cada um vê as suas, editar mexe na Agenda.
+      const from = new Date(Date.now() - 3600_000).toISOString(), to = new Date(Date.now() + 3 * 86400_000).toISOString();
+      const mine = (await listMeetings(db, toPublic(ana), from, to)) as { id: string; status: string; assignedTo: string; companyId: string }[];
+      const two = mine.filter((x) => x.companyId === coId);
+      expect(two.length).toBe(2);
+      expect(two[0]!.status).toBe("Pré-Agendado");
+      expect(((await listMeetings(db, toPublic(bia), from, to)) as { companyId: string }[]).some((x) => x.companyId === coId)).toBe(false);
+      await expect(updateMeeting(db, toPublic(bia), two[0]!.id, { ...m, status: "Agendado", userId: sul.id })).rejects.toThrow(/não encontrada/);
+      await expect(updateMeeting(db, toPublic(ana), two[0]!.id, { ...m, status: "Inventado", userId: sul.id })).rejects.toThrow(/estado/);
+      await updateMeeting(db, toPublic(ana), two[0]!.id, { ...m, status: "Cancelada", userId: sul.id, postalCode: "4000-000", municipality: "Porto" });
+      const [row] = await db.select().from(meetings).where(eq(meetings.id, two[0]!.id));
+      expect(row).toMatchObject({ status: "Cancelada", assignedTo: sul.id, municipality: "Porto" });
+      const [t] = await db.select().from(tasks).where(eq(tasks.id, row!.taskId!));
+      expect(t).toMatchObject({ status: "cancelled", assignedTo: sul.id });
+      expect(t!.description).toContain("Rua Inventada 2, 4000-000 Porto");
+      const look = await lookupNif(db, (await db.query.companies.findFirst({ where: eq(companies.id, coId) }))!.nif);
+      expect(look).toMatchObject({ found: true, company: { id: coId, kind: "NN" } });
     } finally {
+      await db.execute(sql`delete from meetings where assigned_to in (${norte.id}::uuid, ${sul.id}::uuid)`);
       await db.execute(sql`delete from tasks where assigned_to in (${norte.id}::uuid, ${sul.id}::uuid)`);
       await db.delete(users).where(inArray(users.id, [norte.id, sul.id]));
     }
@@ -327,6 +347,7 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
       expect((await db.query.calls.findFirst({ where: eq(calls.id, live.id) }))!.savedAt).toBeNull(); // a chamada continua por registar
       await expect(scheduleFieldMeeting(db, toPublic(ana), coId, { ...ok, at: new Date(Date.now() - 60_000).toISOString() })).rejects.toThrow(/futuro/);
     } finally {
+      await db.execute(sql`delete from meetings where assigned_to = ${rua!.id}::uuid`);
       await db.execute(sql`delete from tasks where assigned_to = ${rua!.id}::uuid`);
       await db.delete(users).where(eq(users.id, rua!.id));
     }

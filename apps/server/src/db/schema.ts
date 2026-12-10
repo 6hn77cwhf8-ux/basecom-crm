@@ -691,3 +691,31 @@ export const commissionAdjustments = pgTable("commission_adjustments", {
   amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("commission_adjustments_user_idx").on(t.userId, t.payCycle)]);
+
+/**
+ * Marcações de reuniões (10/12/2026, parecido com o calendário de marcações da NOS): cada reunião marcada para um
+ * Gestor Comercial, com estado (lista nas Configurações), quem marcou e os dados da empresa no dia (editáveis).
+ * A tarefa na Agenda do Gestor Comercial acompanha a data, o comercial e o cancelamento.
+ */
+export const meetings = pgTable("meetings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  taskId: uuid("task_id").references(() => tasks.id, { onDelete: "set null" }),
+  /** meeting = Reunião · call = Pedido para ligar */
+  mode: text("mode").notNull().default("meeting"),
+  at: timestamp("at", { withTimezone: true }).notNull(),
+  status: text("status").notNull(),
+  kind: text("kind").notNull(),
+  companyName: text("company_name").notNull(),
+  decisor: text("decisor").notNull(),
+  phone: text("phone").notNull(),
+  address: text("address").notNull(),
+  postalCode: text("postal_code"),
+  municipality: text("municipality"),
+  notes: text("notes"),
+  assignedTo: uuid("assigned_to").notNull().references(() => users.id),
+  bookedBy: uuid("booked_by").notNull().references(() => users.id),
+  callId: uuid("call_id").references(() => calls.id, { onDelete: "set null" }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("meetings_at_idx").on(t.at), index("meetings_assigned_idx").on(t.assignedTo, t.at), index("meetings_booked_idx").on(t.bookedBy, t.at), index("meetings_company_idx").on(t.companyId)]);

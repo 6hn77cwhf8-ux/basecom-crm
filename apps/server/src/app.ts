@@ -12,6 +12,7 @@ import { setupRoutes } from "./routes/setup.js";
 import { importRoutes } from "./routes/imports.js";
 import { companyRoutes } from "./routes/companies.js";
 import { campaignRoutes } from "./routes/campaigns.js";
+import { meetingRoutes } from "./routes/meetings.js";
 import { dialerRoutes } from "./routes/dialer.js";
 import { agendaRoutes } from "./routes/agenda.js";
 import { opportunityRoutes } from "./routes/opportunities.js";
@@ -48,6 +49,7 @@ export function buildApp(deps: { db: Db; encryptionKey: string; logger?: boolean
   app.register(importRoutes, { db: deps.db, encryptionKey: deps.encryptionKey });
   app.register(companyRoutes, { db: deps.db });
   app.register(campaignRoutes, { db: deps.db });
+  app.register(meetingRoutes, { db: deps.db });
   app.register(dialerRoutes, { db: deps.db });
   app.register(agendaRoutes, { db: deps.db });
   app.register(opportunityRoutes, { db: deps.db });
