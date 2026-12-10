@@ -4,6 +4,7 @@ import type { Db } from "../db/client.js";
 import { auditLog, campaignEntries, campaignMembers, campaigns, companies, users } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting, tagNames } from "../settings.js";
+import { companyListCond } from "../companies/service.js";
 
 /**
  * Campanhas (Fase 3). Regras aprovadas aplicadas na escolha das empresas:
@@ -44,8 +45,24 @@ export const filtersSchema = z.object({
   loyaltyMonths: z.array(z.enum(["le9", "le21", "gt21"])).max(3).optional(),
   /** Trazer para esta campanha empresas por trabalhar noutras campanhas (exceto as reservadas a um comercial). */
   takeFromOtherCampaigns: z.boolean().optional(),
+  /**
+   * 10 dez: campanha de marcações criada pelo comercial a partir dos filtros do ecrã Empresas.
+   * «list» guarda esses filtros tal como estão no ecrã; «personal» é o comercial dono da campanha.
+   */
+  list: z.lazy(() => listFiltersSchema).optional(),
+  personal: z.string().uuid().optional(),
 });
 export type CampaignFilters = z.infer<typeof filtersSchema>;
+
+const many = z.array(z.string().max(200)).max(400).optional();
+/** Filtros do ecrã Empresas (os mesmos da lista), guardados na campanha de marcações. */
+export const listFiltersSchema = z.object({
+  q: z.string().max(200).optional(), accountType: z.enum(["client", "prospect"]).optional(), owner: z.string().max(40).optional(), wallet: z.enum(["NC", "FC"]).optional(),
+  municipality: many, district: many, sector: many, tag: many, operator: many, size: many,
+  l2bMin: z.number().min(0).optional(), l2bMax: z.number().min(0).optional(), revenueMin: z.number().min(0).optional(), revenueMax: z.number().min(0).optional(),
+  loyaltyFrom: z.string().date().optional(), loyaltyTo: z.string().date().optional(), foundedFrom: z.string().date().optional(), foundedTo: z.string().date().optional(),
+});
+export type ListFilters = z.infer<typeof listFiltersSchema>;
 
 const inList = (col: SQL, v?: string[]) => (v && v.length ? sql`${col} in (${sql.join(v.map((x) => sql`${x}`), sql`, `)})` : undefined);
 
@@ -87,6 +104,7 @@ function filterCond(f: CampaignFilters) {
   if (f.l2bMode === "join") join.push(l2b); else restrict.push(l2b);
   const joins = join.filter(Boolean) as SQL[];
   if (joins.length) restrict.push(sql`(${sql.join(joins, sql` or `)})`);
+  if (f.list) restrict.push(sql`c.id in (select ${companies.id} from ${companies} where ${companyListCond(f.list) ?? sql`true`})`);
   const ok = restrict.filter(Boolean) as SQL[];
   return ok.length ? sql.join(ok, sql` and `) : sql`true`;
 }
@@ -102,7 +120,8 @@ function ruleConds(f: CampaignFilters, memberIds: string[], excludeCampaignId?: 
     noPhone: sql`not exists (select 1 from company_contacts cc where cc.company_id = c.id and cc.kind = 'phone' and cc.status = 'valid')`,
     otherWallet: f.onlyWithoutOwner || !memberIds.length ? sql`c.owner_id is not null`
       : sql`(c.owner_id is not null and c.owner_id not in (${sql.join(memberIds.map((m) => sql`${m}::uuid`), sql`, `)}))`,
-    otherCampaign: other,
+    // 10 dez: a campanha de marcações do comercial partilha empresas com as outras campanhas (a primeira chamada atendida tira-a das restantes).
+    otherCampaign: f.personal ? sql`false` : other,
     // 03 dez + 10 dez: venda → a empresa sai do circuito das campanhas. Volta só se a venda cair toda (nenhuma linha ativa nem por ativar).
     sold: sql`exists (select 1 from opportunities so where so.company_id = c.id and so.stage = 'won'
       and not exists (select 1 from sales ss where ss.opportunity_id = so.id
@@ -267,4 +286,62 @@ export async function reassignCompany(db: Db, companyId: string) {
     }
   }
   return out;
+}
+
+/* ---------- 10 dez: campanha de marcações do comercial (criada no ecrã Empresas) ---------- */
+
+/** Só o dono (ou o Administrador) mexe na campanha de marcações. */
+async function myCampaign(db: Db, by: PublicUser, id: string) {
+  const k = await db.query.campaigns.findFirst({ where: eq(campaigns.id, id) });
+  const owner = (k?.filters as CampaignFilters | null)?.personal;
+  if (!k || !owner || (owner !== by.id && by.role !== "admin")) throw new AuthError(404, "Campanha não encontrada.");
+  return { k, owner };
+}
+
+const personalFilters = (by: PublicUser, list: ListFilters): CampaignFilters => ({ list, personal: by.id });
+
+export async function previewMyCampaign(db: Db, by: PublicUser, list: ListFilters) {
+  return previewCampaign(db, personalFilters(by, list), [by.id]);
+}
+
+export async function createMyCampaign(db: Db, by: PublicUser, input: { name: string; script: string; list: ListFilters }) {
+  const f = personalFilters(by, input.list);
+  return db.transaction(async (tx) => {
+    const [c] = await tx.insert(campaigns).values({ name: input.name.trim(), mode: input.list.accountType === "client" ? "current" : "new", script: input.script, dialMode: "power", filters: f, createdBy: by.id }).returning();
+    await tx.insert(campaignMembers).values({ campaignId: c!.id, userId: by.id });
+    const added = await fillEntries(tx as unknown as Db, c!.id, f, [by.id]);
+    await tx.insert(auditLog).values({ userId: by.id, action: "campanha_marcacoes_criada", entity: "campaign", entityId: c!.id, details: `${c!.name}: ${added} empresas` });
+    return { id: c!.id, added };
+  });
+}
+
+export async function updateMyCampaign(db: Db, by: PublicUser, id: string, patch: { name?: string; script?: string; status?: "active" | "ended" }) {
+  const { k } = await myCampaign(db, by, id);
+  if (k.status === "ended") throw new AuthError(409, "A campanha foi apagada.");
+  await db.transaction(async (tx) => {
+    await tx.update(campaigns).set({ ...(patch.name ? { name: patch.name.trim() } : {}), ...(patch.script !== undefined ? { script: patch.script } : {}), ...(patch.status ? { status: patch.status } : {}), updatedAt: new Date() }).where(eq(campaigns.id, id));
+    if (patch.status === "ended") await tx.update(campaignEntries).set({ status: "removed" }).where(and(eq(campaignEntries.campaignId, id), eq(campaignEntries.status, "pending")));
+    await tx.insert(auditLog).values({ userId: by.id, action: patch.status === "ended" ? "campanha_marcacoes_apagada" : "campanha_marcacoes_alterada", entity: "campaign", entityId: id, details: k.name });
+  });
+}
+
+/**
+ * «Repetir» (ex.: na segunda-feira seguinte): voltam as empresas ainda por trabalhar — as que não atenderam
+ * (esgotadas ou à espera de nova tentativa) ficam prontas já; entram as novas que cumprem os filtros.
+ * As que tiveram resultado (reunião, venda, não interessa…) e os callbacks marcados ficam como estão.
+ */
+export async function repeatMyCampaign(db: Db, by: PublicUser, id: string) {
+  const { k, owner } = await myCampaign(db, by, id);
+  if (k.status === "ended") throw new AuthError(409, "A campanha foi apagada.");
+  const f = filtersSchema.parse(k.filters);
+  return db.transaction(async (tx) => {
+    const back = await tx.execute(sql`update campaign_entries e set status = 'pending', attempts = 0, next_at = null, quarantined = false, locked_by = null, locked_until = null
+      from companies c where c.id = e.company_id and e.campaign_id = ${id}::uuid
+        and (e.status = 'exhausted' or (e.status = 'pending' and (e.last_outcome is null or e.last_outcome not in ('call_later', 'followup_call'))))
+        and ${eligible(f, [owner], id)}`);
+    const added = await fillEntries(tx as unknown as Db, id, f, [owner]);
+    if (k.status !== "active") await tx.update(campaigns).set({ status: "active", updatedAt: new Date() }).where(eq(campaigns.id, id));
+    await tx.insert(auditLog).values({ userId: by.id, action: "campanha_marcacoes_repetida", entity: "campaign", entityId: id, details: `${k.name}: ${back.rowCount ?? 0} de volta, ${added} novas` });
+    return { back: back.rowCount ?? 0, added };
+  });
 }

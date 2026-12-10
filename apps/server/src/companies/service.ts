@@ -92,6 +92,9 @@ function where(f: CompanyFilters) {
   return and(...c.filter(Boolean));
 }
 
+/** 10 dez: os mesmos filtros da lista, para a campanha de marcações do comercial (sem pesquisa vazia, ordenação nem páginas). */
+export const companyListCond = (f: CompanyFilters) => where(f);
+
 export async function listCompanies(db: Db, f: CompanyFilters, scope?: SQL) {
   const w = and(where(f), scope);
   const [{ total }] = (await db.select({ total: sql<number>`count(*)::int` }).from(companies).where(w)) as [{ total: number }];

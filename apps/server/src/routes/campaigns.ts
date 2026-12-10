@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
-import { createCampaign, filtersSchema, listCampaigns, previewCampaign, refreshCampaign, updateCampaign } from "../campaigns/service.js";
+import { createCampaign, createMyCampaign, filtersSchema, listCampaigns, listFiltersSchema, previewCampaign, previewMyCampaign, refreshCampaign, repeatMyCampaign, updateCampaign, updateMyCampaign } from "../campaigns/service.js";
 
 /**
  * Campanhas: trabalhar = as atribuídas; criar, editar, pausar e terminar = Administrador
@@ -29,5 +29,18 @@ export async function campaignRoutes(app: FastifyInstance, opts: { db: Db }) {
     await updateCampaign(db, req.user!, id.parse(req.params).id, b);
     return { ok: true };
   });
+  // 10 dez: campanha de marcações do comercial, criada a partir dos filtros do ecrã Empresas.
+  const seller = { preHandler: requireAuth(db, ["admin", "team_lead", "sales"]) };
+  app.post("/campaigns/mine/preview", seller, async (req) => previewMyCampaign(db, req.user!, z.object({ list: listFiltersSchema }).parse(req.body).list));
+  app.post("/campaigns/mine", seller, async (req) => {
+    const b = z.object({ name: z.string().trim().min(3).max(120), script: z.string().max(10000), list: listFiltersSchema }).parse(req.body);
+    return createMyCampaign(db, req.user!, b);
+  });
+  app.patch("/campaigns/mine/:id", seller, async (req) => {
+    const b = z.object({ name: z.string().trim().min(3).max(120).optional(), script: z.string().max(10000).optional(), status: z.literal("ended").optional() }).parse(req.body);
+    await updateMyCampaign(db, req.user!, id.parse(req.params).id, b);
+    return { ok: true };
+  });
+  app.post("/campaigns/mine/:id/repeat", seller, async (req) => repeatMyCampaign(db, req.user!, id.parse(req.params).id));
   app.post("/campaigns/:id/refresh", admin, async (req) => refreshCampaign(db, req.user!, id.parse(req.params).id, z.object({ take: z.boolean().optional() }).parse(req.body ?? {}).take ?? false));
 }

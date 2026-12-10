@@ -30,13 +30,14 @@ export function Campaigns() {
       </div>
       {notice && <p role="status" style={{ margin: 0, padding: "10px 14px", borderRadius: 10, background: c.okSoft, color: c.ok, fontSize: 14, fontWeight: 600 }}>{notice}</p>}
       <ErrorText>{error}</ErrorText>
-      {list && list.length > 0 && <Assignments campaigns={list} onError={setError} />}
+      {list && list.length > 0 && <Assignments campaigns={list.filter((k) => !k.filters.personal)} onError={setError} />}
       {list?.length === 0 && <p style={{ ...card, margin: 0, padding: 24, textAlign: "center", color: c.muted }}>Ainda não há campanhas.</p>}
       {list?.map((k) => (
         <article key={k.id} style={{ ...card, padding: "14px 18px", display: "flex", flexDirection: "column", gap: 10, opacity: k.status === "ended" ? 0.6 : 1 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <b style={{ fontSize: 15 }}>{k.name}</b>
             <Chip tone={STATUS[k.status][1]}>{STATUS[k.status][0]}</Chip>
+            {k.filters.personal && <Chip tone="brand">Marcações de {k.members[0]?.name ?? "comercial"}</Chip>}
             <span style={{ fontSize: 12, color: c.muted }}>{MODE[k.mode]} · {k.dialMode === "preview" ? "Preview" : "Power"}</span>
             <span style={{ flex: 1 }} />
             {k.status !== "ended" && <>

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatPhone, renderScript, spokenName } from "@basecom/shared";
 import { api, INCOMING_DISMISS, INCOMING_EVENT, OPEN_SCRIPT_EVENT, pendingScript, type Campaign, type Catalogs, type ClientWork, type DialerEntry, type ResultInput, type User } from "../api";
-import { btn, btnDark, btnLink, c, card, Chip, ErrorText, fmtDate, fmtEur, foundedAgo, input, dialOnComputer, nameCase, sectionLabel, TOPBAR_STATES_ID } from "../ui";
+import { btn, btnDark, btnLink, c, card, Chip, ErrorText, fmtDate, fmtEur, fmtInt, foundedAgo, input, dialOnComputer, nameCase, sectionLabel, TOPBAR_STATES_ID } from "../ui";
 import { GROUPS, ResultPanel, type Group } from "./ResultPanel";
 import { WorkStates } from "./WorkState";
 import { PhoneDialog, useCallEnd, usePhone } from "./Phone";
@@ -11,6 +11,7 @@ import { createPortal } from "react-dom";
 import { DatePicker } from "./DatePicker";
 import { overlay } from "../overlay";
 import { FieldMeetingDialog } from "./FieldMeeting";
+import { MyCampaignDialog } from "./MyCampaign";
 
 /** «review»: chamada terminada, a rever o script antes de voltar ao resultado (o tempo e o que já escreveu mantêm-se). */
 type Phase = "idle" | "loading" | "ready" | "calling" | "result" | "review" | "countdown" | "empty";
@@ -27,6 +28,9 @@ const mmss = (s: number) => `${String(Math.floor(s / 60)).padStart(2, "0")}:${St
 export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceived }: { me: User; onOpenCompany: (id: string) => void; active?: boolean; onShow?: () => void; onReceived?: () => void }) {
   const [cat, setCat] = useState<Catalogs | null>(null);
   const [list, setList] = useState<Campaign[]>([]);
+  const [editMine, setEditMine] = useState(false);
+  const [notice, setNotice] = useState("");
+  useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(""), 6000); return () => clearTimeout(t); }, [notice]);
   const isAdmin = me.role === "admin";
   // O comercial não escolhe a campanha: trabalha na que o Administrador decidiu. O Administrador escolhe (trabalha todas).
   const [campaignId, setCampaignId] = useState<string>(() => { if (!isAdmin) return ""; try { return localStorage.getItem("bc_campaign") ?? ""; } catch { return ""; } });
@@ -135,7 +139,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
   const toggleMute = () => api.phoneMute(!muted).then((r) => setMuted(r.on)).catch((e) => setError((e as Error).message));
   useEffect(() => { setMuted(false); }, [callId]);
 
-  const loadCampaigns = () => api.campaigns().then((l) => setList(l.filter((k) => k.status === "active" && (me.role === "admin" || k.members.some((m) => m.id === me.id))))).catch((e) => setError(e.message));
+  const loadCampaigns = () => api.campaigns().then((l) => setList(l.filter((k) => k.status === "active" && (k.filters.personal ? k.filters.personal === me.id : me.role === "admin" || k.members.some((m) => m.id === me.id))))).catch((e) => setError(e.message));
   useEffect(() => {
     api.catalogs().then(setCat).catch((e) => setError(e.message)); loadCampaigns();
     if (!isAdmin) api.myCampaign().then((id) => setCampaignId(id ?? "")).catch((e) => setError(e.message));
@@ -295,14 +299,22 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
         <select aria-label="Campanha" value={campaignId} onChange={(e) => { if (cur && phase === "ready") api.dialerRelease(cur.entry.id).catch(() => undefined); if (campaignId) api.setWorkState("switch").catch(() => undefined); setCampaignId(e.target.value); }}
           disabled={phase === "calling" || phase === "result"} style={{ ...input, height: 34, borderRadius: 999, padding: "0 12px", fontSize: 14, fontWeight: 700 }}>
           {!campaignId && <option value="">A carregar…</option>}
-          {list.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+          {list.filter((k) => !k.filters.personal).map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}
+          {list.some((k) => k.filters.personal) && <optgroup label="As minhas marcações">{list.filter((k) => k.filters.personal).map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</optgroup>}
         </select>
+        {campaign?.filters.personal && phase !== "calling" && phase !== "result" && <>
+          <button style={{ ...btn, height: 32, fontSize: 13 }} title="Voltam as que não atenderam e entram as novas que cumprem os filtros"
+            onClick={() => api.repeatMyCampaign(campaign.id).then((r) => { setNotice(`«${campaign.name}»: ${fmtInt(r.back)} de volta e ${fmtInt(r.added)} nova${r.added === 1 ? "" : "s"}.`); loadCampaigns(); if (phase === "empty" || phase === "idle") load(false); }).catch((e) => setError(e.message))}>Repetir</button>
+          <button style={{ ...btn, height: 32, fontSize: 13 }} onClick={() => setEditMine(true)}>Editar</button>
+        </>}
+        {editMine && campaign && <MyCampaignDialog campaign={campaign} onClose={() => setEditMine(false)} onDone={(msg) => { setEditMine(false); setNotice(msg); loadCampaigns(); }} />}
         {campaign && <span style={{ fontSize: 13, color: c.muted }}>{campaign.dialMode === "preview" ? "Preview" : "Power Dialer"} · {count} feitas nesta sessão · {campaign.ready} prontas de {campaign.pending}</span>}
         {onReceived && <button onClick={onReceived} style={{ ...btnLink, fontSize: 13 }}>Registo de chamadas</button>}
         <span style={{ flex: 1 }} />
         {/* Design v2: o seletor de estado fica na barra de topo (o Ligar põe lá o seu, ligado à chamada). */}
         {active && topSlot && createPortal(<WorkStates key={wsKey} role={me.role} disabled={phase === "calling" || phase === "result" || phase === "review"} onChange={(d) => { setWorking(d.state === null || d.state === "working" || d.state === "switch"); setClient(d.client); }} />, topSlot)}
       </header>
+      {notice && <p role="status" style={{ margin: 0, padding: "8px 12px", borderRadius: 10, background: c.okSoft, color: c.ok, fontSize: 13.5, fontWeight: 600 }}>{notice}</p>}
       <ErrorText>{error}</ErrorText>
       {/* Dúvida (recebida aberta a meio de uma chamada feita): pergunta com quem está a falar. */}
       {/* 24 nov: se o número que entrou é da empresa do script, é a mesma conversa: não pergunta. */}

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, type CompanyFilters, type CompanyKpis, type CompanyRow, type FilterOptions, type User } from "../api";
 import { btn, btnDark, c, card, Chip, ErrorText, euroTyping, fmtEur, fmtInt, input, Kpi, MultiDropdown, nameCase, PageHeader, parseEuroText, td, th } from "../ui";
 import { NewCompanyDialog } from "./NewCompany";
+import { MyCampaignDialog } from "./MyCampaign";
 import { DeleteDialog, ScheduledDialog, TransferDialog } from "./Wallet";
 
 const PAGE = 50;
@@ -22,7 +23,7 @@ export function Companies({ me, onOpen, onImport, preset }: { me: User; onOpen: 
   const [error, setError] = useState("");
   const isAdmin = me.role === "admin";
   const [picked, setPicked] = useState<Set<string>>(new Set());
-  const [dialog, setDialog] = useState<"transfer" | "scheduled" | "delete" | "new" | null>(null);
+  const [dialog, setDialog] = useState<"transfer" | "scheduled" | "delete" | "new" | "campaign" | null>(null);
   const [notice, setNotice] = useState("");
   const [reload, setReload] = useState(0);
 
@@ -58,6 +59,7 @@ export function Companies({ me, onOpen, onImport, preset }: { me: User; onOpen: 
         actions={<>
           {isAdmin && !preset && <button style={btn} onClick={() => setDialog("scheduled")}>Transferências agendadas</button>}
           {isAdmin && !preset && <button style={btn} onClick={onImport} title="Só o Administrador">Importar ficheiro</button>}
+          {me.role !== "lead_loader" && <button style={btn} onClick={() => setDialog("campaign")} title="Cria uma campanha sua com os filtros escolhidos; fica guardada no Ligar">Criar campanha de marcações</button>}
           <button style={btnDark} onClick={() => setDialog("new")}>Nova empresa</button>
         </>} />
       {notice && <p role="status" style={{ margin: 0, padding: "10px 14px", borderRadius: 10, background: c.okSoft, color: c.ok, fontSize: 14, fontWeight: 600 }}>{notice}</p>}
@@ -77,6 +79,7 @@ export function Companies({ me, onOpen, onImport, preset }: { me: User; onOpen: 
         onDone={(msg) => { setDialog(null); setPicked(new Set()); setNotice(msg); setReload((x) => x + 1); api.companyKpis().then(setKpis).catch(() => undefined); }} />}
       {dialog === "new" && <NewCompanyDialog onClose={() => setDialog(null)}
         onOpen={(id, existed) => { setDialog(null); setNotice(existed ? "Este NIF já existia no CRM: abrimos a ficha da empresa que já existe." : "Empresa criada."); setReload((x) => x + 1); onOpen(id); }} />}
+      {dialog === "campaign" && <MyCampaignDialog filters={f} onClose={() => setDialog(null)} onDone={(msg) => { setDialog(null); setNotice(msg); }} />}
       {dialog === "scheduled" && <ScheduledDialog onClose={() => setDialog(null)} onChange={() => setReload((x) => x + 1)} />}
 
       <div style={{ display: "flex", gap: 12 }}>

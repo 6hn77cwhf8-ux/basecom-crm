@@ -4,7 +4,7 @@ import { createDb } from "../db/client.js";
 import { calls, campaignEntries, campaigns, companies, companyContacts, opportunities, saleLines, sales, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createCompany } from "../companies/create.js";
-import { createCampaign, listCampaigns, previewCampaign, refillActiveCampaigns, refreshCampaign, updateCampaign } from "./service.js";
+import { createCampaign, createMyCampaign, listCampaigns, previewCampaign, previewMyCampaign, refillActiveCampaigns, refreshCampaign, repeatMyCampaign, updateCampaign, updateMyCampaign } from "./service.js";
 
 const url = process.env.DATABASE_URL;
 
@@ -40,7 +40,7 @@ describe.skipIf(!url)("campanhas: que empresas entram", () => {
     await db.delete(campaigns).where(inArray(campaigns.id, created));
     await db.delete(calls).where(inArray(calls.companyId, Object.values(co)));
     await db.delete(companies).where(inArray(companies.id, Object.values(co)));
-    await db.execute(sql`delete from audit_log where user_id = ${admin.id}`);
+    await db.execute(sql`delete from audit_log where user_id in (${admin.id}, ${ana.id}, ${bia.id})`);
     await db.delete(users).where(inArray(users.id, [admin.id, ana.id, bia.id]));
     await pool.end();
   });
@@ -180,5 +180,43 @@ describe.skipIf(!url)("campanhas: que empresas entram", () => {
     await refillActiveCampaigns(db);
     const again = await db.select().from(campaignEntries).where(eq(campaignEntries.campaignId, id));
     expect(again.map((x) => x.status)).toEqual(["removed"]);
+  });
+
+  it("campanha de marcações do comercial: filtros do ecrã Empresas, carteira, partilha e «Repetir» (10/12/2026)", async () => {
+    const d = `${district} M`;
+    await company("m_livre", { district: d, municipality: "Braga" });
+    await company("m_ana", { district: d, municipality: "Braga", ownerId: ana.id });
+    await company("m_bia", { district: d, municipality: "Braga", ownerId: bia.id });
+    await company("m_fora", { district: d, municipality: "Guimarães" });
+    const list = { district: [d], municipality: ["Braga"] };
+    // Carteira dela + sem carteira; nunca a da colega.
+    expect(await previewMyCampaign(db, toPublic(ana), list)).toMatchObject({ matching: 3, total: 2, other_wallet: 1 });
+
+    // Partilha: uma empresa já atendida noutra campanha ativa também entra na de marcações.
+    const adm = await createCampaign(db, toPublic(admin), { name: `Empresa ${tag}`, mode: "new", script: "", filters: { districts: [d] }, memberIds: [ana.id] });
+    created.push(adm.id);
+    await db.insert(calls).values({ companyId: co.m_livre!, userId: ana.id, source: "new", savedAt: new Date(), effect: "call_later", outcomeId: "call_later" });
+    const mine = await createMyCampaign(db, toPublic(ana), { name: `Segunda ${tag}`, script: "Bom dia", list });
+    created.push(mine.id);
+    expect(mine.added).toBe(2);
+    expect((await listCampaigns(db, toPublic(bia))).some((k) => (k as { id: string }).id === mine.id)).toBe(false);
+    // A colega não mexe na campanha da Ana.
+    await expect(repeatMyCampaign(db, toPublic(bia), mine.id)).rejects.toThrow("Campanha não encontrada");
+
+    // Semana seguinte: a que não atendeu volta; a que teve resultado fica de fora; entra uma nova.
+    const e = await db.select().from(campaignEntries).where(eq(campaignEntries.campaignId, mine.id));
+    await db.update(campaignEntries).set({ status: "exhausted", attempts: 3 }).where(eq(campaignEntries.id, e.find((x) => x.companyId === co.m_livre)!.id));
+    await db.update(campaignEntries).set({ status: "done", lastOutcome: "meeting" }).where(eq(campaignEntries.id, e.find((x) => x.companyId === co.m_ana)!.id));
+    await company("m_nova", { district: d, municipality: "Braga" });
+    expect(await repeatMyCampaign(db, toPublic(ana), mine.id)).toEqual({ back: 1, added: 1 });
+    const after = Object.fromEntries((await db.select().from(campaignEntries).where(eq(campaignEntries.campaignId, mine.id))).map((x) => [x.companyId, x]));
+    expect(after[co.m_livre!]).toMatchObject({ status: "pending", attempts: 0 });
+    expect(after[co.m_ana!]!.status).toBe("done");
+    expect(after[co.m_nova!]!.status).toBe("pending");
+
+    // Apagar liberta as pendentes.
+    await updateMyCampaign(db, toPublic(ana), mine.id, { status: "ended" });
+    const end = await db.select().from(campaignEntries).where(eq(campaignEntries.campaignId, mine.id));
+    expect(end.filter((x) => x.status === "pending").length).toBe(0);
   });
 });
