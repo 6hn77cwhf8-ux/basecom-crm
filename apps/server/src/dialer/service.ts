@@ -706,10 +706,10 @@ export async function recontactCampaign(db: Db, byUserId: string) {
  * 10/12/2026 (corre ao arrancar e de 10 em 10 minutos): as empresas cujo recontacto chegou entram na fila «Recontactos».
  * Sem telefone válido, bloqueadas, encerradas ou ainda «Insatisfeito NOS» não entram. As de carteira ficam para o dono.
  */
-export async function enqueueRecontacts(db: Db) {
+export async function enqueueRecontacts(db: Db, byUserId?: string) {
   const due = (await db.execute(sql`select count(*)::int as n from companies where recontact_at <= current_date`)).rows[0] as { n: number };
   if (!due.n) return 0;
-  const admin = (await db.execute(sql`select id from users where role = 'admin' order by created_at limit 1`)).rows[0] as { id: string } | undefined;
+  const admin = byUserId ? { id: byUserId } : (await db.execute(sql`select id from users where role = 'admin' and active order by created_at limit 1`)).rows[0] as { id: string } | undefined;
   if (!admin) return 0;
   const kId = await recontactCampaign(db, admin.id);
   const r = await db.execute(sql`insert into campaign_entries (campaign_id, company_id, assigned_to)

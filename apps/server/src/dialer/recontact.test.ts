@@ -44,7 +44,7 @@ describe.skipIf(!url)("10 dez: Recontactos — chegou o prazo de uma recusa, ent
     const due = await company(1, "2026-01-05", ana.id);
     const future = await company(2, "2099-01-04", ana.id);
     const noPhone = await company(3, "2026-01-05", ana.id, false);
-    expect(await enqueueRecontacts(db)).toBeGreaterThanOrEqual(1);
+    expect(await enqueueRecontacts(db, admin.id)).toBeGreaterThanOrEqual(1);
     const entries = await db.select().from(campaignEntries).where(inArray(campaignEntries.companyId, [due, future, noPhone]));
     expect(entries.map((e) => e.companyId)).toEqual([due]);
     expect(entries[0]!.assignedTo).toBe(ana.id);
@@ -53,7 +53,7 @@ describe.skipIf(!url)("10 dez: Recontactos — chegou o prazo de uma recusa, ent
     expect((await db.query.companies.findFirst({ where: eq(companies.id, future) }))!.recontactAt).toBe("2099-01-04");
     // Correr de novo não duplica.
     await db.update(companies).set({ recontactAt: "2026-01-05" }).where(eq(companies.id, due));
-    await enqueueRecontacts(db);
+    await enqueueRecontacts(db, admin.id);
     expect((await db.select().from(campaignEntries).where(eq(campaignEntries.companyId, due))).length).toBe(1);
 
     // A Bia (não é dona) não a recebe; a Ana recebe-a primeiro, com o aviso.
