@@ -32,7 +32,9 @@ describe.skipIf(!url)("10 dez: Recontactos — chegou o prazo de uma recusa, ent
   afterAll(async () => {
     await db.delete(campaigns).where(eq(campaigns.id, kA));
     await db.delete(companies).where(inArray(companies.id, coIds));
-    await db.execute(sql`update campaigns set created_by = (select id from users where role = 'admin' and id <> ${admin.id}::uuid order by created_at limit 1) where created_by = ${admin.id}::uuid and filters->>'system' = 'recontact'`);
+    // A fila automática pode ter nascido com este Administrador de teste: passa para outro ou, se não houver (base vazia), apaga-se.
+    await db.execute(sql`update campaigns set created_by = (select id from users where role = 'admin' and id <> ${admin.id}::uuid order by created_at limit 1) where created_by = ${admin.id}::uuid and filters->>'system' = 'recontact' and exists (select 1 from users where role = 'admin' and id <> ${admin.id}::uuid)`);
+    await db.execute(sql`delete from campaigns where created_by = ${admin.id}::uuid and filters->>'system' = 'recontact'`);
     await db.execute(sql`delete from audit_log where user_id in ${[admin.id, ana.id, bia.id]}`);
     await db.delete(users).where(inArray(users.id, [admin.id, ana.id, bia.id]));
     await pool.end();
