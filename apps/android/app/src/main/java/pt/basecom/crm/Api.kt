@@ -53,6 +53,14 @@ class Api(private val ctx: Context) {
         return userName ?: ""
     }
 
+    /** 11/12/2026: emparelhar com email + palavra-passe + código 2FA (alternativa ao código do CRM). */
+    fun pairLogin(email: String, password: String, code: String, model: String): String {
+        val r = request("POST", "/device/login", JSONObject().put("email", email).put("password", password).put("code", code).put("model", model))
+        token = r.getString("token")
+        userName = r.optString("userName")
+        return userName ?: ""
+    }
+
     /** Espera até 25 s por uma chamada a fazer. */
     fun next(): JSONObject? {
         val r = request("GET", "/device/next", timeoutMs = 40_000)

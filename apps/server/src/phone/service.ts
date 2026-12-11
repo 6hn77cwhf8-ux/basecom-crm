@@ -3,7 +3,7 @@ import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import { normalizePhone } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { auditLog, calls, companyContacts, companyNotes, devices, incomingCalls, pairingCodes, phoneCommands, users } from "../db/schema.js";
-import { AuthError, type PublicUser } from "../auth/service.js";
+import { AuthError, checkTotp, login, logout, type PublicUser } from "../auth/service.js";
 import { hashToken, newToken } from "../auth/crypto.js";
 import { visibleUserIds } from "../teams/service.js";
 
@@ -34,14 +34,30 @@ export async function createPairingCode(db: Db, user: PublicUser) {
 export async function pairDevice(db: Db, code: string, model: string | undefined) {
   const pc = await db.query.pairingCodes.findFirst({ where: and(eq(pairingCodes.code, code), isNull(pairingCodes.usedAt), gt(pairingCodes.expiresAt, new Date())) });
   if (!pc) throw new AuthError(400, "Código inválido ou expirado. Gere um novo no CRM.");
+  await db.update(pairingCodes).set({ usedAt: new Date() }).where(eq(pairingCodes.code, code));
+  return issueDevice(db, pc.userId, model, "código do CRM");
+}
+
+/**
+ * 11/12/2026: emparelhar também com email + palavra-passe + código 2FA (decisão do Leonardo: «as duas formas»).
+ * Usa as mesmas regras da entrada no CRM (bloqueio por tentativas, 2FA obrigatória); não abre sessão no CRM.
+ */
+export async function pairWithLogin(db: Db, key: string, email: string, password: string, code: string, model: string | undefined) {
+  const r = await login(db, key, email, password);
+  if (r.step === "done") { await logout(db, r.token); throw new AuthError(403, "Este perfil não usa a app do telemóvel."); }
+  if (r.step === "enroll") throw new AuthError(400, "Ainda não tem a 2FA ativa. Entre primeiro no CRM no computador para a ativar.");
+  const user = await checkTotp(db, key, r.challengeToken, code);
+  return issueDevice(db, user.id, model, "email e palavra-passe");
+}
+
+async function issueDevice(db: Db, userId: string, model: string | undefined, how: string) {
   const { token, hash } = newToken();
   await db.transaction(async (tx) => {
-    await tx.update(pairingCodes).set({ usedAt: new Date() }).where(eq(pairingCodes.code, code));
-    await tx.update(devices).set({ revokedAt: new Date() }).where(and(eq(devices.userId, pc.userId), isNull(devices.revokedAt)));
-    await tx.insert(devices).values({ userId: pc.userId, model: model?.slice(0, 80) ?? null, tokenHash: hash, lastSeenAt: new Date() });
-    await tx.insert(auditLog).values({ userId: pc.userId, action: "telemovel_emparelhado", entity: "user", entityId: pc.userId, details: model ?? "" });
+    await tx.update(devices).set({ revokedAt: new Date() }).where(and(eq(devices.userId, userId), isNull(devices.revokedAt)));
+    await tx.insert(devices).values({ userId, model: model?.slice(0, 80) ?? null, tokenHash: hash, lastSeenAt: new Date() });
+    await tx.insert(auditLog).values({ userId, action: "telemovel_emparelhado", entity: "user", entityId: userId, details: `${model ?? ""} · ${how}` });
   });
-  const u = (await db.query.users.findFirst({ where: eq(users.id, pc.userId) }))!;
+  const u = (await db.query.users.findFirst({ where: eq(users.id, userId) }))!;
   return { token, userName: u.name };
 }
 

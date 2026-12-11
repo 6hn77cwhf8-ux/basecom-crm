@@ -56,7 +56,7 @@ export function buildApp(deps: { db: Db; encryptionKey: string; logger?: boolean
   app.register(walletRoutes, { db: deps.db });
   app.register(notificationRoutes, { db: deps.db });
   app.register(teamRoutes, { db: deps.db });
-  app.register(phoneRoutes, { db: deps.db });
+  app.register(phoneRoutes, { db: deps.db, encryptionKey: deps.encryptionKey });
   app.register(timeRoutes, { db: deps.db });
   app.register(messageRoutes, { db: deps.db });
   app.register(salesRoutes, { db: deps.db });

@@ -3,11 +3,11 @@ import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
 import { deviceAgenda, deviceCallTask, deviceCloseTask } from "../phone/device-agenda.js";
-import { callLog, commandStatus, queueAnswer, callStatus, createPairingCode, deviceEvent, deviceFromToken, latestIncoming, missedCount, myDevice, nextCommand, pairDevice, queueMute, receivedList, unpairDevice } from "../phone/service.js";
+import { callLog, commandStatus, queueAnswer, callStatus, createPairingCode, deviceEvent, deviceFromToken, latestIncoming, missedCount, myDevice, nextCommand, pairDevice, pairWithLogin, queueMute, receivedList, unpairDevice } from "../phone/service.js";
 
 /** Telefonia: rotas do CRM (sessão do utilizador) e da app Android (token do telemóvel, cabeçalho «Authorization: Device …»). */
-export async function phoneRoutes(app: FastifyInstance, opts: { db: Db }) {
-  const { db } = opts;
+export async function phoneRoutes(app: FastifyInstance, opts: { db: Db; encryptionKey: string }) {
+  const { db, encryptionKey } = opts;
   const any = { preHandler: requireAuth(db) };
   const deviceToken = (req: FastifyRequest) => String(req.headers.authorization ?? "").replace(/^Device\s+/i, "") || undefined;
 
@@ -31,6 +31,11 @@ export async function phoneRoutes(app: FastifyInstance, opts: { db: Db }) {
   app.post("/device/pair", async (req) => {
     const b = z.object({ code: z.string().regex(/^\d{6}$/), model: z.string().max(80).optional() }).parse(req.body);
     return pairDevice(db, b.code, b.model);
+  });
+  // 11/12/2026: alternativa ao código — email, palavra-passe e código 2FA.
+  app.post("/device/login", async (req) => {
+    const b = z.object({ email: z.string().email(), password: z.string().min(1), code: z.string().regex(/^\d{6}$/), model: z.string().max(80).optional() }).parse(req.body);
+    return pairWithLogin(db, encryptionKey, b.email, b.password, b.code, b.model);
   });
   app.get("/device/next", async (req) => {
     const d = await deviceFromToken(db, deviceToken(req));

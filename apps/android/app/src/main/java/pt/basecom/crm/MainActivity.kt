@@ -36,6 +36,10 @@ class MainActivity : Activity() {
     private lateinit var codeInput: EditText
     private lateinit var serverInput: EditText
     private lateinit var pairCard: LinearLayout
+    private lateinit var loginBox: LinearLayout
+    private lateinit var emailInput: EditText
+    private lateinit var passInput: EditText
+    private lateinit var totpInput: EditText
     private lateinit var updateCard: LinearLayout
     private lateinit var updateText: TextView
     private lateinit var agendaBtn: Button
@@ -136,6 +140,24 @@ class MainActivity : Activity() {
         pairCard.addView(codeInput, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         pairCard.gap(10)
         pairCard.addView(button("Emparelhar", true) { pair() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        // 11/12/2026: em alternativa, email + palavra-passe + código do Microsoft Authenticator.
+        pairCard.gap(6)
+        val field = { h: String, type: Int -> EditText(this).apply { hint = h; inputType = type; textSize = 16f; background = rounded(surface, 12, line); setPadding(dp(12), dp(12), dp(12), dp(12)) } }
+        loginBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.GONE }
+        emailInput = field("Email", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+        passInput = field("Palavra-passe", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        totpInput = field("Código 2FA (Microsoft Authenticator)", InputType.TYPE_CLASS_NUMBER)
+        for (v in listOf(emailInput, passInput, totpInput)) { loginBox.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT)); loginBox.gap(8) }
+        loginBox.addView(button("Entrar e emparelhar", true) { pairLogin() }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        val toggle = button("Ou entrar com email e palavra-passe", false) {}
+        toggle.setOnClickListener {
+            val show = loginBox.visibility != View.VISIBLE
+            loginBox.visibility = if (show) View.VISIBLE else View.GONE
+            toggle.text = if (show) "Usar o código do CRM" else "Ou entrar com email e palavra-passe"
+        }
+        pairCard.addView(toggle, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
+        pairCard.gap(6)
+        pairCard.addView(loginBox, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         root.addView(pairCard)
         root.gap(12)
 
@@ -210,6 +232,21 @@ class MainActivity : Activity() {
             val err = try { api.pair(code, "${Build.MANUFACTURER} ${Build.MODEL}"); null } catch (e: Exception) { e.message }
             runOnUiThread {
                 codeInput.setText("")
+                if (err != null) setStatus(red, "Não foi possível emparelhar", err) else { refresh(); if (missingPerms().isNotEmpty()) requestPermissions(perms, 1) }
+            }
+        }.start()
+    }
+
+    private fun pairLogin() {
+        val email = emailInput.text.toString().trim(); val pass = passInput.text.toString(); val code = totpInput.text.toString().trim()
+        if (email.isEmpty() || pass.isEmpty()) { setStatus(red, "Faltam dados", "Escreva o email e a palavra-passe do CRM."); return }
+        if (!Regex("^\\d{6}$").matches(code)) { setStatus(red, "Código inválido", "O código 2FA tem 6 algarismos (Microsoft Authenticator)."); return }
+        api.server = serverInput.text.toString().ifBlank { "https://crm.basecom.pt" }
+        setStatus(orange, "A emparelhar…", "")
+        Thread {
+            val err = try { api.pairLogin(email, pass, code, "${Build.MANUFACTURER} ${Build.MODEL}"); null } catch (e: Exception) { e.message }
+            runOnUiThread {
+                passInput.setText(""); totpInput.setText("")
                 if (err != null) setStatus(red, "Não foi possível emparelhar", err) else { refresh(); if (missingPerms().isNotEmpty()) requestPermissions(perms, 1) }
             }
         }.start()

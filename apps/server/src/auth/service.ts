@@ -69,6 +69,11 @@ export async function login(db: Db, key: string, email: string, password: string
 }
 
 export async function confirmTotp(db: Db, key: string, challengeToken: string, code: string, device?: string) {
+  return openSession(db, await checkTotp(db, key, challengeToken, code), device);
+}
+
+/** Valida o código 2FA de um pedido de entrada, sem abrir sessão (usado também no emparelhamento do telemóvel). */
+export async function checkTotp(db: Db, key: string, challengeToken: string, code: string) {
   const ch = await db.query.authChallenges.findFirst({
     where: and(eq(authChallenges.tokenHash, hashToken(challengeToken)), isNull(authChallenges.usedAt), gt(authChallenges.expiresAt, new Date())),
   });
@@ -88,7 +93,7 @@ export async function confirmTotp(db: Db, key: string, challengeToken: string, c
     await db.update(users).set({ totpSecretEnc: ch.pendingTotpSecretEnc, totpEnabled: true }).where(eq(users.id, user.id));
     await audit(db, user.id, "2fa_ativada");
   }
-  return openSession(db, user, device);
+  return user;
 }
 
 export async function userForToken(db: Db, token: string): Promise<PublicUser | null> {
