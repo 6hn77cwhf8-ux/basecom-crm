@@ -4,6 +4,9 @@ import { users } from "../db/schema.js";
 import { AuthError, toPublic } from "../auth/service.js";
 import { getSetting } from "../settings.js";
 import { callFromTask, closeTask } from "../agenda/service.js";
+import { createMeeting, lookupNif } from "../meetings/service.js";
+import { assertCanOpenCompany } from "../companies/access.js";
+import type { FieldMeeting } from "../dialer/meeting.js";
 
 /**
  * Agenda na app Android (09/12/2026, maqueta «proposta 2» aprovada pelo Leonardo).
@@ -41,4 +44,31 @@ export async function deviceCallTask(db: Db, userId: string, taskId: string) {
 export async function deviceCloseTask(db: Db, userId: string, taskId: string, note: string) {
   await closeTask(db, await deviceUser(db, userId), taskId, "done", note);
   return { ok: true };
+}
+
+/**
+ * 11/12/2026: o comercial de rua marca reuniões na app, para si (decisão do Leonardo), com o mesmo formulário do computador.
+ */
+async function fieldUser(db: Db, userId: string) {
+  const u = await deviceUser(db, userId);
+  if (!u.fieldSales) throw new AuthError(403, "Só o comercial de rua marca reuniões na app.");
+  return u;
+}
+
+export async function deviceMeetingForm(db: Db, userId: string) {
+  await fieldUser(db, userId);
+  return { statuses: (await getSetting(db, "meetings")).statuses };
+}
+
+export async function deviceNif(db: Db, userId: string, nif: string) {
+  const u = await fieldUser(db, userId);
+  const r = await lookupNif(db, nif);
+  if (r.found) await assertCanOpenCompany(db, u, r.company.id);
+  return r;
+}
+
+export async function deviceCreateMeeting(db: Db, userId: string, companyId: string, m: FieldMeeting) {
+  const u = await fieldUser(db, userId);
+  await assertCanOpenCompany(db, u, companyId);
+  return createMeeting(db, u, companyId, { ...m, userId: u.id });
 }

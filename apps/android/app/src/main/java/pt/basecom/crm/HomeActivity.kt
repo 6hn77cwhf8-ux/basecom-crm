@@ -33,6 +33,7 @@ import android.widget.Toast
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
+import java.time.ZoneId
 
 /**
  * Agenda na app BASECOM (09/12/2026, maqueta «proposta 2» aprovada pelo Leonardo).
@@ -75,6 +76,17 @@ class HomeActivity : Activity() {
     private var detail: Task? = null
     private var pendingTaskId: String? = null
     private var clientView = false
+    /** 11/12/2026: formulário «Marcar reunião» aberto (comercial de rua, para si). */
+    private var draft: MeetingDraft? = null
+
+    class MeetingDraft {
+        var nif = ""; var companyId: String? = null; var companyName = ""; var decisor = ""; var phone = ""
+        var address = ""; var postalCode = ""; var municipality = ""; var note = ""
+        var date: LocalDate = LocalDate.now(ZoneId.of("Europe/Lisbon")).plusDays(1); var time = "10:00"
+        var mode = "meeting"; var kind = "NN"; var status = ""; var statuses: List<String> = emptyList()
+        var decisors: List<String> = emptyList(); var phones: List<Pair<String, String?>> = emptyList()
+        var saving = false; var msg: String? = null
+    }
 
     // ───────── ajudas de desenho ─────────
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
@@ -151,6 +163,7 @@ class HomeActivity : Activity() {
     override fun onBackPressed() {
         when {
             clientView -> { clientView = false; render() }
+            draft != null -> { draft = null; render() }
             detail != null -> { detail = null; render() }
             tab != "hoje" -> { tab = "hoje"; render() }
             else -> @Suppress("DEPRECATION") super.onBackPressed()
@@ -191,13 +204,14 @@ class HomeActivity : Activity() {
         if (clientView && ct == null) clientView = false
         val v = when {
             clientView && ct != null -> clientScreen(ct)
+            draft != null -> meetingScreen(draft!!)
             detail != null -> detailScreen(detail!!)
             tab == "cal" -> calendarScreen()
             tab == "mais" -> moreScreen()
             else -> todayScreen()
         }
         content.addView(v, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        nav.visibility = if (clientView) View.GONE else View.VISIBLE
+        nav.visibility = if (clientView || draft != null) View.GONE else View.VISIBLE
         window.statusBarColor = if (clientView) ink else Color.WHITE
         window.decorView.systemUiVisibility = if (clientView) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
         renderNav()
@@ -234,6 +248,7 @@ class HomeActivity : Activity() {
         val first = (d?.userName ?: api.userName ?: "").trim().split(" ").firstOrNull() ?: ""
         val hi = when { n.hour < 12 -> "Bom dia"; n.hour < 20 -> "Boa tarde"; else -> "Boa noite" }
         col.addView(text(if (first.isNotBlank()) "$hi, $first" else hi, 26f, ink, true).apply { setPadding(0, dp(2), 0, dp(10)) })
+        if (d?.fieldSales == true) { col.full(action("+ Marcar reunião", primary = true) { openMeetingForm() }); col.gap(12) }
         clientTask()?.let { ct ->
             col.full(banner("Em cliente: ${ct.company} · ${clock(elapsedMs())} — toque para abrir", ink, soft).apply { setOnClickListener { clientView = true; render() } })
             col.gap(10)
@@ -356,6 +371,7 @@ class HomeActivity : Activity() {
             else -> "${cap(months[anchor.monthValue - 1])} ${anchor.year}"
         }
         top.addView(text(title, if (calView == "dia") 18f else 20f, ink, true), weight())
+        if (data?.fieldSales == true) top.addView(link("+ Reunião") { openMeetingForm(anchor) })
         top.addView(link("Hoje") { anchor = today(); render() })
         top.addView(link("‹") { shift(-1) })
         top.addView(link("›") { shift(1) })
@@ -747,6 +763,174 @@ class HomeActivity : Activity() {
     }
 
     // ───────── Mais › Definições ─────────
+    // ───────── Marcar reunião (11/12/2026) ─────────
+    private fun openMeetingForm(day: LocalDate? = null) {
+        val m = MeetingDraft()
+        if (day != null && !day.isBefore(today())) m.date = day
+        draft = m; render()
+        Thread {
+            try {
+                val r = api.meetingForm()
+                val list = r.optJSONArray("statuses")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+                runOnUiThread { if (draft === m) { m.statuses = list; m.status = list.getOrNull(1) ?: list.firstOrNull() ?: ""; render() } }
+            } catch (e: Exception) { runOnUiThread { if (draft === m) { m.msg = e.message ?: "Sem ligação ao CRM."; render() } } }
+        }.start()
+    }
+
+    private fun lookupNif(m: MeetingDraft) {
+        val nif = m.nif.filter { it.isDigit() }
+        if (nif.length != 9) { m.msg = "O NIF tem 9 algarismos."; render(); return }
+        m.msg = "A procurar…"; render()
+        Thread {
+            try {
+                val r = api.meetingNif(nif)
+                runOnUiThread {
+                    if (!r.optBoolean("found")) { m.companyId = null; m.msg = "Não há nenhuma empresa com este NIF no CRM." }
+                    else {
+                        val c = r.getJSONObject("company")
+                        fun s(k: String) = if (c.isNull(k)) "" else c.optString(k)
+                        m.companyId = s("id"); m.companyName = s("name"); m.address = s("address"); m.postalCode = s("postalCode"); m.municipality = s("municipality"); m.kind = s("kind").ifBlank { "NN" }
+                        m.decisors = r.optJSONArray("decisors")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+                        m.phones = r.optJSONArray("phones")?.let { a -> (0 until a.length()).map { val p = a.getJSONObject(it); p.getString("value") to (if (p.isNull("person")) null else p.optString("person")) } } ?: emptyList()
+                        if (m.decisor.isBlank()) m.decisor = m.decisors.firstOrNull() ?: ""
+                        if (m.phone.isBlank()) m.phone = m.phones.firstOrNull()?.first ?: ""
+                        m.msg = null
+                    }
+                    render()
+                }
+            } catch (e: Exception) { runOnUiThread { m.msg = e.message ?: "Sem ligação ao CRM."; render() } }
+        }.start()
+    }
+
+    private fun meetingScreen(m: MeetingDraft): View {
+        val col = vbox().apply { setPadding(dp(16), dp(12), dp(16), dp(28)) }
+        val top = hbox()
+        top.addView(text("Marcar reunião", 22f, ink, true), weight())
+        top.addView(link("Cancelar") { draft = null; render() })
+        col.full(top)
+        col.addView(text("Fica na sua Agenda. Tudo pode ser mudado.", 13f, muted))
+        col.gap(10)
+        m.msg?.let { col.full(banner(it, if (it.startsWith("A procurar")) muted else red, if (it.startsWith("A procurar")) surface else Color.parseColor("#FDECEC"))); col.gap(8) }
+
+        fun input(label: String, value: String, type: Int = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, lines: Int = 1, set: (String) -> Unit): EditText {
+            col.addView(text(label, 12f, muted, true).apply { setPadding(0, dp(8), 0, dp(4)) })
+            val e = EditText(this).apply {
+                setText(value); inputType = type; textSize = 16f; setTextColor(ink); minLines = lines
+                if (lines > 1) { inputType = type or InputType.TYPE_TEXT_FLAG_MULTI_LINE; gravity = Gravity.TOP or Gravity.START }
+                background = rounded(surface, 12, line); setPadding(dp(12), dp(10), dp(12), dp(10))
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                    override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                    override fun afterTextChanged(s: Editable?) { set(s?.toString() ?: "") }
+                })
+            }
+            col.full(e); return e
+        }
+        fun chips(items: List<Pair<String, String>>, onPick: (String) -> Unit) {
+            if (items.isEmpty()) return
+            val row = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, 0) }
+            for ((value, label) in items) row.addView(text(label, 13f, orange, true).apply {
+                background = rounded(soft, 10); setPadding(dp(10), dp(7), dp(10), dp(7)); setOnClickListener { onPick(value); render() }
+            }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { bottomMargin = dp(6) })
+            col.addView(row)
+        }
+        fun choice(label: String, options: List<Pair<String, String>>, current: String, set: (String) -> Unit) {
+            col.addView(text(label, 12f, muted, true).apply { setPadding(0, dp(10), 0, dp(4)) })
+            val seg = hbox().apply { background = rounded(surface, 11); setPadding(dp(3), dp(3), dp(3), dp(3)) }
+            for ((id, l) in options) {
+                val on = id == current
+                seg.addView(text(l, 13f, if (on) ink else muted, on).apply {
+                    gravity = Gravity.CENTER; setPadding(dp(4), dp(8), dp(4), dp(8)); if (on) background = rounded(Color.WHITE, 9)
+                    setOnClickListener { set(id); render() }
+                }, weight())
+            }
+            col.full(seg)
+        }
+
+        // NIF
+        col.addView(text("NIF", 12f, muted, true).apply { setPadding(0, dp(4), 0, dp(4)) })
+        val nifRow = hbox()
+        val nifInput = EditText(this).apply {
+            setText(m.nif); inputType = InputType.TYPE_CLASS_NUMBER; textSize = 18f; setTextColor(ink); hint = "9 algarismos"
+            background = rounded(surface, 12, line); setPadding(dp(12), dp(10), dp(12), dp(10))
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) { m.nif = s?.toString() ?: "" }
+            })
+        }
+        nifRow.addView(nifInput, weight())
+        nifRow.addView(action("Procurar", dark = true) { lookupNif(m) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(8) })
+        col.full(nifRow)
+        if (m.companyId == null) {
+            col.gap(16)
+            col.addView(text("Escreva o NIF e carregue em «Procurar» para preencher os dados da empresa.", 14f, muted))
+            return scroll(col)
+        }
+
+        input("Empresa", m.companyName) { m.companyName = it }
+        input("Decisor", m.decisor, InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS) { m.decisor = it }
+        chips(m.decisors.filter { it != m.decisor }.map { it to it }) { m.decisor = it }
+        input("Contacto direto", m.phone, InputType.TYPE_CLASS_PHONE) { m.phone = it }
+        chips(m.phones.filter { it.first != m.phone }.map { it.first to (if (it.second != null) "${it.first} · ${it.second}" else it.first) }) { m.phone = it }
+        input("Morada", m.address) { m.address = it }
+        val pc = hbox()
+        col.addView(text("Código postal · Concelho", 12f, muted, true).apply { setPadding(0, dp(8), 0, dp(4)) })
+        fun small(v: String, h: String, set: (String) -> Unit) = EditText(this).apply {
+            setText(v); hint = h; textSize = 16f; setTextColor(ink); background = rounded(surface, 12, line); setPadding(dp(12), dp(10), dp(12), dp(10))
+            addTextChangedListener(object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+                override fun afterTextChanged(s: Editable?) { set(s?.toString() ?: "") }
+            })
+        }
+        pc.addView(small(m.postalCode, "0000-000") { m.postalCode = it }, weight(1f))
+        pc.addView(small(m.municipality, "Concelho") { m.municipality = it }, weight(1.4f).apply { leftMargin = dp(8) })
+        col.full(pc)
+
+        // Data e hora
+        col.addView(text("Data e hora", 12f, muted, true).apply { setPadding(0, dp(10), 0, dp(4)) })
+        val dt = hbox()
+        dt.addView(action(cap(dayShort(m.date))) {
+            android.app.DatePickerDialog(this, { _, y, mo, d -> m.date = LocalDate.of(y, mo + 1, d); render() }, m.date.year, m.date.monthValue - 1, m.date.dayOfMonth)
+                .apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
+        }, weight(1.6f))
+        dt.addView(action(m.time) {
+            val (h, mi) = m.time.split(":").map { it.toInt() }
+            android.app.TimePickerDialog(this, { _, hh, mm -> m.time = "%02d:%02d".format(hh, mm); render() }, h, mi, true).show()
+        }, weight(1f).apply { leftMargin = dp(8) })
+        col.full(dt)
+
+        choice("Tipo", listOf("meeting" to "Reunião", "call" to "Chamada"), m.mode) { m.mode = it }
+        choice("Tipologia", listOf("NC" to "NC", "NN" to "NN", "FC" to "FC"), m.kind) { m.kind = it }
+        if (m.statuses.isNotEmpty()) {
+            col.addView(text("Estado", 12f, muted, true).apply { setPadding(0, dp(10), 0, dp(4)) })
+            col.full(action(m.status.ifBlank { "Escolher" }) {
+                AlertDialog.Builder(this).setTitle("Estado da reunião").setItems(m.statuses.toTypedArray()) { _, i -> m.status = m.statuses[i]; render() }.show()
+            })
+        }
+        input("Observações", m.note, lines = 3) { m.note = it }
+        col.gap(18)
+        col.full(action(if (m.saving) "A guardar…" else "Guardar reunião", primary = true) { if (!m.saving) saveMeeting(m) })
+        return scroll(col)
+    }
+
+    private fun saveMeeting(m: MeetingDraft) {
+        val id = m.companyId ?: return
+        val at = try { LocalDateTime.of(m.date, java.time.LocalTime.parse(m.time)).atZone(LISBON).toOffsetDateTime().format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME) } catch (_: Exception) { null }
+        if (at == null) { m.msg = "Indique a data e a hora."; render(); return }
+        val body = org.json.JSONObject().put("companyId", id).put("mode", m.mode).put("at", at).put("status", m.status.ifBlank { m.statuses.firstOrNull() ?: "Agendado" })
+            .put("kind", m.kind).put("companyName", m.companyName.trim()).put("decisor", m.decisor.trim()).put("phone", m.phone.trim())
+            .put("address", m.address.trim()).put("postalCode", m.postalCode.trim()).put("municipality", m.municipality.trim()).put("note", m.note.trim())
+        m.saving = true; m.msg = null; render()
+        Thread {
+            try {
+                api.createMeeting(body)
+                runOnUiThread { draft = null; toast("Reunião marcada para ${dayShort(m.date)} às ${m.time}."); load(); render() }
+            } catch (e: Exception) { runOnUiThread { m.saving = false; m.msg = e.message ?: "Não foi possível guardar."; render() } }
+        }.start()
+    }
+
     private fun moreScreen(): View {
         val col = vbox().apply { setPadding(dp(16), dp(14), dp(16), dp(24)) }
         col.addView(text("Definições", 24f, ink, true))

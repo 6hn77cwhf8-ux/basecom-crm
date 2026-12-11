@@ -41,7 +41,7 @@ data class Task(
         }
 }
 
-class AgendaData(val userName: String, val meetingMinutes: Int, val tasks: List<Task>)
+class AgendaData(val userName: String, val meetingMinutes: Int, val tasks: List<Task>, val fieldSales: Boolean = false)
 
 /** Definições da app, guardadas só neste telemóvel (cada comercial escolhe as suas). */
 class Settings(ctx: Context) {
@@ -86,7 +86,7 @@ object Agenda {
                 )
             } catch (_: Exception) { null }
         }
-        return AgendaData(json.optJSONObject("user")?.str("name") ?: "", mm, list.sortedBy { it.due })
+        return AgendaData(json.optJSONObject("user")?.str("name") ?: "", mm, list.sortedBy { it.due }, json.optJSONObject("user")?.optBoolean("fieldSales") ?: false)
     }
 
     fun cached(ctx: Context): AgendaData? = prefs(ctx).getString("agendaJson", null)?.let { try { parse(JSONObject(it)) } catch (_: Exception) { null } }

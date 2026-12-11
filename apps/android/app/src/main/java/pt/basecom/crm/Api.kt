@@ -75,6 +75,11 @@ class Api(private val ctx: Context) {
         Pair(r.getLong("versionCode"), r.optString("versionName"))
     } catch (_: Exception) { null }
 
+    /** 11/12/2026: marcar reunião na app (comercial de rua, para si). */
+    fun meetingForm(): JSONObject = request("GET", "/device/meetings/form")
+    fun meetingNif(nif: String): JSONObject = request("GET", "/device/meetings/nif/" + java.net.URLEncoder.encode(nif, "UTF-8"))
+    fun createMeeting(m: JSONObject): JSONObject = request("POST", "/device/meetings", m)
+
     /** Agenda do comercial emparelhado (09/12/2026). */
     fun agenda(): JSONObject = request("GET", "/device/agenda")
 

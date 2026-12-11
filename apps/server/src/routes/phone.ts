@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
-import { deviceAgenda, deviceCallTask, deviceCloseTask } from "../phone/device-agenda.js";
+import { deviceAgenda, deviceCallTask, deviceCloseTask, deviceCreateMeeting, deviceMeetingForm, deviceNif } from "../phone/device-agenda.js";
 import { callLog, commandStatus, queueAnswer, callStatus, createPairingCode, deviceEvent, deviceFromToken, latestIncoming, missedCount, myDevice, nextCommand, pairDevice, pairWithLogin, queueMute, receivedList, unpairDevice } from "../phone/service.js";
 
 /** Telefonia: rotas do CRM (sessão do utilizador) e da app Android (token do telemóvel, cabeçalho «Authorization: Device …»). */
@@ -63,6 +63,18 @@ export async function phoneRoutes(app: FastifyInstance, opts: { db: Db; encrypti
   app.post("/device/agenda/:id/close", async (req) => {
     const d = await deviceFromToken(db, deviceToken(req));
     return deviceCloseTask(db, d.userId, z.object({ id: z.string().uuid() }).parse(req.params).id, z.object({ note: z.string().max(2000) }).parse(req.body).note);
+  });
+  // 11/12/2026: marcar reunião na app (comercial de rua, para si).
+  const devUser = async (req: FastifyRequest) => (await deviceFromToken(db, deviceToken(req))).userId;
+  app.get("/device/meetings/form", async (req) => deviceMeetingForm(db, await devUser(req)));
+  app.get("/device/meetings/nif/:nif", async (req) => deviceNif(db, await devUser(req), z.object({ nif: z.string().max(20) }).parse(req.params).nif));
+  app.post("/device/meetings", async (req) => {
+    const b = z.object({
+      companyId: z.string().uuid(), mode: z.enum(["meeting", "call"]), at: z.string().datetime({ offset: true }), status: z.string().trim().min(1).max(40), kind: z.enum(["NC", "NN", "FC"]),
+      companyName: z.string().trim().max(200).optional(), decisor: z.string().trim().max(120), phone: z.string().trim().max(40),
+      address: z.string().trim().max(300), postalCode: z.string().trim().max(20).optional(), municipality: z.string().trim().max(80).optional(), note: z.string().max(2000).optional(),
+    }).parse(req.body);
+    return deviceCreateMeeting(db, await devUser(req), b.companyId, b);
   });
   app.get("/device/me", async (req) => {
     const d = await deviceFromToken(db, deviceToken(req));
