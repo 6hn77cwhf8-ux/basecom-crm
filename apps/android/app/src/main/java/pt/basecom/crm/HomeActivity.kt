@@ -208,10 +208,14 @@ class HomeActivity : Activity() {
         for ((id, label, icon) in listOf(Triple("hoje", "Hoje", android.R.drawable.ic_menu_today), Triple("cal", "Calendário", android.R.drawable.ic_menu_month), Triple("mais", "Mais", android.R.drawable.ic_menu_preferences))) {
             val on = tab == id && detail == null
             val c = if (on) orange else muted
+            // 11/12/2026: ícone e palavra centrados um por cima do outro (antes a palavra ficava encostada à esquerda).
             val item = vbox().apply {
-                gravity = Gravity.CENTER
-                addView(ImageView(context).apply { setImageResource(icon); setColorFilter(c) }, LinearLayout.LayoutParams(dp(24), dp(24)))
-                addView(text(label, 11f, c, on))
+                gravity = Gravity.CENTER_HORIZONTAL
+                setPadding(0, dp(2), 0, dp(2))
+                addView(ImageView(context).apply { setImageResource(icon); setColorFilter(c); scaleType = ImageView.ScaleType.FIT_CENTER },
+                    LinearLayout.LayoutParams(dp(24), dp(24)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+                addView(text(label, 11f, c, on).apply { gravity = Gravity.CENTER; textAlignment = View.TEXT_ALIGNMENT_CENTER; maxLines = 1 },
+                    LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = dp(3) })
                 setOnClickListener { tab = id; detail = null; if (id == "cal") anchor = today(); render() }
             }
             nav.addView(item, weight())
