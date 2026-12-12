@@ -72,7 +72,7 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
     const { n } = await call(ana, { outcomeId: "no_answer" });
     let e = await entryOf(n.company.id);
     expect(e.attempts).toBe(1);
-    expect(Math.abs(e.nextAt!.getTime() - Date.now() - 2 * 3600_000)).toBeLessThan(15 * 3600_000); // dentro do horário
+    expect(Math.abs(e.nextAt!.getTime() - Date.now() - 2 * 3600_000)).toBeLessThan(72 * 3600_000); // dentro do horário (fora de horas/fim de semana passa para o próximo período de trabalho)
     for (let i = 0; i < 2; i++) { await readyNow(n.company.id); await call(ana, { outcomeId: "no_answer" }); }
     e = await entryOf(n.company.id);
     expect(e.attempts).toBe(3);

@@ -72,8 +72,32 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
     p.discount = Math.round(discounts.filter((d) => d.userId === p.userId).reduce((a, d) => a + d.amount, 0) * 100) / 100;
     p.toPay = Math.round((p.total - p.discount) * 100) / 100;
   }
+  // 12/12/2026 (decisão do Leonardo): «Previsão» = Ativas do ciclo + vendas ainda por ativar (Vendida, Em ativação),
+  // sempre no ciclo em curso. Se mudar o ciclo sem ativarem, passam sozinhas para o seguinte.
+  const isCurrent = info.cycle === cycleForDate(now).label;
+  let forecast: { champion: string | null } | null = null;
+  if (isCurrent) {
+    const pend = await db.execute(sql`select l.kind, l.value, s.wallet_kind as wallet, c.nif, s.owner_id as "ownerId", u.name
+      from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id join users u on u.id = s.owner_id
+      where l.state in ('sold', 'activating') and u.active`);
+    const all = new Map<string, CommissionLine[]>([...people].map(([id, p]) => [id, [...p.lines]]));
+    const pendingBy = new Map<string, { n: number; value: number }>();
+    for (const x of pend.rows as { kind: SaleKind; value: string; wallet: "NC" | "FC"; nif: string | null; ownerId: string }[]) {
+      all.set(x.ownerId, [...(all.get(x.ownerId) ?? []), { kind: x.kind, value: Number(x.value), wallet: x.wallet, nif: x.nif ?? undefined }]);
+      const pb = pendingBy.get(x.ownerId) ?? { n: 0, value: 0 };
+      pb.n++; pb.value += Number(x.value) * (x.wallet === "FC" ? plan.fcFactor : 1);
+      pendingBy.set(x.ownerId, pb);
+    }
+    const f = cycleCommissions(Object.fromEntries(all), plan);
+    for (const p of list as (typeof list[number] & { forecast?: unknown })[]) {
+      const r = f.result[p.userId];
+      const pb = pendingBy.get(p.userId) ?? { n: 0, value: 0 };
+      p.forecast = { pendingLines: pb.n, pendingValue: Math.round(pb.value * 100) / 100, points: r?.points ?? 0, level: r?.level ?? 0, raa: r?.raa ?? 0, penalized: r?.penalized ?? false, nifs: r?.nifs ?? 0, champion: r?.champion ?? false, bonus: r?.bonus ?? 0, total: r?.total ?? 0 };
+    }
+    forecast = { champion: f.champion && (!visible || visible.includes(f.champion)) ? f.champion : f.champion ? "other" : null };
+  }
   const championVisible = champion && (!visible || visible.includes(champion)) ? champion : champion ? "other" : null;
-  return { ...info, plan, champion: championVisible, people: list, discounts, showRevenue: admin };
+  return { ...info, plan, champion: championVisible, people: list, discounts, showRevenue: admin, forecast };
 }
 
 /** Os ciclos para escolher no ecrã: do atual para trás (13). */

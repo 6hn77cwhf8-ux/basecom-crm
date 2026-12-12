@@ -15,12 +15,12 @@ describe.skipIf(!url)("Comissões por ciclo", () => {
   let ana: U, bia: U, adm: U;
   const ids: string[] = [];
   let n = 0;
-  async function line(owner: U, kind: string, value: number, wallet = "NC") {
+  async function line(owner: U, kind: string, value: number, wallet = "NC", state = "active") {
     const [c] = await db.insert(companies).values({ nif: `4${tag}${String(++n).padStart(2, "0")}`, name: `Com ${tag} ${n}`, nameKey: `com ${tag} ${n}`, accountType: "prospect" }).returning();
     ids.push(c!.id);
     const [o] = await db.insert(opportunities).values({ companyId: c!.id, ownerId: owner.id, stage: "won" }).returning();
     const [s] = await db.insert(sales).values({ opportunityId: o!.id, companyId: c!.id, ownerId: owner.id, walletKind: wallet, createdBy: owner.id }).returning();
-    await db.insert(saleLines).values({ saleId: s!.id, kind, productId: "x", productName: "X", monthly: String(value), contractMonths: 24, value: String(value), state: "active", cycle: CYCLE });
+    await db.insert(saleLines).values({ saleId: s!.id, kind, productId: "x", productName: "X", monthly: String(value), contractMonths: 24, value: String(value), state, cycle: state === "active" ? CYCLE : null });
   }
   beforeAll(async () => {
     const mk = (nm: string, role: "sales" | "admin") => db.insert(users).values({ name: `${nm} ${tag}`, email: `${nm}-c${tag}@basecom.pt`, role, passwordHash: "x", mustChangePassword: false }).returning().then((r) => r[0]!);
@@ -45,6 +45,18 @@ describe.skipIf(!url)("Comissões por ciclo", () => {
     expect(mine.people.map((p) => p.userId)).toEqual([ana.id]);
     expect("nosRevenue" in mine.people[0]!).toBe(false);
     expect(mine.showRevenue).toBe(false);
+  });
+
+  it("12 dez: Previsão = Ativas + Vendida/Em ativação, só no ciclo em curso; a Confirmada não muda", async () => {
+    const inCycle = new Date(`${cycleStatus(CYCLE).start}T12:00:00Z`);
+    expect((await commissionsReport(db, toPublic(bia), CYCLE)).forecast).toBeNull(); // ciclo que não é o atual
+    await line(bia, "NN", 200, "NC", "sold");
+    await line(bia, "XSell", 100, "NC", "not_activated"); // não ativada: não entra
+    const rep = await commissionsReport(db, toPublic(bia), CYCLE, inCycle);
+    const b = rep.people.find((p) => p.userId === bia.id)!;
+    expect(b).toMatchObject({ points: 3360, penalized: true, total: 200 });
+    // 3360 + 200 × 6 = 4560 pontos → escalão de 4.500 (1.150 €); RAA 440 € já não penaliza.
+    expect(b.forecast).toMatchObject({ pendingLines: 1, pendingValue: 200, points: 4560, penalized: false, total: 1150 });
   });
 
   it("estado: estimado, provisório até N+60, apurado", () => {

@@ -44,6 +44,31 @@ function TierBar({ p, plan }: { p: CommissionPerson; plan: CommissionsReport["pl
   );
 }
 
+/** 12 dez: «Confirmada» (só Ativas) ao lado da «Previsão» (com as vendas ainda por ativar). */
+function ForecastCard({ p, plan }: { p: CommissionPerson; plan: CommissionsReport["plan"] }) {
+  const f = p.forecast!;
+  return (
+    <section style={{ ...card, background: c.card, border: `1px solid ${c.line}`, padding: 20, display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr)", gap: 24, alignItems: "start" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <span style={{ fontSize: 13, fontWeight: 700, color: c.muted }}>Confirmada</span>
+        <b style={{ fontSize: 28 }}>{fmtEur(p.total)}</b>
+        <span style={{ fontSize: 13, color: c.muted }}>{pts(p.points)} pontos · {p.level ? `Nível ${p.level}` : "sem nível"}<br />só linhas Ativas</span>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <span style={{ fontSize: 13, fontWeight: 700, color: c.accent }}>Previsão</span>
+        <b style={{ fontSize: 28, color: c.accent }}>{fmtEur(f.total)}</b>
+        <span style={{ fontSize: 13, color: c.muted }}>{pts(f.points)} pontos · {f.level ? `Nível ${f.level}` : "sem nível"}{f.penalized && f.pendingLines + p.lines > 0 ? " · abaixo da RAA" : ""}<br />
+          {f.pendingLines ? `inclui ${f.pendingLines} ${f.pendingLines === 1 ? "linha" : "linhas"} por ativar (${fmtEur(f.pendingValue)})` : "sem vendas por ativar"}</span>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
+        <span style={{ fontSize: 13, fontWeight: 700, color: c.muted }}>Se as vendas por ativar ativarem neste ciclo</span>
+        <TierBar p={{ ...p, points: f.points, level: f.level }} plan={plan} />
+        <span style={{ fontSize: 12, color: c.muted }}>A previsão conta as vendas Vendida e Em ativação no ciclo em curso. Se não ativarem até ao fim do ciclo, passam para o seguinte. Pode mudar com a ativação da NOS.</span>
+      </div>
+    </section>
+  );
+}
+
 function Detail({ p, plan, discounts = [] }: { p: CommissionPerson; plan: CommissionsReport["plan"]; discounts?: CommissionDiscount[] }) {
   const steps: [string, string, string?][] = [
     [`Escalão${p.level ? ` · Nível ${p.level}` : " · sem nível"}`, fmtEur(p.base), p.points > plan.tiers[plan.tiers.length - 1]![0] ? `inclui ${pts(p.points - plan.tiers[plan.tiers.length - 1]![0])} pontos × ${fmtEur(plan.perPointAbove)}` : undefined],
@@ -150,7 +175,7 @@ export function Commissions({ me }: { me: User }) {
             <thead><tr>
               <th style={th}>Comercial</th>{KINDS.map((k) => <th key={k} style={{ ...th, textAlign: "right" }}>{k}</th>)}
               <th style={{ ...th, textAlign: "right" }}>Pontos</th><th style={th}>Nível</th><th style={{ ...th, textAlign: "right" }}>RAA</th><th style={{ ...th, textAlign: "right" }}>NIFs</th>
-              <th style={{ ...th, textAlign: "right" }}>Comissão</th><th style={{ ...th, textAlign: "right" }}>Descontos CB</th><th style={{ ...th, textAlign: "right" }}>A receber</th>{data.showRevenue && <th style={{ ...th, textAlign: "right" }}>Receita NOS</th>}
+              <th style={{ ...th, textAlign: "right" }}>Comissão</th><th style={{ ...th, textAlign: "right" }}>Descontos CB</th><th style={{ ...th, textAlign: "right" }}>A receber</th>{data.forecast && <th style={{ ...th, textAlign: "right", color: c.accent }}>Previsão</th>}{data.showRevenue && <th style={{ ...th, textAlign: "right" }}>Receita NOS</th>}
             </tr></thead>
             <tbody>
               {data.people.map((p) => (
@@ -164,6 +189,7 @@ export function Commissions({ me }: { me: User }) {
                   <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{fmtEur(p.total)}</td>
                   <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap", color: p.discount ? c.danger : c.muted }}>{p.discount ? `− ${fmtEur(p.discount)}` : "—"}</td>
                   <td style={{ ...td, textAlign: "right", fontWeight: 800, whiteSpace: "nowrap" }}>{fmtEur(p.toPay ?? p.total)}</td>
+                  {data.forecast && <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap", color: c.accent, fontWeight: 700 }}>{p.forecast ? fmtEur(p.forecast.total) : "—"}</td>}
                   {data.showRevenue && <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap", color: c.muted }}>{fmtEur(p.nosRevenue ?? 0)}</td>}
                 </tr>
               ))}
@@ -171,6 +197,7 @@ export function Commissions({ me }: { me: User }) {
           </table>
         </section>
       )}
+      {current?.forecast && <ForecastCard p={current} plan={data.plan} />}
       {current && <Detail p={current} plan={data.plan} discounts={(data.discounts ?? []).filter((d) => d.userId === current.userId)} />}
       {!current && <section style={{ ...card, padding: 24, color: c.muted }}>Sem comerciais para mostrar.</section>}
       <span style={{ fontSize: 12, color: c.muted }}>

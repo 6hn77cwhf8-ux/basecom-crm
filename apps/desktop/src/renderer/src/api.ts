@@ -61,10 +61,12 @@ export type CloseClient = { saleTypes: Partial<Record<"NN" | "FID" | "XSell" | "
 export type CommissionPerson = {
   userId: string; name: string; active: boolean; lines: number; points: number; level: number; base: number; raa: number; penalized: boolean;
   afterPenalty: number; nifs: number; champion: boolean; bonus: number; total: number; value: Record<"NN" | "XSell" | "FID" | "Upsell", number>; nosRevenue?: number; discount?: number; toPay?: number;
+  /** 12 dez: previsão (Ativas + Vendida/Em ativação), só no ciclo em curso. */
+  forecast?: { pendingLines: number; pendingValue: number; points: number; level: number; raa: number; penalized: boolean; nifs: number; champion: boolean; bonus: number; total: number };
 };
 export type CommissionDiscount = { id: string; userId: string; nif: string; company: string | null; kind: string | null; type: string | null; originCycle: string; cycleTotal: number; cyclePoints: number; lostPoints: number; amount: number };
 export type CommissionsReport = {
-  cycle: string; start: string; end: string; payOn: string; status: "estimated" | "provisional" | "final"; champion: string | null; showRevenue: boolean; people: CommissionPerson[]; discounts?: CommissionDiscount[];
+  cycle: string; start: string; end: string; payOn: string; status: "estimated" | "provisional" | "final"; champion: string | null; showRevenue: boolean; people: CommissionPerson[]; discounts?: CommissionDiscount[]; forecast?: { champion: string | null } | null;
   plan: { pointsPerEuro: Record<"NN" | "XSell" | "FID" | "Upsell", number>; tiers: [number, number][]; perPointAbove: number; raaMin: number; penaltyPct: number; fcFactor: number; championPct: number; championMinNifs: number };
 };
 export type CallLogRow = {
