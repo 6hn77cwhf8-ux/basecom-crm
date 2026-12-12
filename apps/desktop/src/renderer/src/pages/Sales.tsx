@@ -121,6 +121,26 @@ function StateDialog({ line, to, cat, onClose, onDone }: { line: SaleLineRow; to
   );
 }
 
+/** 12 dez: o Administrador apaga uma linha registada por erro (qualquer estado), com motivo. */
+function DeleteLineDialog({ line, onClose, onDone }: { line: SaleLineRow; onClose: () => void; onDone: (saleDeleted: boolean) => void }) {
+  const [reason, setReason] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal title={`Apagar linha · ${lineLabel(line)}`} onClose={onClose}>
+      <span style={{ fontSize: 13, color: c.muted, marginTop: -8 }}>{nameCase(line.company)} · {line.kind} · {fmtEur(line.monthly)}/mês · {STATE_LABEL[line.state as LineState]}{line.cycle ? ` · ${line.cycle}` : ""}</span>
+      <span style={{ fontSize: 14 }}>A linha desaparece de vez. A comissão do ciclo recalcula; se a venda ficar sem linhas, a oportunidade volta a «Registar venda» e, se a carteira foi conquistada só com esta venda, a empresa fica sem carteira.</span>
+      <Field label="Motivo · obrigatório"><input style={input} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ex.: registada em duplicado" /></Field>
+      <ErrorText>{err}</ErrorText>
+      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+        <button style={btn} onClick={onClose}>Voltar</button>
+        <button style={{ ...btnDark, background: c.danger }} disabled={!reason.trim() || busy}
+          onClick={() => { setBusy(true); api.deleteSaleLine(line.id, reason.trim()).then((r) => onDone(r.saleDeleted)).catch((e) => { setBusy(false); setErr(e.message); }); }}>Apagar linha</button>
+      </div>
+    </Modal>
+  );
+}
+
 /** Abrir pendência numa linha por ativar (bloqueia a passagem a Ativa). */
 export function PendencyDialog({ line, cat, onClose, onDone }: { line: { id: string; productName: string; option: string | null; quantity: number; company: string }; cat: SaleCatalog; onClose: () => void; onDone: () => void }) {
   const [typeId, setTypeId] = useState("");
@@ -179,6 +199,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
   const [register, setRegister] = useState<ToRegister | null>(null);
   const [change, setChange] = useState<{ line: SaleLineRow; to: LineState } | null>(null);
   const [pend, setPend] = useState<SaleLineRow | null>(null);
+  const [del, setDel] = useState<SaleLineRow | null>(null);
   const [nos, setNos] = useState(false);
   const [nosRun, setNosRun] = useState(false);
   const [claims, setClaims] = useState(false);
@@ -200,6 +221,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
     if ((l.state === "sold" && (mine || isAdmin)) || (l.state === "activating" && isAdmin)) a.push(["Cancelar", () => setChange({ line: l, to: "cancelled" })]);
     if (l.state === "active" && isAdmin) a.push(["Chargeback", () => setChange({ line: l, to: "deactivated" })]);
     if (l.state === "sold" || l.state === "activating") a.push(["Pendência", () => setPend(l)]);
+    if (isAdmin) a.push(["Apagar linha", () => setDel(l)]);
     return a;
   };
   return (
@@ -252,6 +274,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
         </table>
       </section>
       {register && <RegisterSale opp={register} onClose={() => setRegister(null)} onDone={() => { setRegister(null); load(); }} />}
+      {del && <DeleteLineDialog line={del} onClose={() => setDel(null)} onDone={() => { setDel(null); load(); }} />}
       {change && cat && <StateDialog line={change.line} to={change.to} cat={cat} onClose={() => setChange(null)} onDone={() => { setChange(null); load(); }} />}
       {pend && cat && <PendencyDialog line={pend} cat={cat} onClose={() => setPend(null)} onDone={() => { setPend(null); load(); }} />}
       {nos && <NosImportDialog onClose={() => { setNos(false); load(); }} />}

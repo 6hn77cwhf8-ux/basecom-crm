@@ -4,7 +4,7 @@ import { createDb } from "../db/client.js";
 import { companies, companyNotes, notifications, pendencies, saleLines, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createOpportunity, winOpportunity } from "../opportunities/service.js";
-import { changeLineState, listPendencies, listSaleLines, openPendency, openPendencyCount, pendencyDeadlineAlerts, registerSale, resolvePendency } from "./service.js";
+import { changeLineState, deleteSaleLine, listPendencies, saleForOpportunity, listSaleLines, openPendency, openPendencyCount, pendencyDeadlineAlerts, registerSale, resolvePendency } from "./service.js";
 
 const url = process.env.DATABASE_URL;
 
@@ -86,6 +86,27 @@ describe.skipIf(!url)("Vendas (Arranque B)", () => {
     await changeLineState(db, toPublic(bia), line!.id, "activating");
     await changeLineState(db, toPublic(adm), line!.id, "not_activated", { reason: "Portabilidade recusada" });
     expect((await db.query.companies.findFirst({ where: eq(companies.id, companyId) }))!.ownerId).toBeNull();
+  });
+
+  it("12 dez: o Administrador apaga linhas (qualquer estado, com motivo); venda vazia volta a «Registar venda» e a conquista é anulada", async () => {
+    const { oppId, companyId } = await wonOpp(ana);
+    await registerSale(db, toPublic(ana), oppId, [
+      { kind: "NN", productId: "1p", option: "1 Gbps", quantity: 1, monthly: 40, contractMonths: 24 },
+      { kind: "NN", productId: "movel", quantity: 1, monthly: 20, contractMonths: 24 },
+    ]);
+    const lines = (await listSaleLines(db, toPublic(adm))).lines.filter((l) => (l as { companyId: string }).companyId === companyId) as { id: string }[];
+    expect(lines.length).toBe(2);
+    await changeLineState(db, toPublic(ana), lines[0]!.id, "activating");
+    await changeLineState(db, toPublic(adm), lines[0]!.id, "active", { activatedOn: new Date().toISOString().slice(0, 10) });
+    await expect(deleteSaleLine(db, toPublic(ana), lines[1]!.id, "erro")).rejects.toThrow(/Só o Administrador/);
+    await expect(deleteSaleLine(db, toPublic(adm), lines[1]!.id, "  ")).rejects.toThrow(/motivo/);
+    expect(await deleteSaleLine(db, toPublic(adm), lines[0]!.id, "Registada em duplicado")).toMatchObject({ saleDeleted: false }); // até uma Ativa
+    expect((await db.query.companies.findFirst({ where: eq(companies.id, companyId) }))!.ownerId).toBe(ana.id); // ainda há uma linha viva
+    expect(await deleteSaleLine(db, toPublic(adm), lines[1]!.id, "Cliente errado")).toMatchObject({ saleDeleted: true });
+    expect(await saleForOpportunity(db, toPublic(ana), oppId)).toBeNull();
+    expect((await db.query.companies.findFirst({ where: eq(companies.id, companyId) }))!.ownerId).toBeNull();
+    const notes = await db.select().from(companyNotes).where(eq(companyNotes.companyId, companyId));
+    expect(notes.some((x) => x.text.startsWith("Linha de venda apagada") && x.text.includes("Motivo: Registada em duplicado"))).toBe(true);
   });
 
   it("avisos de prazo: véspera e dia ao comercial; fora de prazo ao Administrador; cada um uma só vez", async () => {

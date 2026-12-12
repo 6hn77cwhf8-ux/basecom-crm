@@ -355,6 +355,8 @@ export const api = {
   saleOf: (opportunityId: string) => call<{ sale: { id: string; lines: (Omit<SaleLineDraft, "monthly" | "previousMonthly"> & { monthly: string; previousMonthly: string | null; state: LineState })[] } | null }>(`/opportunities/${opportunityId}/sale`).then((r) => r.sale),
   sales: (q: { state?: string; ownerId?: string; q?: string; companyId?: string } = {}) => call<{ lines: SaleLineRow[]; toRegister: ToRegister[] }>(`/sales${qs(q)}`),
   lineHistory: (id: string) => call<{ events: { fromState: string | null; toState: string; reason: string | null; note: string | null; at: string; user: string | null }[]; pendencies: { id: string; typeLabel: string; status: string; openedOn: string; dueOn: string | null; resolution: string | null }[] }>(`/sale-lines/${id}`),
+  /** 12 dez: só o Administrador; motivo obrigatório. */
+  deleteSaleLine: (id: string, reason: string) => call<{ ok: boolean; saleDeleted: boolean }>(`/sale-lines/${id}`, { method: "DELETE", body: JSON.stringify({ reason }) }),
   changeLineState: (id: string, b: { to: LineState; reason?: string | null; note?: string | null; activatedOn?: string | null }) => call(`/sale-lines/${id}/state`, { method: "POST", body: JSON.stringify(b) }),
   openPendency: (lineId: string, b: { typeId: string; detail?: string | null; extState?: string | null; extNetwork?: string | null }) => call(`/sale-lines/${lineId}/pendencies`, { method: "POST", body: JSON.stringify(b) }),
   pendencies: (status?: "open" | "resolved", companyId?: string) => call<{ pendencies: Pendency[] }>(`/pendencies${qs({ status, companyId })}`).then((r) => r.pendencies),

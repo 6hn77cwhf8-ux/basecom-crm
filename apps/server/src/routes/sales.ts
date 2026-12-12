@@ -4,7 +4,7 @@ import { LINE_STATES } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
 import { getSetting } from "../settings.js";
-import { changeLineState, lineHistory, listPendencies, listSaleLines, openPendency, registerSale, resolvePendency, saleForOpportunity } from "../sales/service.js";
+import { changeLineState, deleteSaleLine, lineHistory, listPendencies, listSaleLines, openPendency, registerSale, resolvePendency, saleForOpportunity } from "../sales/service.js";
 
 const money = z.number().min(0).max(100_000);
 const lineSchema = z.object({
@@ -36,6 +36,7 @@ export async function salesRoutes(app: FastifyInstance, opts: { db: Db }) {
     const b = z.object({ to: z.enum(LINE_STATES), reason: z.string().max(80).nullable().optional(), note: z.string().max(500).nullable().optional(), activatedOn: z.string().date().nullable().optional() }).parse(req.body);
     return changeLineState(db, req.user!, id.parse(req.params).id, b.to, b);
   });
+  app.delete("/sale-lines/:id", any, async (req) => deleteSaleLine(db, req.user!, id.parse(req.params).id, z.object({ reason: z.string().trim().min(1).max(500) }).parse(req.body).reason));
   app.post("/sale-lines/:id/pendencies", any, async (req) => {
     const b = z.object({ typeId: z.string().min(1).max(40), detail: z.string().max(500).nullable().optional(), extState: z.string().max(4).nullable().optional(), extNetwork: z.string().max(40).nullable().optional() }).parse(req.body);
     return openPendency(db, req.user!, id.parse(req.params).id, b);

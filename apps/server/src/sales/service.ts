@@ -127,6 +127,27 @@ export async function changeLineState(db: Db, user: PublicUser, lineId: string, 
   return { ok: true };
 }
 
+/**
+ * 12/12/2026 (decisão do Leonardo): o Administrador apaga uma linha registada por erro, em qualquer estado, com motivo.
+ * A comissão do ciclo recalcula sozinha. Se a venda ficar sem linhas, desaparece e a oportunidade (Ganha) volta a
+ * «Registar venda»; se a carteira foi conquistada só com esta venda, a empresa volta a ficar sem carteira.
+ */
+export async function deleteSaleLine(db: Db, user: PublicUser, lineId: string, reason: string) {
+  if (user.role !== "admin") throw new AuthError(403, "Só o Administrador apaga linhas de venda.");
+  if (!reason.trim()) throw new AuthError(400, "Escreva o motivo.");
+  const { line, sale } = await loadLine(db, user, lineId);
+  const desc = `${lineText(line)} (${line.kind}, ${eur(Number(line.monthly))}/mês, ${LINE_STATE_LABEL[line.state as LineState]}${line.cycle ? `, ${line.cycle}` : ""})`;
+  return db.transaction(async (tx) => {
+    await tx.delete(saleLines).where(eq(saleLines.id, lineId));
+    const left = await tx.select({ id: saleLines.id }).from(saleLines).where(eq(saleLines.saleId, sale.id));
+    if (!left.length) await tx.delete(sales).where(eq(sales.id, sale.id));
+    await tx.insert(companyNotes).values({ companyId: sale.companyId, kind: "note", userId: user.id, text: `Linha de venda apagada: ${desc} · Motivo: ${reason.trim()}${left.length ? "" : " · a venda ficou sem linhas"}` });
+    await tx.insert(auditLog).values({ userId: user.id, action: "linha_apagada", entity: "company", entityId: sale.companyId, details: `${desc} · ${reason.trim()}` });
+    await revertConquestIfNothingActivated(tx as unknown as Db, user.id, sale.companyId, sale.ownerId);
+    return { ok: true, saleDeleted: !left.length };
+  });
+}
+
 /** Fluxos 5.1: a carteira conquistada volta à distribuição geral se nenhuma linha da empresa ativar. */
 async function revertConquestIfNothingActivated(db: Db, userId: string, companyId: string, ownerId: string) {
   const alive = await db.execute(sql`select 1 from sale_lines l join sales s on s.id = l.sale_id where s.company_id = ${companyId}::uuid and l.state not in ('cancelled', 'not_activated') limit 1`);
