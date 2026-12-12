@@ -10,7 +10,18 @@ type Kind = "result_late" | "break_over" | "training_over" | "switch_over" | "cl
  * Envia um aviso às pessoas com estes perfis. Enquanto não houver equipas, os avisos do Chefe de Equipa
  * também chegam ao Administrador. Com dedupeKey, o mesmo aviso não se repete.
  */
-export async function notify(db: Db, roles: ("admin" | "team_lead")[], n: { kind: Kind; text: string; aboutUserId?: string; companyId?: string; dedupeKey?: string }) {
+export async function notify(db: Db, roles: ("admin" | "team_lead")[], n: { kind: Kind; text: string; aboutUserId?: string; companyId?: string; dedupeKey?: string }, attempt = 0): Promise<void> {
+  try {
+    await sendTo(db, roles, n);
+  } catch (e) {
+    // Um destinatário apagado entre a leitura e a gravação: volta a ler a lista e tenta de novo.
+    const code = (e as { code?: string; cause?: { code?: string } }).cause?.code ?? (e as { code?: string }).code;
+    if (code === "23503" && attempt < 2) return notify(db, roles, n, attempt + 1);
+    throw e;
+  }
+}
+
+async function sendTo(db: Db, roles: ("admin" | "team_lead")[], n: { kind: Kind; text: string; aboutUserId?: string; companyId?: string; dedupeKey?: string }) {
   const to = await db.select({ id: users.id }).from(users).where(and(eq(users.active, true), inArray(users.role, roles)));
   const rows = to.filter((u) => u.id !== n.aboutUserId).map((u) => ({ userId: u.id, kind: n.kind, text: n.text, aboutUserId: n.aboutUserId ?? null, companyId: n.companyId ?? null, dedupeKey: n.dedupeKey ?? null }));
   if (rows.length) await db.insert(notifications).values(rows).onConflictDoNothing();
