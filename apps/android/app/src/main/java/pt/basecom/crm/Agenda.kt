@@ -23,6 +23,16 @@ val LISBON: ZoneId = ZoneId.of("Europe/Lisbon")
 
 private fun JSONObject.str(k: String): String? = if (!has(k) || isNull(k)) null else optString(k).trim().ifBlank { null }
 
+/**
+ * 14/12/2026: aceita «2026-12-14T10:00:00Z» e também o formato do PostgreSQL «2026-12-14 10:00:00.123+00»
+ * (antes, este formato fazia desaparecer todas as tarefas da Agenda).
+ */
+fun parseInstant(raw: String): Instant {
+    var s = raw.trim().replace(' ', 'T')
+    if (Regex("[+-]\\d{2}$").containsMatchIn(s)) s += ":00"
+    return java.time.OffsetDateTime.parse(s).toInstant()
+}
+
 /** Uma tarefa da Agenda do CRM (Reunião, Ligar, …). As tarefas não têm duração: a Reunião usa a das Configurações, as outras 30 min. */
 data class Task(
     val id: String, val type: String, val due: LocalDateTime, val status: String, val description: String?,
@@ -78,7 +88,7 @@ object Agenda {
                 val type = o.str("type") ?: "Tarefa"
                 Task(
                     id = o.getString("id"), type = type,
-                    due = Instant.parse(o.getString("dueAt")).atZone(LISBON).toLocalDateTime(),
+                    due = parseInstant(o.getString("dueAt")).atZone(LISBON).toLocalDateTime(),
                     status = o.str("status") ?: "open", description = o.str("description"),
                     company = o.str("company") ?: "", address = o.str("address"), postalCode = o.str("postalCode"), locality = o.str("locality") ?: o.str("municipality"),
                     phone = o.str("phone"), person = o.str("person"), nosOp = o.str("nosOp"), stage = o.str("stage"),

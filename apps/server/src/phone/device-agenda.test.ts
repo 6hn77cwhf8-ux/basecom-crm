@@ -14,14 +14,14 @@ describe.skipIf(!url)("Agenda na app Android", () => {
   const { db, pool } = createDb(url ?? "postgres://x@localhost/x");
   const app = buildApp({ db, encryptionKey: KEY });
   const tag = String(Date.now()).slice(-6);
-  let rui: typeof users.$inferSelect, eva: typeof users.$inferSelect, coId = "";
+  let rui: typeof users.$inferSelect, eva: typeof users.$inferSelect, coId = "", at = new Date();
   beforeAll(async () => {
     [rui] = await db.insert(users).values({ name: `Rui ${tag}`, email: `rui-ag${tag}@basecom.pt`, role: "sales", fieldSales: true, passwordHash: "x", mustChangePassword: false }).returning() as [typeof users.$inferSelect];
     [eva] = await db.insert(users).values({ name: `Eva ${tag}`, email: `eva-ag${tag}@basecom.pt`, role: "sales", passwordHash: "x", mustChangePassword: false }).returning() as [typeof users.$inferSelect];
     const [c] = await db.insert(companies).values({ nif: `2${tag}77`, name: `Clínica ${tag}`, nameKey: `clinica ${tag}`, accountType: "prospect", address: "Rua das Flores 120", postalCode: "4000-001", locality: "Porto" }).returning();
     coId = c!.id;
     await db.insert(companyContacts).values({ companyId: coId, kind: "phone", value: `96${tag}2`, isPrimary: true, personName: "Dra. Joana" });
-    const at = new Date(Date.now() + 3 * 3600_000);
+    at = new Date(Math.floor((Date.now() + 3 * 3600_000) / 1000) * 1000);
     await db.insert(tasks).values([
       { companyId: coId, type: "Reunião", assignedTo: rui.id, dueAt: at, origin: "call", description: "Tipologia: NC · Decisor: Dra. Joana" },
       { companyId: coId, type: "Ligar", assignedTo: eva.id, dueAt: at, origin: "manual" },
@@ -43,6 +43,8 @@ describe.skipIf(!url)("Agenda na app Android", () => {
     const r = (await app.inject({ method: "GET", url: "/device/agenda", headers: h })).json();
     expect(r.meetingMinutes).toBeGreaterThan(0);
     expect(r.tasks).toHaveLength(1);
+    // 14/12/2026: a data vai em ISO (a app Android só lê este formato).
+    expect(r.tasks[0].dueAt).toBe(at.toISOString().replace(".000Z", "Z"));
     expect(r.tasks[0]).toMatchObject({ type: "Reunião", company: `Clínica ${tag}`, address: "Rua das Flores 120", locality: "Porto", phone: `96${tag}2`, person: "Dra. Joana" });
     const id = r.tasks[0].id;
     const call = await app.inject({ method: "POST", url: `/device/agenda/${id}/call`, headers: h });

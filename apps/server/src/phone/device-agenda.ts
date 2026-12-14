@@ -18,9 +18,11 @@ async function deviceUser(db: Db, userId: string) {
   return toPublic(u);
 }
 
+/** 14/12/2026: datas em ISO («2026-12-14T10:00:00Z»): a app não lia o formato do PostgreSQL e a Agenda ficava vazia. */
 export async function deviceAgenda(db: Db, userId: string) {
   const u = await deviceUser(db, userId);
-  const r = await db.execute(sql`select t.id, t.type, t.due_at as "dueAt", t.status, t.description, t.origin, t.done_at as "doneAt",
+  const r = await db.execute(sql`select t.id, t.type, to_char(t.due_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "dueAt", t.status, t.description, t.origin,
+      to_char(t.done_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "doneAt",
       c.id as "companyId", c.name as company, c.address, c.postal_code as "postalCode", c.locality, c.municipality,
       o.nos_op as "nosOp", o.stage,
       (select cc.value from company_contacts cc where cc.company_id = c.id and cc.kind = 'phone' and cc.status = 'valid' order by cc.is_primary desc, cc.created_at limit 1) as phone,
