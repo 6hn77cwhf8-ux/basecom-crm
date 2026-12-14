@@ -73,7 +73,7 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
   const toggle = () => { if (narrow) { setDrawer(false); return; } const v = !wide; setWide(v); try { localStorage.setItem("bc_nav", v ? "1" : "0"); } catch { /* sem armazenamento */ } };
   const navigate = (p: PageId) => { setDrawer(false); onNavigate(p); };
   const openCompany = (id: string) => { setDrawer(false); onOpenCompany(id); };
-  const items = NAV.filter((n) => (!n.roles || n.roles.includes(user.role)) && !(n.id === "novos" && user.fieldSales));
+  const items = NAV.filter((n) => !n.roles || n.roles.includes(user.role));
   // Números no menu: Agenda, Ligar (não atendidas) e Oportunidades. Atualiza a cada 30 s.
   const [badges, setBadges] = useState<Partial<Record<PageId, number>>>({});
   useEffect(() => {

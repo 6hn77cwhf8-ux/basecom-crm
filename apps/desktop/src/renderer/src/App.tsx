@@ -111,7 +111,7 @@ export function App() {
         : page === "comissoes" ? <Commissions me={user} />
         : page === "pendencias" ? <Pendencies me={user} onOpenCompany={setCompanyId} />
         : page === "equipa" ? <Team me={user} /> : page === "config" ? <Settings /> : <Placeholder title={label} phase={PHASE[page] ?? "Fase seguinte"} />}
-      {user.role !== "admin" && !user.fieldSales && <>
+      {user.role !== "admin" && <>
       {/* O Ligar fica sempre montado: ao mudar de página a chamada continua e aparece o cartão flutuante. */}
       <div style={{ display: page === "novos" ? "contents" : "none" }}>
         <PowerDialer me={user} onOpenCompany={setCompanyId} active={page === "novos"} onShow={() => { setPage("novos"); setImporting(false); }} onReceived={() => setPage("recebidas")} />

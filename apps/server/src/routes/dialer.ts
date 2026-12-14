@@ -19,8 +19,8 @@ export async function dialerRoutes(app: FastifyInstance, opts: { db: Db }) {
     status: z.string().trim().max(40).optional(), postalCode: z.string().trim().max(20).optional(), municipality: z.string().trim().max(80).optional(), companyName: z.string().trim().max(200).optional() });
 
   const admin = { preHandler: requireAuth(db, ["admin"]) };
-  // Gestor Comercial (07/12/2026): sem o Ligar automático. Liga pela ficha da empresa como os outros.
-  const dialer = { preHandler: [requireAuth(db), async (req: { user?: { fieldSales?: boolean } }) => { if (req.user?.fieldSales) throw new AuthError(403, "O Gestor Comercial não usa o Ligar automático."); }] };
+  // 14/12/2026: o Gestor Comercial também usa o Ligar (igual às comerciais), com «Data futura» em vez de «Recusa».
+  const dialer = { preHandler: requireAuth(db) };
   app.get("/dialer/my-campaign", dialer, async (req) => ({ campaignId: await myDialerCampaign(db, req.user!) }));
   app.get("/dialer/assignments", admin, async () => ({ users: await dialerAssignments(db) }));
   app.put("/users/:id/dialer-campaign", admin, async (req) => {

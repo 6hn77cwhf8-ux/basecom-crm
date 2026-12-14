@@ -374,4 +374,30 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
       await db.delete(users).where(eq(users.id, rua!.id));
     }
   });
+
+  it("14 dez: o Gestor Comercial não tem recusas — «Data futura» com motivo, tarefa «Ligar» na Agenda dele", async () => {
+    const [rua] = await db.insert(users).values({ name: `0 Rua F ${tag}`, email: `rua-f${tag}@basecom.pt`, role: "sales", fieldSales: true, passwordHash: "x", mustChangePassword: false }).returning();
+    const me = toPublic(rua!);
+    try {
+      const coId = await company(56);
+      const c = await startCall(db, me, { companyId: coId, source: "new" }); await endCall(db, me, c.id);
+      await expect(saveResult(db, me, c.id, { outcomeId: "not_interested", reasonId: "price" })).rejects.toThrow(/data futura/i);
+      await expect(saveResult(db, me, c.id, { outcomeId: "not_interested", reasonId: "price", at: new Date(Date.now() - 60_000).toISOString() })).rejects.toThrow(/data futura/i);
+      const at = new Date(Date.now() + 40 * 86400_000);
+      const r = await saveResult(db, me, c.id, { outcomeId: "not_interested", reasonId: "price", comment: "Voltar a falar", at: at.toISOString() });
+      expect(r.summary.join()).toContain("Data futura");
+      const [tk] = await db.select().from(tasks).where(eq(tasks.companyId, coId));
+      expect(tk).toMatchObject({ type: "Ligar", assignedTo: rua!.id, status: "open", description: "Data futura · Preço · Voltar a falar" });
+      expect((await db.query.calls.findFirst({ where: eq(calls.id, c.id) }))!.effect).toBe("future_date");
+      const co = (await db.query.companies.findFirst({ where: eq(companies.id, coId) }))!;
+      expect(co.recontactAt).toBeNull();
+      expect(co.campaignEligibleFrom).not.toBeNull();
+    } finally {
+      await db.execute(sql`delete from tasks where assigned_to = ${rua!.id}::uuid`);
+      await db.execute(sql`delete from calls where user_id = ${rua!.id}::uuid`);
+      await db.execute(sql`delete from company_notes where user_id = ${rua!.id}::uuid`);
+      await db.execute(sql`delete from audit_log where user_id = ${rua!.id}::uuid`);
+      await db.delete(users).where(eq(users.id, rua!.id));
+    }
+  });
 });

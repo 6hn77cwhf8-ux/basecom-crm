@@ -190,7 +190,6 @@ export async function myDialerCampaign(db: Db, user: PublicUser) {
 export async function setDialerCampaign(db: Db, by: PublicUser, userId: string, campaignId: string | null) {
   const u = await db.query.users.findFirst({ where: eq(users.id, userId) });
   if (!u) throw new AuthError(404, "Utilizador não encontrado.");
-  if (u.fieldSales && campaignId) throw new AuthError(400, "O Gestor Comercial não usa o Ligar automático.");
   let label = "nenhuma";
   if (campaignId) {
     const k = await db.query.campaigns.findFirst({ where: eq(campaigns.id, campaignId) });
@@ -205,7 +204,7 @@ export async function setDialerCampaign(db: Db, by: PublicUser, userId: string, 
 
 /** Lista para o Administrador: cada comercial e a campanha onde trabalha. */
 export async function dialerAssignments(db: Db) {
-  const r = await db.execute(sql`select u.id, u.name, u.role, u.dialer_campaign_id as "campaignId" from users u where u.active and u.role not in ('admin', 'lead_loader') and not u.field_sales order by u.name`);
+  const r = await db.execute(sql`select u.id, u.name, u.role, u.dialer_campaign_id as "campaignId" from users u where u.active and u.role not in ('admin', 'lead_loader') order by u.name`);
   return r.rows as { id: string; name: string; role: string; campaignId: string | null }[];
 }
 
@@ -397,7 +396,12 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
   const outcome = (cat.outcomes as Outcome[]).find((o) => o.id === input.outcomeId && o.active);
   if (!outcome) throw new AuthError(400, "Resultado desconhecido.");
   const reason = input.reasonId ? (cat.reasons as Reason[]).find((r) => r.id === input.reasonId && r.active) : undefined;
-  if (outcome.effect === "not_interested" && !reason) throw new AuthError(400, "Escolha o motivo da recusa.");
+  // 14/12/2026: o Gestor Comercial não tem recusas — tem «Data futura» com o motivo; nessa data fica uma tarefa
+  // «Ligar» na Agenda dele. Não conta como recusa (a chamada fica com o efeito «future_date»).
+  const future = user.fieldSales && outcome.effect === "not_interested";
+  if (outcome.effect === "not_interested" && !reason) throw new AuthError(400, future ? "Escolha o motivo da data futura." : "Escolha o motivo da recusa.");
+  if (future && reason!.effect === "company_closed") throw new AuthError(400, "Empresa encerrada: use «Outro › Empresa encerrada».");
+  if (future && (!input.at || new Date(input.at) <= new Date())) throw new AuthError(400, "Indique a data futura para voltar a ligar.");
   if (reason?.effect === "other" && !input.comment?.trim()) throw new AuthError(400, "No motivo «Outro», a descrição é obrigatória.");
   if (outcome.effect === "call_later" && !input.at) throw new AuthError(400, "Indique a data e a hora para voltar a ligar.");
   if (outcome.effect === "call_later") {
@@ -426,8 +430,8 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
   // 25 nov: recusas simples (ex.: à abordagem, tem gestor) fecham só com o motivo, sem ir ao programa; a recusa depois
   // de proposta e «Fidelizado recentemente» pedem a informação do cliente (L2B) e o NC/FC.
   const openOpp = (await db.select().from(opportunities).where(and(eq(opportunities.companyId, co.id), sql`${opportunities.stage} not in ('won','lost')`)).orderBy(desc(opportunities.createdAt)))[0];
-  const afterProposal = outcome.effect === "not_interested" && !!openOpp && AFTER_PROPOSAL.includes(openOpp.stage) && !isNN(openOpp.saleTypes, co.accountType);
-  const recentNos = outcome.effect === "not_interested" && reason?.effect === "recent_nos";
+  const afterProposal = !future && outcome.effect === "not_interested" && !!openOpp && AFTER_PROPOSAL.includes(openOpp.stage) && !isNN(openOpp.saleTypes, co.accountType);
+  const recentNos = !future && outcome.effect === "not_interested" && reason?.effect === "recent_nos";
   const l2b = recentNos ? checkL2B(input.l2b, { contract: true, left: true }) : afterProposal ? checkL2B(input.l2b, { left: true }) : undefined;
   const simpleRefusal = outcome.effect === "not_interested" && !recentNos && !afterProposal;
   const needsKind = co.accountType === "client" && !co.ownerId && !co.walletKindConfirmed && !NO_CONTACT.includes(outcome.effect) && !simpleRefusal;
@@ -440,7 +444,7 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
   await db.transaction(async (tx) => {
     const t = tx as unknown as Db;
     await tx.update(calls).set({
-      endedAt, outcomeId: outcome.id, effect: outcome.effect, reasonId: reason?.id ?? null, comment: input.comment?.trim() || null,
+      endedAt, outcomeId: outcome.id, effect: future ? "future_date" : outcome.effect, reasonId: reason?.id ?? null, comment: input.comment?.trim() || null,
       details: { ...((call.details as Record<string, unknown> | null) ?? {}), date: input.date, at: input.at, forMe: input.forMe, nextAction: input.nextAction, followUp: input.followUp, services: input.services, decisorName: input.decisorName, competitor: input.competitor },
       savedAt: now, resultSeconds,
     }).where(eq(calls.id, callId));
@@ -484,7 +488,7 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
     const competitorText = opRefusal ?? (cp?.operator || end ? [cp?.operator, end && end !== NSNR && `fim de fidelização ${end.slice(0, 10).split("-").reverse().join("/")}`].filter(Boolean).join(" · ") : null);
     // Conversa nova: o recontacto que estava marcado deixa de valer (uma nova recusa volta a marcá-lo).
     if (!NO_CONTACT.includes(outcome.effect) && (co.recontactAt || co.recontactReason)) await tx.update(companies).set({ recontactAt: null, recontactReason: null }).where(eq(companies.id, co.id));
-    const note = [outcome.label, reason?.label, competitorText, cp?.text?.trim(), input.comment?.trim()].filter(Boolean).join(" · ");
+    const note = [future ? `Data futura ${new Date(input.at!).toLocaleDateString("pt-PT", { timeZone: "Europe/Lisbon" })}` : outcome.label, reason?.label, competitorText, cp?.text?.trim(), input.comment?.trim()].filter(Boolean).join(" · ");
     await tx.insert(companyNotes).values({ companyId: co.id, kind: "call", text: note, userId: user.id });
 
     // Tentativas desta empresa nesta campanha, hoje (Lisboa).
@@ -566,6 +570,19 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
         break;
       }
       case "not_interested": {
+        if (future) {
+          // Gestor Comercial: sem recusa — a oportunidade e o resto ficam como estão; tarefa «Ligar» na Agenda dele.
+          await setEntry({ status: "done" });
+          const r = reason!, day = nextWorkingMoment(new Date(input.at!));
+          const known = input.date && input.date !== NSNR ? input.date : null;
+          const patch: Partial<typeof companies.$inferInsert> = { campaignEligibleFrom: lisbonDay(day) };
+          if (OPERATOR_REASONS.includes(r.effect) && known) patch.loyaltyEnd = known;
+          if (OPERATOR_REASONS.includes(r.effect) && input.competitor?.operator && input.competitor.operator !== NSNR) patch.operator = input.competitor.operator;
+          await tx.update(companies).set({ ...patch, updatedAt: now }).where(eq(companies.id, co.id));
+          await task("Ligar", day, ["Data futura", r.label, input.comment?.trim()].filter(Boolean).join(" · "), user.id);
+          summary.push(`Data futura ${day.toLocaleDateString("pt-PT", { timeZone: "Europe/Lisbon" })} · ${r.label}`);
+          break;
+        }
         await setEntry({ status: "done" });
         // 26 nov: a recusa anula tudo o que estava em espera (outras campanhas, callbacks, «Não atende», tarefas de vendas)
         // e fecha a oportunidade em curso como Perdida, com o mesmo motivo.

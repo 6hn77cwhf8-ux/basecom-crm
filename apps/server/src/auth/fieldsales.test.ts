@@ -1,4 +1,4 @@
-/** Perfil «Gestor Comercial» (07/12/2026): Comercial sem o Ligar automático. */
+/** Perfil «Gestor Comercial» (07/12/2026). 14/12/2026: também usa o Ligar, como as comerciais. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sql } from "drizzle-orm";
 import { createDb } from "../db/client.js";
@@ -25,11 +25,11 @@ describe.skipIf(!url)("Gestor Comercial", () => {
     await pool.end();
   });
 
-  it("é Comercial com fieldSales; o Ligar automático é recusado; o resto funciona", async () => {
+  it("é Comercial com fieldSales; usa o Ligar e o resto funciona", async () => {
     const auth = { authorization: `Bearer ${token}` };
     expect((await app.inject({ method: "GET", url: "/auth/me", headers: auth })).json().user).toMatchObject({ role: "sales", fieldSales: true });
-    expect((await app.inject({ method: "GET", url: "/dialer/my-campaign", headers: auth })).statusCode).toBe(403);
-    expect((await app.inject({ method: "POST", url: "/dialer/next", headers: auth, payload: { campaignId: "00000000-0000-0000-0000-000000000000" } })).statusCode).toBe(403);
+    expect((await app.inject({ method: "GET", url: "/dialer/my-campaign", headers: auth })).statusCode).toBe(200);
+    expect((await app.inject({ method: "POST", url: "/dialer/next", headers: auth, payload: { campaignId: "00000000-0000-0000-0000-000000000000" } })).statusCode).not.toBe(403);
     expect((await app.inject({ method: "GET", url: "/opportunities", headers: auth })).statusCode).toBe(200);
     expect((await app.inject({ method: "GET", url: "/agenda/tasks", headers: auth })).statusCode).not.toBe(403);
   });
