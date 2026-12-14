@@ -40,7 +40,7 @@ export function SaleServicesDialog({ target, onClose, onDone }: { target: { kind
       <ErrorText>{err}</ErrorText>
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
         <button style={btn} onClick={onClose}>Voltar</button>
-        <button style={btnDark} disabled={busy} onClick={save}>{target.kind === "opp" ? "Registar venda" : "Guardar serviços"}</button>
+        <button style={btnDark} disabled={busy || !Object.keys(services).length} onClick={save}>{target.kind === "opp" ? "Registar venda" : "Guardar serviços"}</button>
       </div>
     </Modal>
   );

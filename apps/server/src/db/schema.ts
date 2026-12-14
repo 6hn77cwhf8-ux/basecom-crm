@@ -505,6 +505,10 @@ export const sales = pgTable("sales", {
   nosOp: text("nos_op"),
   /** 14/12/2026: serviços incluídos na venda, por categoria do RGU (VM, DM, IM, VF, DF, IF, TV, IT, Alarmes) × quantidade. Na ativação substituem o RGU da empresa. */
   services: jsonb("services").$type<Record<string, number>>(),
+  /** RGU da empresa antes de a venda o substituir (na ativação). Num CB Total de toda a venda, volta a este. */
+  rguBefore: jsonb("rgu_before").$type<Record<string, number> | null>(),
+  /** Quando a venda substituiu o RGU (null = ainda não substituiu). */
+  rguAppliedAt: timestamp("rgu_applied_at", { withTimezone: true }),
   createdBy: uuid("created_by").notNull().references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("sales_opportunity_idx").on(t.opportunityId), index("sales_company_idx").on(t.companyId), index("sales_owner_idx").on(t.ownerId)]);

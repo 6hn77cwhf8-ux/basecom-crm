@@ -523,7 +523,7 @@ export function Win({ o, onClose, onDone }: { o: Opportunity; onClose: () => voi
   const nums = typesToNumbers(types);
   const typesErr = saleTypesError(nums);
   const total = Object.values(nums).reduce((a, v) => a + (v ?? 0), 0);
-  const ready = !typesErr && ok && (o.nosOp || op.length === 7) && l2bReady(l2b, { contract: true });
+  const ready = !typesErr && ok && (o.nosOp || op.length === 7) && l2bReady(l2b, { contract: true }) && Object.keys(services).length > 0;
   return (
     <Modal title={`Ganha · ${o.company}`} onClose={onClose} width={640}>
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>

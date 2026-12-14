@@ -351,6 +351,13 @@
       "when": 1797240440538,
       "tag": "0049_sale_services",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797241338236,
+      "tag": "0050_sale_rgu_before",
+      "breakpoints": true
     }
   ]
 }

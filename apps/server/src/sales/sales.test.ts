@@ -110,6 +110,14 @@ describe.skipIf(!url)("Vendas (Arranque B)", () => {
     expect(notes.some((x) => x.text.startsWith("Linha de venda apagada") && x.text.includes("Motivo: Registada em duplicado"))).toBe(true);
   });
 
+  it("14 dez: sem nenhum serviço marcado, o Ganha não fecha", async () => {
+    const [c] = await db.insert(companies).values({ nif: `3${tag}${String(++n).padStart(2, "0")}`, name: `Venda ${tag} ${n}`, nameKey: `venda ${tag} ${n}`, accountType: "prospect" }).returning();
+    ids.push(c!.id);
+    const o = await createOpportunity(db, toPublic(ana), { companyId: c!.id });
+    await expect(winOpportunity(db, toPublic(ana), o.id, { soldTypes: { NN: 50 }, nosOp: `73${tag}`.slice(0, 7), l2b: { monthly: 50, contractMonths: 24 }, services: {} })).rejects.toThrow(/pelo menos um serviço/);
+    expect(await saleForOpportunity(db, toPublic(ana), o.id)).toBeNull();
+  });
+
   it("14 dez: o Ganha regista logo a venda com os serviços; na ativação os serviços substituem o RGU", async () => {
     const [c] = await db.insert(companies).values({ nif: `3${tag}${String(++n).padStart(2, "0")}`, name: `Venda ${tag} ${n}`, nameKey: `venda ${tag} ${n}`, accountType: "client", rgu: { VM: 2, IF: 1 } }).returning();
     ids.push(c!.id);
@@ -135,12 +143,21 @@ describe.skipIf(!url)("Vendas (Arranque B)", () => {
     // Mudar os serviços depois de ativa: o RGU acompanha.
     await setSaleServices(db, toPublic(adm), sale.id, { VM: 6 });
     expect((await db.query.companies.findFirst({ where: eq(companies.id, c!.id) }))!.rgu).toEqual({ VM: 6 });
+    // CB Total de uma linha com outra ainda Ativa: o RGU não volta atrás.
+    await changeLineState(db, toPublic(adm), xs.id, "deactivated", { reason: "Falta de pagamento" });
+    expect((await db.query.companies.findFirst({ where: eq(companies.id, c!.id) }))!.rgu).toEqual({ VM: 6 });
+    // CB Total da última linha Ativa: o RGU volta ao que era antes da venda.
+    await changeLineState(db, toPublic(adm), fid.id, "deactivated", { reason: "Falta de pagamento" });
+    expect((await db.query.companies.findFirst({ where: eq(companies.id, c!.id) }))!.rgu).toEqual({ VM: 2, IF: 1 });
+    // Serviços obrigatórios para quem fecha o negócio.
+    await expect(setSaleServices(db, toPublic(ana), sale.id, {})).rejects.toThrow(/pelo menos um serviço/);
     // Sem linhas mexidas, voltar a registar não duplica (ativa: só os serviços mudam).
     await registerFromWin(db, ana.id, o.id, { VM: 7 });
     expect((await saleForOpportunity(db, toPublic(ana), o.id))!.lines).toHaveLength(2);
     const notes = (await db.select().from(companyNotes).where(eq(companyNotes.companyId, c!.id))).map((x) => x.text);
     expect(notes.some((t) => /^Venda registada · OP .*FID 60,00 €\/mês \+ XSell 12,50 €\/mês · Serviços: Voz Móvel × 3 · TV$/.test(t))).toBe(true);
     expect(notes.some((t) => t.startsWith("RGU atualizado pela venda"))).toBe(true);
+    expect(notes.some((t) => t === `RGU reposto (CB Total da venda OP ${`72${tag}`.slice(0, 7)}): Voz Móvel × 2 · Internet Fixa`)).toBe(true);
   });
 
   it("avisos de prazo: véspera e dia ao comercial; fora de prazo ao Administrador; cada um uma só vez", async () => {

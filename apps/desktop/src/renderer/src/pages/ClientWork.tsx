@@ -237,7 +237,7 @@ export const servicesFrom = (s: Record<string, number> | null | undefined): Serv
 export function ServicesPicker({ value, onChange }: { value: ServicesDraft; onChange: (v: ServicesDraft) => void }) {
   return (
     <div role="group" aria-label="Serviços incluídos" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <span style={{ fontSize: 13, fontWeight: 600 }}>Serviços incluídos <span style={{ fontWeight: 400, color: c.muted }}>· passam para o RGU da ficha quando a venda ficar ativa</span></span>
+      <span style={{ fontSize: 13, fontWeight: 600 }}>Serviços incluídos · obrigatório <span style={{ fontWeight: 400, color: c.muted }}>· passam para o RGU da ficha quando a venda ficar ativa</span></span>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
         {RGU_SERVICES.map((x) => {
           const on = value[x.key] !== undefined;
@@ -286,7 +286,7 @@ export function CloseClientDialog({ work, onClose, onDone }: { work: ClientWork;
   useEffect(() => { api.catalogs().then((x) => x.catalogs.opportunities?.channels?.length && setChannels(x.catalogs.opportunities.channels)).catch(() => undefined); }, []);
   const nums = typesToNumbers(types);
   const typesErr = saleTypesError(nums);
-  const ready = !typesErr && (!isProposal || (!!channel && !!at && !!followUp)) && confirmed && (isProposal || l2bReady(l2b, { contract: true }));
+  const ready = !typesErr && (!isProposal || (!!channel && !!at && !!followUp)) && confirmed && (isProposal || (l2bReady(l2b, { contract: true }) && Object.keys(services).length > 0));
   const total = Object.values(nums).reduce((a, v) => a + (v ?? 0), 0);
   const mins = Math.max(1, Math.round((Date.now() - new Date(work.since).getTime()) / 60_000));
   const pill = (on: boolean) => ({ ...btn, height: 34, fontSize: 13, background: on ? c.ink : c.card, color: on ? c.onInk : c.ink, borderColor: on ? c.ink : c.line });

@@ -59,6 +59,8 @@ export async function registerFromWin(db: Db, userId: string, opportunityId: str
   const o = await db.query.opportunities.findFirst({ where: eq(opportunities.id, opportunityId) });
   if (!o || o.stage !== "won" || !o.soldTypes) return null;
   const svc = cleanServices(services);
+  // 14/12: quem fecha o negócio indica os serviços (as chamadas antigas da app, sem este campo, continuam a passar).
+  if (services !== undefined && services !== null && !Object.keys(svc).length) throw new AuthError(400, "Marque pelo menos um serviço incluído.");
   const svcValue = Object.keys(svc).length ? svc : null;
   const old = await db.query.sales.findFirst({ where: eq(sales.opportunityId, o.id) });
   if (old) {
@@ -88,8 +90,9 @@ export async function setSaleServices(db: Db, user: PublicUser, saleId: string, 
   if (!s || (s.ownerId !== user.id && !(await canSee(db, user, s.ownerId)))) throw new AuthError(404, "Venda não encontrada.");
   if (user.role !== "admin" && s.ownerId !== user.id) throw new AuthError(403, "Só o comercial da venda ou o Administrador mudam os serviços.");
   const svc = cleanServices(services);
-  const value = Object.keys(svc).length ? svc : null;
-  const activated = (await db.select({ id: saleLines.id }).from(saleLines).where(and(eq(saleLines.saleId, s.id), inArray(saleLines.state, ["active", "deactivated"])))).length > 0;
+  if (!Object.keys(svc).length) throw new AuthError(400, "Marque pelo menos um serviço incluído.");
+  const value: Record<string, number> | null = svc;
+  const activated = !!s.rguAppliedAt;
   await db.transaction(async (tx) => {
     await tx.update(sales).set({ services: value }).where(eq(sales.id, s.id));
     const text = servicesText(value) ?? "sem serviços";
@@ -172,12 +175,22 @@ export async function changeLineState(db: Db, user: PublicUser, lineId: string, 
     await tx.insert(companyNotes).values({ companyId: sale.companyId, kind: "note", userId: user.id,
       text: `Linha ${lineText(line)} (${line.kind}): ${LINE_STATE_LABEL[from]} → ${LINE_STATE_LABEL[to]}${to === "active" ? ` a ${input.activatedOn!.split("-").reverse().join("/")}` : ""}${input.reason ? ` · ${input.reason}` : ""}${input.note?.trim() ? ` · ${input.note.trim()}` : ""}` });
     await tx.insert(auditLog).values({ userId: user.id, action: "linha_estado", entity: "company", entityId: sale.companyId, details: `${lineText(line)}: ${from} → ${to}${input.reason ? ` (${input.reason})` : ""}` });
-    // 14/12: a primeira linha da venda a ficar Ativa leva os serviços incluídos para o RGU da empresa (substitui o anterior).
-    if (to === "active" && sale.services && Object.keys(sale.services).length) {
-      const before = await tx.select({ id: saleLines.id }).from(saleLines).where(and(eq(saleLines.saleId, sale.id), inArray(saleLines.state, ["active", "deactivated"]), sql`${saleLines.id} <> ${lineId}::uuid`));
-      if (!before.length) {
-        await tx.update(companies).set({ rgu: sale.services, updatedAt: now }).where(eq(companies.id, sale.companyId));
-        await tx.insert(companyNotes).values({ companyId: sale.companyId, kind: "note", userId: user.id, text: `RGU atualizado pela venda${sale.nosOp ? ` OP ${sale.nosOp}` : ""} ativa: ${servicesText(sale.services)}` });
+    // 14/12: a primeira linha da venda a ficar Ativa leva os serviços incluídos para o RGU da empresa (substitui o anterior,
+    // que fica guardado na venda para um CB Total).
+    if (to === "active" && sale.services && Object.keys(sale.services).length && !sale.rguAppliedAt) {
+      const co = await tx.query.companies.findFirst({ where: eq(companies.id, sale.companyId), columns: { rgu: true } });
+      await tx.update(sales).set({ rguBefore: co?.rgu ?? null, rguAppliedAt: now }).where(eq(sales.id, sale.id));
+      await tx.update(companies).set({ rgu: sale.services, updatedAt: now }).where(eq(companies.id, sale.companyId));
+      await tx.insert(companyNotes).values({ companyId: sale.companyId, kind: "note", userId: user.id, text: `RGU atualizado pela venda${sale.nosOp ? ` OP ${sale.nosOp}` : ""} ativa: ${servicesText(sale.services)}` });
+    }
+    // 14/12: CB Total — quando já não resta nenhuma linha Ativa da venda, o RGU volta ao que era antes da venda.
+    // (CB Parcial: o RGU não mexe aqui; fica para uma atualização posterior.)
+    if (to === "deactivated" && sale.rguAppliedAt) {
+      const still = await tx.select({ id: saleLines.id }).from(saleLines).where(and(eq(saleLines.saleId, sale.id), eq(saleLines.state, "active")));
+      if (!still.length) {
+        await tx.update(companies).set({ rgu: sale.rguBefore ?? null, updatedAt: now }).where(eq(companies.id, sale.companyId));
+        await tx.update(sales).set({ rguAppliedAt: null }).where(eq(sales.id, sale.id));
+        await tx.insert(companyNotes).values({ companyId: sale.companyId, kind: "note", userId: user.id, text: `RGU reposto (CB Total da venda${sale.nosOp ? ` OP ${sale.nosOp}` : ""}): ${servicesText(sale.rguBefore) ?? "sem RGU"}` });
       }
     }
     if (to === "cancelled" || to === "not_activated") await revertConquestIfNothingActivated(tx as unknown as Db, user.id, sale.companyId, sale.ownerId);
