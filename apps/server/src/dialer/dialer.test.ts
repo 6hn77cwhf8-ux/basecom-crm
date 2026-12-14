@@ -375,23 +375,28 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
     }
   });
 
-  it("14 dez: o Gestor Comercial não tem recusas — «Data futura» com motivo, tarefa «Ligar» na Agenda dele", async () => {
+  it("14 dez: o Gestor Comercial tem a Recusa e, à parte, a «Data futura» (data e motivo dele, tarefa «Ligar» na Agenda dele)", async () => {
     const [rua] = await db.insert(users).values({ name: `0 Rua F ${tag}`, email: `rua-f${tag}@basecom.pt`, role: "sales", fieldSales: true, passwordHash: "x", mustChangePassword: false }).returning();
     const me = toPublic(rua!);
     try {
       const coId = await company(56);
       const c = await startCall(db, me, { companyId: coId, source: "new" }); await endCall(db, me, c.id);
-      await expect(saveResult(db, me, c.id, { outcomeId: "not_interested", reasonId: "price" })).rejects.toThrow(/data futura/i);
-      await expect(saveResult(db, me, c.id, { outcomeId: "not_interested", reasonId: "price", at: new Date(Date.now() - 60_000).toISOString() })).rejects.toThrow(/data futura/i);
-      const at = new Date(Date.now() + 40 * 86400_000);
-      const r = await saveResult(db, me, c.id, { outcomeId: "not_interested", reasonId: "price", comment: "Voltar a falar", at: at.toISOString() });
+      const at = new Date(Date.now() + 40 * 86400_000).toISOString();
+      // Só o Gestor Comercial; data no futuro e motivo obrigatórios.
+      await expect(saveResult(db, toPublic(ana), c.id, { outcomeId: "not_interested", futureDate: true, at, comment: "x" })).rejects.toThrow();
+      await expect(saveResult(db, me, c.id, { outcomeId: "not_interested", futureDate: true, comment: "Ver em janeiro" })).rejects.toThrow(/data futura/i);
+      await expect(saveResult(db, me, c.id, { outcomeId: "not_interested", futureDate: true, at })).rejects.toThrow(/motivo/i);
+      // A Recusa continua com as regras de sempre (motivo do catálogo).
+      await expect(saveResult(db, me, c.id, { outcomeId: "not_interested" })).rejects.toThrow(/motivo da recusa/i);
+      const r = await saveResult(db, me, c.id, { outcomeId: "not_interested", futureDate: true, at, comment: "Ver em janeiro, depois das obras" });
       expect(r.summary.join()).toContain("Data futura");
       const [tk] = await db.select().from(tasks).where(eq(tasks.companyId, coId));
-      expect(tk).toMatchObject({ type: "Ligar", assignedTo: rua!.id, status: "open", description: "Data futura · Preço · Voltar a falar" });
+      expect(tk).toMatchObject({ type: "Ligar", assignedTo: rua!.id, status: "open", description: "Data futura · Ver em janeiro, depois das obras" });
       expect((await db.query.calls.findFirst({ where: eq(calls.id, c.id) }))!.effect).toBe("future_date");
       const co = (await db.query.companies.findFirst({ where: eq(companies.id, coId) }))!;
       expect(co.recontactAt).toBeNull();
       expect(co.campaignEligibleFrom).not.toBeNull();
+      expect(await db.select().from(opportunities).where(eq(opportunities.companyId, coId))).toHaveLength(0);
     } finally {
       await db.execute(sql`delete from tasks where assigned_to = ${rua!.id}::uuid`);
       await db.execute(sql`delete from calls where user_id = ${rua!.id}::uuid`);

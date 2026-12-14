@@ -62,6 +62,7 @@ export async function dialerRoutes(app: FastifyInstance, opts: { db: Db }) {
       followUp: z.enum(["call", "sms", "email", "whatsapp"]).optional(),
       l2b: z.object({ monthly: z.number().min(0).max(100000).optional(), contractMonths: z.number().int().min(1).max(60).optional(), monthsLeft: z.number().int().min(0).max(60).optional() }).optional(),
       meeting: meetingSchema.optional(),
+      futureDate: z.boolean().optional(),
     }).parse(req.body);
     return saveResult(db, req.user!, id.parse(req.params).id, b);
   });

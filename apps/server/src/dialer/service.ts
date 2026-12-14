@@ -378,6 +378,8 @@ export type ResultInput = {
   l2b?: L2BInput;
   /** 07/12/2026: «Agendar reunião (Gestor Comercial)» — reunião ou pedido para ligar, na Agenda do Gestor Comercial. */
   meeting?: FieldMeeting;
+  /** 14/12/2026: «Data futura» do Gestor Comercial (data e motivo escritos por ele; não é recusa). */
+  futureDate?: boolean;
 };
 /** Resultados que pedem a OP e abrem o trabalho em cliente. */
 export const CLIENT_WORK: Record<string, WorkKind> = { proposal_sent: "proposal", sale: "sale" };
@@ -396,12 +398,13 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
   const outcome = (cat.outcomes as Outcome[]).find((o) => o.id === input.outcomeId && o.active);
   if (!outcome) throw new AuthError(400, "Resultado desconhecido.");
   const reason = input.reasonId ? (cat.reasons as Reason[]).find((r) => r.id === input.reasonId && r.active) : undefined;
-  // 14/12/2026: o Gestor Comercial não tem recusas — tem «Data futura» com o motivo; nessa data fica uma tarefa
-  // «Ligar» na Agenda dele. Não conta como recusa (a chamada fica com o efeito «future_date»).
-  const future = user.fieldSales && outcome.effect === "not_interested";
-  if (outcome.effect === "not_interested" && !reason) throw new AuthError(400, future ? "Escolha o motivo da data futura." : "Escolha o motivo da recusa.");
-  if (future && reason!.effect === "company_closed") throw new AuthError(400, "Empresa encerrada: use «Outro › Empresa encerrada».");
+  // 14/12/2026: o Gestor Comercial tem a Recusa (regras de sempre) e, à parte, a «Data futura»: uma data e o motivo
+  // escritos por ele; nessa data fica uma tarefa «Ligar» na Agenda dele. Não é recusa (efeito «future_date»).
+  if (input.futureDate && !user.fieldSales) throw new AuthError(403, "A «Data futura» é só do Gestor Comercial.");
+  const future = !!input.futureDate && outcome.effect === "not_interested";
   if (future && (!input.at || new Date(input.at) <= new Date())) throw new AuthError(400, "Indique a data futura para voltar a ligar.");
+  if (future && !input.comment?.trim()) throw new AuthError(400, "Escreva o motivo da data futura.");
+  if (outcome.effect === "not_interested" && !reason && !future) throw new AuthError(400, "Escolha o motivo da recusa.");
   if (reason?.effect === "other" && !input.comment?.trim()) throw new AuthError(400, "No motivo «Outro», a descrição é obrigatória.");
   if (outcome.effect === "call_later" && !input.at) throw new AuthError(400, "Indique a data e a hora para voltar a ligar.");
   if (outcome.effect === "call_later") {
@@ -573,14 +576,10 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
         if (future) {
           // Gestor Comercial: sem recusa — a oportunidade e o resto ficam como estão; tarefa «Ligar» na Agenda dele.
           await setEntry({ status: "done" });
-          const r = reason!, day = nextWorkingMoment(new Date(input.at!));
-          const known = input.date && input.date !== NSNR ? input.date : null;
-          const patch: Partial<typeof companies.$inferInsert> = { campaignEligibleFrom: lisbonDay(day) };
-          if (OPERATOR_REASONS.includes(r.effect) && known) patch.loyaltyEnd = known;
-          if (OPERATOR_REASONS.includes(r.effect) && input.competitor?.operator && input.competitor.operator !== NSNR) patch.operator = input.competitor.operator;
-          await tx.update(companies).set({ ...patch, updatedAt: now }).where(eq(companies.id, co.id));
-          await task("Ligar", day, ["Data futura", r.label, input.comment?.trim()].filter(Boolean).join(" · "), user.id);
-          summary.push(`Data futura ${day.toLocaleDateString("pt-PT", { timeZone: "Europe/Lisbon" })} · ${r.label}`);
+          const day = nextWorkingMoment(new Date(input.at!));
+          await tx.update(companies).set({ campaignEligibleFrom: lisbonDay(day), updatedAt: now }).where(eq(companies.id, co.id));
+          await task("Ligar", day, `Data futura · ${input.comment!.trim()}`, user.id);
+          summary.push(`Data futura ${day.toLocaleDateString("pt-PT", { timeZone: "Europe/Lisbon" })}`);
           break;
         }
         await setEntry({ status: "done" });

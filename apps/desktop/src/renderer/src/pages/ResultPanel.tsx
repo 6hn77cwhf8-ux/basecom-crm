@@ -1,4 +1,4 @@
-import { callbackLimit, FOLLOW_UPS, type FollowUp, nextContactFor, operatorRefusalNote, quickCallbackAt, renderMessage, saleTypesError, type QuickCallback } from "@basecom/shared";
+import { callbackLimit, FOLLOW_UPS, type FollowUp, operatorRefusalNote, quickCallbackAt, renderMessage, saleTypesError, type QuickCallback } from "@basecom/shared";
 import { useEffect, useMemo, useState } from "react";
 import { api, type Catalogs, type Outcome, type Reason, type ResultInput } from "../api";
 import { btn, btnDark, btnLink, c, card, ErrorText, Field, input, nameCase, segItem, segWrap } from "../ui";
@@ -79,25 +79,27 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
   const [mt, setMt] = useState<FieldMeeting | null>(null);
   const [mtOpen, setMtOpen] = useState(false);
   useEffect(() => { if (outcome?.effect === "field_meeting" && !mt) setMtOpen(true); }, [outcome?.id]);
-  // 14/12/2026: o Gestor Comercial não tem recusas — «Data futura» com o motivo (a data sugerida vem do motivo e pode mudar).
-  const [future, setFuture] = useState(false);
-  useEffect(() => { api.me().then((u) => setFuture(!!u?.fieldSales)).catch(() => undefined); }, []);
+  // 14/12/2026: o Gestor Comercial tem a «Recusa» (regras de sempre) e, à parte, a «Data futura»: uma data e o motivo
+  // escritos por ele (leitura do comercial); nesse dia fica uma tarefa «Ligar» na Agenda dele.
+  const [isField, setIsField] = useState(false);
+  const [futureMode, setFutureMode] = useState(false);
+  useEffect(() => { api.me().then((u) => setIsField(!!u?.fieldSales)).catch(() => undefined); }, []);
   const [now, setNow] = useState(Date.now());
-  useEffect(() => { setOutcome(options.length === 1 ? options[0]! : null); setReason(null); }, [group]);
+  useEffect(() => { setOutcome(options.length === 1 ? options[0]! : null); setReason(null); if (group !== "refuse") setFutureMode(false); }, [group]);
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(t); }, []);
   const limit = cat.timeLimits.resultSeconds;
   const secs = Math.max(0, Math.floor((now - endedAt) / 1000));
 
   const eff = outcome?.effect;
   /** Recusa por outro operador: operadora obrigatória e nova abordagem na data que o cliente sugerir (não automática). */
-  const byOperator = reason?.effect === "loyalty_end" || reason?.effect === "new_contract";
-  const recentNos = !future && outcome?.effect === "not_interested" && reason?.effect === "recent_nos";
-  const afterProposal = !future && outcome?.effect === "not_interested" && !!oppStage && ["proposal", "negotiation", "documents"].includes(oppStage);
+  const futureAt = isField && futureMode && eff === "not_interested";
+  const byOperator = !futureAt && reason?.effect === "loyalty_end" || reason?.effect === "new_contract";
+  const recentNos = outcome?.effect === "not_interested" && reason?.effect === "recent_nos";
+  const afterProposal = !futureAt && outcome?.effect === "not_interested" && !!oppStage && ["proposal", "negotiation", "documents"].includes(oppStage);
   const askL2B = recentNos || afterProposal;
   // NC/FC só quando houve conversa (num «Não atendeu» não se pede) e não nas recusas simples (25 nov: sem ir ao programa).
   const askKind = needsKind && !!outcome && !["no_answer", "busy", "voicemail", "wrong_number"].includes(outcome.effect) && (outcome.effect !== "not_interested" || askL2B);
   // Proposta enviada e Venda (17 nov): só a OP; o resto pede-se no «Guardar e fechar» do Em cliente.
-  const futureAt = future && eff === "not_interested";
   const needsAt = eff === "call_later" || eff === "interested" || eff === "negotiating" || reason?.effect === "other" || futureAt;
   // Proposta enviada e Venda fechada: OP obrigatória e, ao guardar, começa o tempo «Em cliente».
   const workKind = eff === "proposal_sent" ? "proposal" : eff === "sale" ? "sale" : null;
@@ -105,8 +107,8 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
   const withTypes = eff === "negotiating";
   const saleTypes = typesToNumbers(types);
   const typesErr = withTypes ? saleTypesError(saleTypes) : null;
-  const ready = (!askL2B || l2bReady(l2b, { contract: recentNos, left: true })) && !typesErr && (!workKind || opValid(op)) && (!askKind || !!kind) && (!byOperator || (!!comp.operator && !!date)) && !!outcome && (eff !== "not_interested" || !!reason) && (reason?.effect !== "other" || comment.trim().length > 0)
-    && (eff !== "field_meeting" || !!mt) && (eff !== "call_later" || !!at) && (!futureAt || (!!at && new Date(at).getTime() > Date.now())) && (!["interested", "negotiating"].includes(eff ?? "") || (!!at && !!followUp));
+  const ready = (!askL2B || l2bReady(l2b, { contract: recentNos, left: true })) && !typesErr && (!workKind || opValid(op)) && (!askKind || !!kind) && (!byOperator || (!!comp.operator && !!date)) && !!outcome && (eff !== "not_interested" || !!reason || futureAt) && (reason?.effect !== "other" || comment.trim().length > 0)
+    && (eff !== "field_meeting" || !!mt) && (eff !== "call_later" || !!at) && (!futureAt || (!!at && new Date(at).getTime() > Date.now() && comment.trim().length > 0)) && (!["interested", "negotiating"].includes(eff ?? "") || (!!at && !!followUp));
   // SMS «Tentámos ligar»: só no «Não atendeu» do 1.º não atende, para telemóveis.
   const showSms = !!triedSms && eff === "no_answer" && /^9\d{8}$/.test(triedSms.to.replace(/\D/g, ""));
   useEffect(() => {
@@ -114,17 +116,6 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
     // 27 nov: SMS por tipo de campanha — Clientes atuais usa a sua (se ativa); senão, a de Novos clientes.
     api.messageTemplates().then((t) => { const m = (triedSms!.mode === "current" ? t.find((x) => x.id === "tried_call_current") : undefined) ?? t.find((x) => x.id === "tried_call"); if (m) { setSmsText(renderMessage(m.text, triedSms!.vars)); setSmsTemplate(m.id); } }).catch(() => undefined);
   }, [showSms]);
-
-  // Data futura: sugere a data pelo motivo (às 10h00); o Gestor Comercial pode mudar.
-  useEffect(() => {
-    if (!futureAt || !reason) return;
-    const today = new Date();
-    const n = nextContactFor(reason, today, date && date !== "NS/NR" ? new Date(`${date}T00:00:00Z`) : null);
-    const d = n.at ?? n.eligibleAt;
-    if (!d) return;
-    const local = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 10, 0);
-    setAt(toLocal(local > today ? local : new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1, 10, 0)));
-  }, [futureAt, reason?.id, date]);
 
   const nextContact = useMemo(() => {
     if (!reason || futureAt) return null;
@@ -139,7 +130,7 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
     if (!ready || !outcome) return;
     if (withSms && smsText.trim()) onSms?.(smsText.trim(), smsTemplate);
     onSave({
-      outcomeId: outcome.id, reasonId: reason?.id, comment: comment.trim() || undefined, date: date || undefined, at: toIso(at),
+      outcomeId: outcome.id, reasonId: futureAt ? undefined : reason?.id, futureDate: futureAt || undefined, comment: comment.trim() || undefined, date: date || undefined, at: toIso(at),
       services: services.trim() || undefined,
       decisorName: decisorName.trim() || undefined, followUp: followUp ?? undefined, competitor: comp.operator || comp.text ? comp : undefined, walletKind: askKind && kind ? kind : undefined,
       opCode: workKind ? op : undefined,
@@ -184,8 +175,9 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
         )}
       </header>
 
-      <div role="group" aria-label="Resultado da chamada" style={{ display: "grid", gridTemplateColumns: `repeat(${GROUPS.length}, 1fr)`, gap: 2, padding: 4, borderRadius: 16, background: c.fill }}>
-        {GROUPS.map((g) => <button key={g.id} style={{ ...segItem(g.id === group), height: 44, borderRadius: 12, fontSize: 15.5 }} onClick={() => onGroup(g.id)}>{future && g.id === "refuse" ? "Data futura" : g.label}</button>)}
+      <div role="group" aria-label="Resultado da chamada" style={{ display: "grid", gridTemplateColumns: `repeat(${GROUPS.length + (isField ? 1 : 0)}, 1fr)`, gap: 2, padding: 4, borderRadius: 16, background: c.fill }}>
+        {GROUPS.map((g) => <button key={g.id} style={{ ...segItem(g.id === group && !futureMode), height: 44, borderRadius: 12, fontSize: 15.5 }} onClick={() => { setFutureMode(false); onGroup(g.id); }}>{g.label}</button>)}
+        {isField && <button style={{ ...segItem(group === "refuse" && futureMode), height: 44, borderRadius: 12, fontSize: 15.5 }} onClick={() => { setFutureMode(true); onGroup("refuse"); }}>Data futura</button>}
       </div>
 
       {options.length > 1 && (
@@ -195,9 +187,9 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
         </div>
       )}
 
-      {eff === "not_interested" && (
-        <Field label={future ? "Motivo" : "Motivo da recusa"}>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{cat.catalogs.reasons.filter((r) => r.active && !(future && r.effect === "company_closed")).map((r) => <button key={r.id} style={pill(reason?.id === r.id)} onClick={() => setReason(r)}>{r.label}</button>)}</div>
+      {eff === "not_interested" && !futureAt && (
+        <Field label="Motivo da recusa">
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{cat.catalogs.reasons.filter((r) => r.active).map((r) => <button key={r.id} style={pill(reason?.id === r.id)} onClick={() => setReason(r)}>{r.label}</button>)}</div>
         </Field>
       )}
       {byOperator && (
@@ -238,7 +230,7 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
               min={toLocal(new Date()).slice(0, 10)} max={eff === "call_later" ? toLocal(callbackLimit(new Date(), cat.timeLimits.callbackMaxMonths ?? 1)).slice(0, 10) : undefined} />
           </Field>
           {eff === "call_later" && <span style={{ fontSize: 13, color: c.muted, paddingBottom: 10 }}>Volta à sua fila de chamadas à hora marcada (não vai para a Agenda).</span>}
-          {futureAt && <span style={{ fontSize: 13, color: c.muted, paddingBottom: 10 }}>Fica uma tarefa «Ligar» na sua Agenda nesse dia. A data vem do motivo; pode mudá-la.</span>}
+          {futureAt && <span style={{ fontSize: 13, color: c.muted, paddingBottom: 10 }}>Fica uma tarefa «Ligar» na sua Agenda nesse dia, com o motivo. Não conta como recusa.</span>}
         </div>
       )}
       {openOpp && (eff === "negotiating" || workKind || afterProposal) && (
@@ -273,7 +265,7 @@ export function ResultPanel({ cat, group, company, endedAt, busy, error, hidden,
           <span style={{ fontSize: 12, color: c.muted }}>Pode alterar o texto. O modelo muda-se em Configurações → Mensagens rápidas.</span>
         </div>
       )}
-      {!workKind && eff !== "field_meeting" && <Field label={reason?.effect === "other" ? "Comentários (obrigatório no motivo «Outro»)" : "Comentários"}>
+      {!workKind && eff !== "field_meeting" && <Field label={futureAt ? "Motivo (obrigatório)" : reason?.effect === "other" ? "Comentários (obrigatório no motivo «Outro»)" : "Comentários"}>
         <textarea style={{ ...input, height: 64, padding: 10, resize: "vertical" }} value={comment} onChange={(e) => setComment(e.target.value)} />
       </Field>}
 
