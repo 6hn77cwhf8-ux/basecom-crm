@@ -198,7 +198,7 @@ export function MeetingForm({ row, at, companyId, phone, decisor, callId, status
   /** NIF com 9 algarismos: vêm os dados da empresa (só preenche o que estiver vazio, exceto ao mudar de empresa). */
   const lookup = (nif: string, fresh: boolean) => api.meetingNif(nif).then((r) => {
     setInfo(r);
-    if (!r.found) return;
+    if (!r.found) { if (r.field) setField(r.field); setD((o) => ({ ...o, companyId: "", userId: o.userId || r.field?.suggestedId || "" })); return; }
     setField(r.field);
     const co = r.company;
     const keep = (cur: string, v: string | null | undefined) => (fresh ? v ?? "" : cur || v || "");
@@ -211,14 +211,16 @@ export function MeetingForm({ row, at, companyId, phone, decisor, callId, status
   }, []);
   const onNif = (v: string) => { const n = v.replace(/\D/g, "").slice(0, 9); set("nif", n); setInfo(null); if (n.length === 9) lookup(n, true); };
 
-  const ready = !!d.companyId && !!d.at && !!d.decisor.trim() && !!d.phone.trim() && !!d.address.trim() && !!d.kind && !!d.status && (!!d.userId || !!field?.suggestedId);
+  // 14/12/2026: NIF válido que ainda não está no CRM — ao guardar, a empresa é criada com os dados do formulário.
+  const isNew = !!info && !info.found && !!info.nifValid && !row;
+  const ready = (!!d.companyId || (isNew && d.companyName.trim().length >= 2)) && !!d.at && !!d.decisor.trim() && !!d.phone.trim() && !!d.address.trim() && !!d.kind && !!d.status && (!!d.userId || !!field?.suggestedId);
   async function save() {
     setBusy(true); setErr("");
     try {
       const m = draftToMeeting(d);
       if (onDraft) { if (new Date(d.at) <= new Date()) throw new Error("A data e a hora têm de ser no futuro."); onDraft(m); return; }
       if (row) { await api.updateMeeting(row.id, m); onSaved?.("Marcação guardada."); }
-      else { const r = await api.createMeeting({ ...m, companyId: d.companyId }, callId); onSaved?.(r.summary); }
+      else { const r = await api.createMeeting(d.companyId ? { ...m, companyId: d.companyId } : { ...m, nif: d.nif }, callId); onSaved?.(r.summary); }
     } catch (e) { setErr((e as Error).message); } finally { setBusy(false); }
   }
 
@@ -242,7 +244,9 @@ export function MeetingForm({ row, at, companyId, phone, decisor, callId, status
           <Field label="NIF"><input style={box} inputMode="numeric" value={d.nif} onChange={(e) => onNif(e.target.value)} placeholder="9 algarismos" disabled={!!row || !!companyId} autoFocus={!row && !companyId} /></Field>
           <Field label="Nome da empresa"><input style={box} value={d.companyName} onChange={(e) => set("companyName", e.target.value)} /></Field>
         </div>
-        {info && !info.found && <p role="alert" style={{ margin: 0, fontSize: 13, color: c.danger }}>Não há nenhuma empresa com este NIF no CRM. Crie-a primeiro em Empresas → Nova empresa.</p>}
+        {info && !info.found && (info.nifValid
+          ? <p role="status" style={{ margin: 0, fontSize: 13, color: c.ink, background: c.brandSoft, borderRadius: 10, padding: "8px 12px" }}><b>Empresa nova no CRM.</b> Escreva o nome e os dados: ao guardar, a empresa é criada (sem carteira) e a marcação fica feita.</p>
+          : <p role="alert" style={{ margin: 0, fontSize: 13, color: c.danger }}>Este NIF não é válido (o último algarismo não confere). Verifique-o.</p>)}
         {info?.found && !row && onOpenCompany && <button type="button" onClick={() => onOpenCompany(d.companyId)} style={{ alignSelf: "flex-start", border: 0, background: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700, color: c.accent }}>Ver ficha da empresa</button>}
         <div className="bc-stack" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
           <div><Field label="Decisor"><input style={box} value={d.decisor} onChange={(e) => set("decisor", e.target.value)} /></Field>{pick("Decisores", info?.found ? info.decisors : [], (v) => set("decisor", v))}</div>

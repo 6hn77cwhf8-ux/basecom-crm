@@ -6,7 +6,7 @@ import { companyNotes, notifications, calls, campaignEntries, campaignMembers, c
 import { toPublic } from "../auth/service.js";
 import { createCampaign } from "../campaigns/service.js";
 import { scheduleFieldMeeting } from "./meeting.js";
-import { listMeetings, lookupNif, updateMeeting } from "../meetings/service.js";
+import { createMeetingByNif, listMeetings, lookupNif, updateMeeting } from "../meetings/service.js";
 import { endCall, skipEntry, myDialerCampaign, nextEntry, saveResult, setDialerCampaign, startCall, type ResultInput } from "./service.js";
 
 const url = process.env.DATABASE_URL;
@@ -314,6 +314,26 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
       expect(t!.description).toContain("Rua Inventada 2, 4000-000 Porto");
       const look = await lookupNif(db, (await db.query.companies.findFirst({ where: eq(companies.id, coId) }))!.nif);
       expect(look).toMatchObject({ found: true, company: { id: coId, kind: "NN" } });
+
+      // 14/12/2026 — NIF que não está no CRM: a marcação cria a empresa (sem carteira) e marca.
+      const base = `5${String(Date.now()).slice(-7)}`;
+      const sum = [...base].reduce((a, d, i) => a + Number(d) * (9 - i), 0);
+      const nif = base + String(sum % 11 < 2 ? 0 : 11 - (sum % 11));
+      const none = await lookupNif(db, nif);
+      expect(none).toMatchObject({ found: false, nifValid: true });
+      await expect(createMeetingByNif(db, toPublic(ana), nif, { ...m, userId: sul.id })).rejects.toThrow(/nome da empresa/);
+      await expect(createMeetingByNif(db, toPublic(ana), nif, { ...m, userId: sul.id, companyName: "Nova Inventada Lda", at: new Date(Date.now() - 60_000).toISOString() })).rejects.toThrow(/futuro/);
+      expect(await db.query.companies.findFirst({ where: eq(companies.nif, nif) })).toBeUndefined();
+      const made = await createMeetingByNif(db, toPublic(ana), nif, { ...m, userId: sul.id, companyName: "Nova Inventada Lda", postalCode: "8000-001", municipality: "Faro" });
+      coIds.push(made.companyId);
+      expect(made.created).toBe(true);
+      expect(made.summary).toContain(sul.name);
+      const nova = (await db.query.companies.findFirst({ where: eq(companies.id, made.companyId) }))!;
+      expect(nova).toMatchObject({ nif, name: "Nova Inventada Lda", accountType: "prospect", ownerId: null, address: "Rua Inventada 2", postalCode: "8000-001", municipality: "Faro" });
+      const ph = await db.select().from(companyContacts).where(eq(companyContacts.companyId, made.companyId));
+      expect(ph.map((x) => [x.kind, x.value, x.personName])).toEqual([["phone", "910000001", "Teste"]]);
+      // Segunda marcação com o mesmo NIF: usa a empresa que já existe.
+      expect((await createMeetingByNif(db, toPublic(ana), nif, { ...m, userId: sul.id })).created).toBe(false);
     } finally {
       await db.execute(sql`delete from meetings where assigned_to in (${norte.id}::uuid, ${sul.id}::uuid)`);
       await db.execute(sql`delete from tasks where assigned_to in (${norte.id}::uuid, ${sul.id}::uuid)`);

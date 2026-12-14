@@ -70,11 +70,11 @@ export async function phoneRoutes(app: FastifyInstance, opts: { db: Db; encrypti
   app.get("/device/meetings/nif/:nif", async (req) => deviceNif(db, await devUser(req), z.object({ nif: z.string().max(20) }).parse(req.params).nif));
   app.post("/device/meetings", async (req) => {
     const b = z.object({
-      companyId: z.string().uuid(), mode: z.enum(["meeting", "call"]), at: z.string().datetime({ offset: true }), status: z.string().trim().min(1).max(40), kind: z.enum(["NC", "NN", "FC"]),
+      companyId: z.string().uuid().optional(), nif: z.string().max(20).optional(), mode: z.enum(["meeting", "call"]), at: z.string().datetime({ offset: true }), status: z.string().trim().min(1).max(40), kind: z.enum(["NC", "NN", "FC"]),
       companyName: z.string().trim().max(200).optional(), decisor: z.string().trim().max(120), phone: z.string().trim().max(40),
       address: z.string().trim().max(300), postalCode: z.string().trim().max(20).optional(), municipality: z.string().trim().max(80).optional(), note: z.string().max(2000).optional(),
     }).parse(req.body);
-    return deviceCreateMeeting(db, await devUser(req), b.companyId, b);
+    return deviceCreateMeeting(db, await devUser(req), b.companyId, b, b.nif);
   });
   app.get("/device/me", async (req) => {
     const d = await deviceFromToken(db, deviceToken(req));

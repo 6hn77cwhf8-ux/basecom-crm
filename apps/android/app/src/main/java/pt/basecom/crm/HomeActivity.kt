@@ -80,7 +80,7 @@ class HomeActivity : Activity() {
     private var draft: MeetingDraft? = null
 
     class MeetingDraft {
-        var nif = ""; var companyId: String? = null; var companyName = ""; var decisor = ""; var phone = ""
+        var nif = ""; var companyId: String? = null; var isNew = false; var companyName = ""; var decisor = ""; var phone = ""
         var address = ""; var postalCode = ""; var municipality = ""; var note = ""
         var date: LocalDate = LocalDate.now(ZoneId.of("Europe/Lisbon")).plusDays(1); var time = "10:00"
         var mode = "meeting"; var kind = "NN"; var status = ""; var statuses: List<String> = emptyList()
@@ -803,8 +803,13 @@ class HomeActivity : Activity() {
             try {
                 val r = api.meetingNif(nif)
                 runOnUiThread {
-                    if (!r.optBoolean("found")) { m.companyId = null; m.msg = "Não há nenhuma empresa com este NIF no CRM." }
+                    // 14/12/2026: NIF válido que não está no CRM — a empresa é criada ao guardar a marcação.
+                    if (!r.optBoolean("found")) {
+                        m.companyId = null; m.isNew = r.optBoolean("nifValid")
+                        m.msg = if (m.isNew) "Empresa nova no CRM: escreva o nome e os dados. Ao guardar, a empresa é criada." else "Este NIF não é válido. Verifique-o."
+                    }
                     else {
+                        m.isNew = false
                         val c = r.getJSONObject("company")
                         fun s(k: String) = if (c.isNull(k)) "" else c.optString(k)
                         m.companyId = s("id"); m.companyName = s("name"); m.address = s("address"); m.postalCode = s("postalCode"); m.municipality = s("municipality"); m.kind = s("kind").ifBlank { "NN" }
@@ -880,7 +885,7 @@ class HomeActivity : Activity() {
         nifRow.addView(nifInput, weight())
         nifRow.addView(action("Procurar", dark = true) { lookupNif(m) }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { leftMargin = dp(8) })
         col.full(nifRow)
-        if (m.companyId == null) {
+        if (m.companyId == null && !m.isNew) {
             col.gap(16)
             col.addView(text("Escreva o NIF e carregue em «Procurar» para preencher os dados da empresa.", 14f, muted))
             return scroll(col)
@@ -934,10 +939,12 @@ class HomeActivity : Activity() {
     }
 
     private fun saveMeeting(m: MeetingDraft) {
-        val id = m.companyId ?: return
+        val id = m.companyId
+        if (id == null && !m.isNew) return
+        if (id == null && m.companyName.trim().length < 2) { m.msg = "Escreva o nome da empresa."; render(); return }
         val at = try { LocalDateTime.of(m.date, java.time.LocalTime.parse(m.time)).atZone(LISBON).toOffsetDateTime().format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME) } catch (_: Exception) { null }
         if (at == null) { m.msg = "Indique a data e a hora."; render(); return }
-        val body = org.json.JSONObject().put("companyId", id).put("mode", m.mode).put("at", at).put("status", m.status.ifBlank { m.statuses.firstOrNull() ?: "Agendado" })
+        val body = org.json.JSONObject().apply { if (id != null) put("companyId", id) else put("nif", m.nif) }.put("mode", m.mode).put("at", at).put("status", m.status.ifBlank { m.statuses.firstOrNull() ?: "Agendado" })
             .put("kind", m.kind).put("companyName", m.companyName.trim()).put("decisor", m.decisor.trim()).put("phone", m.phone.trim())
             .put("address", m.address.trim()).put("postalCode", m.postalCode.trim()).put("municipality", m.municipality.trim()).put("note", m.note.trim())
         m.saving = true; m.msg = null; render()

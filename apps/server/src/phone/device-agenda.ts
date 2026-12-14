@@ -4,7 +4,7 @@ import { users } from "../db/schema.js";
 import { AuthError, toPublic } from "../auth/service.js";
 import { getSetting } from "../settings.js";
 import { callFromTask, closeTask } from "../agenda/service.js";
-import { createMeeting, lookupNif } from "../meetings/service.js";
+import { createMeeting, createMeetingByNif, lookupNif } from "../meetings/service.js";
 import { assertCanOpenCompany } from "../companies/access.js";
 import type { FieldMeeting } from "../dialer/meeting.js";
 
@@ -67,8 +67,12 @@ export async function deviceNif(db: Db, userId: string, nif: string) {
   return r;
 }
 
-export async function deviceCreateMeeting(db: Db, userId: string, companyId: string, m: FieldMeeting) {
+export async function deviceCreateMeeting(db: Db, userId: string, companyId: string | undefined, m: FieldMeeting, nif?: string) {
   const u = await fieldUser(db, userId);
+  if (!companyId) {
+    if (!nif) throw new AuthError(400, "Escreva o NIF.");
+    return createMeetingByNif(db, u, nif, { ...m, userId: u.id });
+  }
   await assertCanOpenCompany(db, u, companyId);
   return createMeeting(db, u, companyId, { ...m, userId: u.id });
 }

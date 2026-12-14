@@ -26,18 +26,18 @@ const norm = (s: string | null | undefined) => (s ?? "").normalize("NFD").replac
  * Gestores Comerciais ativos e o sugerido para a empresa (07/12/2026: «por zona»). A zona de cada um define-se na Equipa
  * (distritos, concelhos ou localidades) e compara com o distrito, o concelho e a localidade da empresa.
  */
-export async function fieldSalesFor(db: Db, companyId: string) {
+export async function fieldSalesFor(db: Db, companyId: string | null, place?: { municipality?: string | null }) {
   const list = await db.select({ id: users.id, name: users.name, zones: users.zones }).from(users)
     .where(and(eq(users.role, "sales"), eq(users.fieldSales, true), eq(users.active, true))).orderBy(users.name);
-  const co = await db.query.companies.findFirst({ where: eq(companies.id, companyId) });
-  const places = [co?.district, co?.municipality, co?.locality].map(norm).filter(Boolean);
+  const co = companyId ? await db.query.companies.findFirst({ where: eq(companies.id, companyId) }) : undefined;
+  const places = [co?.district, co?.municipality ?? place?.municipality, co?.locality].map(norm).filter(Boolean);
   const inZone = list.filter((u) => u.zones.some((z) => places.includes(norm(z))));
   const suggestedId = inZone.length === 1 ? inZone[0]!.id : list.length === 1 ? list[0]!.id : null;
   return { users: list, suggestedId };
 }
 
 /** Valida os campos e devolve o Gestor Comercial: o escolhido, o da zona da empresa ou o único que houver. */
-export async function checkFieldMeeting(db: Db, m: FieldMeeting | undefined, companyId: string) {
+export async function checkFieldMeeting(db: Db, m: FieldMeeting | undefined, companyId: string | null) {
   if (!m) throw new AuthError(400, "Preencha os dados da reunião.");
   if (!m.at || Number.isNaN(new Date(m.at).getTime())) throw new AuthError(400, "Indique a data e a hora.");
   if (new Date(m.at) <= new Date()) throw new AuthError(400, "A data e a hora têm de ser no futuro.");
@@ -45,7 +45,7 @@ export async function checkFieldMeeting(db: Db, m: FieldMeeting | undefined, com
   if (!m.decisor?.trim()) throw new AuthError(400, "O decisor é obrigatório.");
   if (!m.phone?.trim()) throw new AuthError(400, "O contacto direto é obrigatório.");
   if (!["NC", "NN", "FC"].includes(m.kind)) throw new AuthError(400, "Escolha a tipologia (NC, NN ou FC).");
-  const { users: list, suggestedId } = await fieldSalesFor(db, companyId);
+  const { users: list, suggestedId } = await fieldSalesFor(db, companyId, { municipality: m.municipality });
   if (!list.length) throw new AuthError(400, "Não há nenhum Gestor Comercial ativo. Peça ao Administrador para criar o acesso.");
   const id = m.userId ?? suggestedId;
   const u = list.find((x) => x.id === id);

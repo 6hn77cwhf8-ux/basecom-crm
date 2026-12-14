@@ -3,6 +3,8 @@ import type { Db } from "../db/client.js";
 import { auditLog, companies, companyContacts, companyNotes, meetings, tasks } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
+import { cleanNif, isValidNif, normalizePhone } from "@basecom/shared";
+import { createCompany } from "../companies/create.js";
 import { checkFieldMeeting, fieldSalesFor, fullAddress, MEETING_MODE, meetingDescription, scheduleFieldMeeting, type FieldMeeting } from "../dialer/meeting.js";
 
 /**
@@ -38,7 +40,8 @@ export async function lookupNif(db: Db, nif: string) {
   const digits = nif.replace(/\D/g, "");
   if (digits.length !== 9) throw new AuthError(400, "O NIF tem 9 algarismos.");
   const co = await db.query.companies.findFirst({ where: eq(companies.nif, digits) });
-  if (!co) return { found: false as const };
+  // 14/12/2026: NIF que ainda não está no CRM — a marcação cria a empresa com os dados do formulário.
+  if (!co) return { found: false as const, nifValid: isValidNif(digits), field: await fieldSalesFor(db, null) };
   const contacts = await db.select().from(companyContacts).where(eq(companyContacts.companyId, co.id)).orderBy(sql`${companyContacts.isPrimary} desc`, companyContacts.createdAt);
   const person = (x: typeof contacts[number]) => (x.personName ? `${x.salutation ? x.salutation + " " : ""}${x.personName}` : null);
   const decisors = [...new Set(contacts.filter((x) => x.status !== "incorrect").sort((a, b) => Number(b.kind === "person" && b.isPrimary) - Number(a.kind === "person" && a.isPrimary)).map(person).filter(Boolean))] as string[];
@@ -50,6 +53,28 @@ export async function lookupNif(db: Db, nif: string) {
     decisors, phones,
     field: await fieldSalesFor(db, co.id),
   };
+}
+
+/**
+ * 14/12/2026 (o Leonardo: «quando marcamos um cliente que não está na BD a agenda não deixa marcar»): marcar pelo NIF de uma
+ * empresa que ainda não existe cria-a primeiro (nome, tipologia, morada, decisor e telefone do formulário), sem carteira,
+ * e depois marca. Se o NIF já existir, marca nessa empresa.
+ */
+export async function createMeetingByNif(db: Db, by: PublicUser, nif: string, m: FieldMeeting, callId?: string) {
+  const digits = cleanNif(nif);
+  if (!isValidNif(digits)) throw new AuthError(400, "NIF inválido (9 algarismos, com dígito de controlo certo).");
+  const existing = await db.query.companies.findFirst({ where: eq(companies.nif, digits) });
+  if (existing) return { ...(await createMeeting(db, by, existing.id, m, callId)), companyId: existing.id, created: false };
+  if (!m.companyName?.trim()) throw new AuthError(400, "Escreva o nome da empresa.");
+  // Valida tudo antes de criar a empresa (para não ficar uma empresa sem marcação).
+  const statuses = (await getSetting(db, "meetings")).statuses;
+  if (m.status && !statuses.includes(m.status)) throw new AuthError(400, "Estado fora da lista.");
+  await checkFieldMeeting(db, m, null);
+  const phone = normalizePhone(m.phone) ? m.phone : null;
+  const postal = m.postalCode && /^\d{4}-\d{3}$/.test(m.postalCode.trim()) ? m.postalCode.trim() : null;
+  const co = await createCompany(db, by, { nif: digits, name: m.companyName.trim(), kind: m.kind, phones: phone ? [phone] : [], decisor: m.decisor, address: m.address, postalCode: postal,
+    municipality: m.municipality || null, note: "criada ao marcar uma reunião" });
+  return { ...(await createMeeting(db, by, co.id, m, callId)), companyId: co.id, created: !co.existed };
 }
 
 export async function createMeeting(db: Db, by: PublicUser, companyId: string, m: FieldMeeting, callId?: string) {

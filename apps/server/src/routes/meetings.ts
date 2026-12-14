@@ -3,8 +3,9 @@ import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
 import { assertCanOpenCompany } from "../companies/access.js";
-import { createMeeting, listMeetings, lookupNif, updateMeeting } from "../meetings/service.js";
+import { createMeeting, createMeetingByNif, listMeetings, lookupNif, updateMeeting } from "../meetings/service.js";
 import { getSetting } from "../settings.js";
+import { AuthError } from "../auth/service.js";
 
 /** Painel de marcações (10/12/2026): calendário, marcar pelo NIF e editar (estado, data, comercial, dados). */
 export async function meetingRoutes(app: FastifyInstance, opts: { db: Db }) {
@@ -23,7 +24,11 @@ export async function meetingRoutes(app: FastifyInstance, opts: { db: Db }) {
   });
   app.get("/meetings/nif/:nif", any, async (req) => lookupNif(db, z.object({ nif: z.string().max(20) }).parse(req.params).nif));
   app.post("/meetings", any, async (req) => {
-    const b = body.extend({ companyId: z.string().uuid(), callId: z.string().uuid().optional() }).parse(req.body);
+    const b = body.extend({ companyId: z.string().uuid().optional(), nif: z.string().max(20).optional(), callId: z.string().uuid().optional() }).parse(req.body);
+    if (!b.companyId) {
+      if (!b.nif) throw new AuthError(400, "Escreva o NIF.");
+      return createMeetingByNif(db, req.user!, b.nif, b, b.callId);
+    }
     await assertCanOpenCompany(db, req.user!, b.companyId);
     return createMeeting(db, req.user!, b.companyId, b, b.callId);
   });
