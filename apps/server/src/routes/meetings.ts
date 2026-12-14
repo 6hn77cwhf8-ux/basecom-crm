@@ -22,7 +22,12 @@ export async function meetingRoutes(app: FastifyInstance, opts: { db: Db }) {
     const q = z.object({ from: instant, to: instant }).parse(req.query);
     return { meetings: await listMeetings(db, req.user!, q.from, q.to), statuses: (await getSetting(db, "meetings")).statuses };
   });
-  app.get("/meetings/nif/:nif", any, async (req) => lookupNif(db, z.object({ nif: z.string().max(20) }).parse(req.params).nif));
+  // 14/12/2026: empresa da carteira de um colega — a pesquisa pelo NIF não mostra os dados (como a ficha).
+  app.get("/meetings/nif/:nif", any, async (req) => {
+    const r = await lookupNif(db, z.object({ nif: z.string().max(20) }).parse(req.params).nif);
+    if (r.found) await assertCanOpenCompany(db, req.user!, r.company.id);
+    return r;
+  });
   app.post("/meetings", any, async (req) => {
     const b = body.extend({ companyId: z.string().uuid().optional(), nif: z.string().max(20).optional(), callId: z.string().uuid().optional() }).parse(req.body);
     if (!b.companyId) {

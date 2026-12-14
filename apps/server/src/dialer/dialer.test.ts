@@ -375,6 +375,17 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
     }
   });
 
+  it("14 dez: Marcações pelo NIF não abrem a carteira de uma colega", async () => {
+    const base = `5${String(Date.now()).slice(-7)}`;
+    const sum = [...base].reduce((a, d, i) => a + Number(d) * (9 - i), 0) % 11;
+    const nif = base + (sum < 2 ? 0 : 11 - sum);
+    const [c] = await db.insert(companies).values({ nif, name: `Carteira Bia ${tag}`, nameKey: `carteira bia ${tag}`, accountType: "client", ownerId: bia.id }).returning();
+    coIds.push(c!.id);
+    const m = { mode: "meeting" as const, at: new Date(Date.now() + 2 * 86400_000).toISOString(), address: "Rua Inventada 2", decisor: "Sr. Exemplo", phone: "910000001", kind: "NC" as const };
+    await expect(createMeetingByNif(db, toPublic(ana), nif, m)).rejects.toThrow(/carteira de outro comercial/);
+    expect(await db.select().from(meetings).where(eq(meetings.companyId, c!.id))).toHaveLength(0);
+  });
+
   it("14 dez: o Gestor Comercial tem a Recusa e, à parte, a «Data futura» (data e motivo dele, tarefa «Ligar» na Agenda dele)", async () => {
     const [rua] = await db.insert(users).values({ name: `0 Rua F ${tag}`, email: `rua-f${tag}@basecom.pt`, role: "sales", fieldSales: true, passwordHash: "x", mustChangePassword: false }).returning();
     const me = toPublic(rua!);

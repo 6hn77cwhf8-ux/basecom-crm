@@ -1,3 +1,4 @@
+import { assertCanOpenCompany } from "../companies/access.js";
 import { eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { auditLog, companies, companyContacts, companyNotes, meetings, tasks } from "../db/schema.js";
@@ -64,6 +65,7 @@ export async function createMeetingByNif(db: Db, by: PublicUser, nif: string, m:
   const digits = cleanNif(nif);
   if (!isValidNif(digits)) throw new AuthError(400, "NIF inválido (9 algarismos, com dígito de controlo certo).");
   const existing = await db.query.companies.findFirst({ where: eq(companies.nif, digits) });
+  if (existing) await assertCanOpenCompany(db, by, existing.id);
   if (existing) return { ...(await createMeeting(db, by, existing.id, m, callId)), companyId: existing.id, created: false };
   if (!m.companyName?.trim()) throw new AuthError(400, "Escreva o nome da empresa.");
   // Valida tudo antes de criar a empresa (para não ficar uma empresa sem marcação).
