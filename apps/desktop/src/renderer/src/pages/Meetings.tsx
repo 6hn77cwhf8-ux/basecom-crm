@@ -46,6 +46,9 @@ export function Meetings({ onOpenCompany }: { me?: User; onOpenCompany: (id: str
   const [error, setError] = useState("");
   const [form, setForm] = useState<{ row?: MeetingRow; at?: string } | null>(null);
   const [card, setCard] = useState<MeetingRow | null>(null);
+  // 14/12/2026: arrastar uma reunião para outro dia/hora = reagendar (pede o feedback, como no cartão).
+  const [move, setMove] = useState<{ row: MeetingRow; at: Date } | null>(null);
+  const onMove = (id: string, at: Date) => { const row = rows.find((r) => r.id === id); if (row && at.getTime() !== new Date(row.at).getTime()) setMove({ row, at }); };
   const [reload, setReload] = useState(0);
   useEffect(() => { try { localStorage.setItem("bc_meet_view", view); } catch { /* sem armazenamento */ } }, [view]);
 
@@ -85,10 +88,11 @@ export function Meetings({ onOpenCompany }: { me?: User; onOpenCompany: (id: str
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 12.5, color: c.muted }}>
         {statuses.map((s) => { const t = statusTone(s); return <span key={s} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}><span style={{ width: 10, height: 10, borderRadius: 3, background: t.bar }} />{s} <b style={{ color: c.ink }}>{shown.filter((r) => r.status === s).length}</b></span>; })}
       </div>
-      {view === "month" && <MonthGrid anchor={anchor} start={range[0]} rows={rows} onOpen={open} onNew={(d) => setForm({ at: localInput(new Date(d.getTime() + 10 * 3600_000).toISOString()) })} onDay={(d) => { setAnchor(d); setView("day"); }} />}
-      {(view === "week" || view === "day") && <TimeGrid days={view === "day" ? [anchor] : Array.from({ length: 6 }, (_, i) => addDays(range[0], i))} rows={rows} onOpen={open} onNew={(d) => setForm({ at: localInput(d.toISOString()) })} />}
+      {view === "month" && <MonthGrid anchor={anchor} start={range[0]} rows={rows} onOpen={open} onNew={(d) => setForm({ at: localInput(new Date(d.getTime() + 10 * 3600_000).toISOString()) })} onDay={(d) => { setAnchor(d); setView("day"); }} onMove={onMove} />}
+      {(view === "week" || view === "day") && <TimeGrid days={view === "day" ? [anchor] : Array.from({ length: 6 }, (_, i) => addDays(range[0], i))} rows={rows} onOpen={open} onNew={(d) => setForm({ at: localInput(d.toISOString()) })} onMove={onMove} />}
       {view === "list" && <List rows={shown} onOpen={open} onOpenCompany={onOpenCompany} />}
       {card && <MeetingCard row={card} onClose={() => setCard(null)} onEdit={() => { setForm({ row: card }); setCard(null); }} onChanged={() => { setCard(null); setReload((x) => x + 1); }} onOpenCompany={onOpenCompany} />}
+      {move && <RescheduleDialog row={move.row} initialAt={localInput(move.at.toISOString())} onClose={() => setMove(null)} onDone={() => { setMove(null); setReload((x) => x + 1); }} />}
       {form && <MeetingForm row={form.row} at={form.at} statuses={statuses} onClose={() => setForm(null)} onSaved={() => { setForm(null); setReload((x) => x + 1); }} onOpenCompany={onOpenCompany} />}
     </>
   );
@@ -188,8 +192,8 @@ function ProposalDialog({ row, onClose, onDone }: { row: MeetingRow; onClose: ()
 }
 
 /** Reagendar: nova data e hora e feedback obrigatório (fica no histórico da empresa). */
-function RescheduleDialog({ row, onClose, onDone }: { row: MeetingRow; onClose: () => void; onDone: () => void }) {
-  const [at, setAt] = useState(localInput(row.at));
+function RescheduleDialog({ row, initialAt, onClose, onDone }: { row: MeetingRow; initialAt?: string; onClose: () => void; onDone: () => void }) {
+  const [at, setAt] = useState(initialAt ?? localInput(row.at));
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -212,14 +216,15 @@ function RescheduleDialog({ row, onClose, onDone }: { row: MeetingRow; onClose: 
 function Chip({ r, onOpen, compact }: { r: MeetingRow; onOpen: (r: MeetingRow) => void; compact?: boolean }) {
   const t = statusTone(r.status);
   return (
-    <button onClick={(e) => { e.stopPropagation(); onOpen(r); }} title={`${hm(r.at)} · ${r.companyName} · ${r.status}${r.outcome ? ` · ${OUTCOME[r.outcome].label}` : ""} · ${r.assignedName}`}
+    <button draggable={!/^cancel/i.test(r.status) && r.outcome !== "won" && r.outcome !== "lost"} onDragStart={(e) => { e.dataTransfer.setData("text/meeting", r.id); e.dataTransfer.effectAllowed = "move"; }}
+      onClick={(e) => { e.stopPropagation(); onOpen(r); }} title={`${hm(r.at)} · ${r.companyName} · ${r.status}${r.outcome ? ` · ${OUTCOME[r.outcome].label}` : ""} · ${r.assignedName}`}
       style={{ display: "block", width: "100%", textAlign: "left", border: 0, borderLeft: `3px solid ${t.bar}`, background: t.bg, borderRadius: 6, padding: compact ? "2px 6px" : "4px 7px", cursor: "pointer", fontFamily: "inherit", color: c.ink, fontSize: 12, lineHeight: "16px", overflow: "hidden", whiteSpace: compact ? "nowrap" : "normal", textOverflow: "ellipsis", textDecoration: t.strike ? "line-through" : undefined }}>
       <b>{hm(r.at)}</b> {r.mode === "call" ? "☎ " : ""}{nameCase(r.companyName)}{r.outcome && <b style={{ color: OUTCOME[r.outcome].color }}> · {OUTCOME[r.outcome].label}</b>}{!compact && <span style={{ color: c.muted }}> · {r.decisor} · {r.assignedName}</span>}
     </button>
   );
 }
 
-function MonthGrid({ anchor, start, rows, onOpen, onNew, onDay }: { anchor: Date; start: Date; rows: MeetingRow[]; onOpen: (r: MeetingRow) => void; onNew: (d: Date) => void; onDay: (d: Date) => void }) {
+function MonthGrid({ anchor, start, rows, onOpen, onNew, onDay, onMove }: { anchor: Date; start: Date; rows: MeetingRow[]; onOpen: (r: MeetingRow) => void; onNew: (d: Date) => void; onDay: (d: Date) => void; onMove: (id: string, at: Date) => void }) {
   const today = new Date();
   return (
     <div style={{ border: `1px solid ${c.line}`, borderRadius: 14, overflow: "hidden", background: c.card }}>
@@ -231,7 +236,10 @@ function MonthGrid({ anchor, start, rows, onOpen, onNew, onDay }: { anchor: Date
           const list = rows.filter((r) => sameDay(new Date(r.at), d));
           const other = d.getMonth() !== anchor.getMonth();
           return (
-            <div key={d.toISOString()} onClick={() => onNew(d)} style={{ borderTop: `1px solid ${c.line}`, borderLeft: `1px solid ${c.line}`, padding: 5, display: "flex", flexDirection: "column", gap: 3, cursor: "pointer", background: sameDay(d, today) ? c.brandSoft : undefined, opacity: other ? 0.45 : 1, minWidth: 0 }}>
+            <div key={d.toISOString()} onClick={() => onNew(d)}
+              onDragOver={(e) => { if (e.dataTransfer.types.includes("text/meeting")) e.preventDefault(); }}
+              onDrop={(e) => { const id = e.dataTransfer.getData("text/meeting"); const r = rows.find((x) => x.id === id); if (!r) return; e.preventDefault(); const t = new Date(r.at); const at = new Date(d); at.setHours(t.getHours(), t.getMinutes(), 0, 0); onMove(id, at); }}
+              style={{ borderTop: `1px solid ${c.line}`, borderLeft: `1px solid ${c.line}`, padding: 5, display: "flex", flexDirection: "column", gap: 3, cursor: "pointer", background: sameDay(d, today) ? c.brandSoft : undefined, opacity: other ? 0.45 : 1, minWidth: 0 }}>
               <button onClick={(e) => { e.stopPropagation(); onDay(d); }} style={{ alignSelf: "flex-end", border: 0, background: "none", cursor: "pointer", fontFamily: "inherit", fontSize: 12.5, fontWeight: 700, color: c.ink, padding: 0 }}>{d.getDate()}</button>
               {list.slice(0, 4).map((r) => <Chip key={r.id} r={r} onOpen={onOpen} compact />)}
               {list.length > 4 && <button onClick={(e) => { e.stopPropagation(); onDay(d); }} style={{ border: 0, background: "none", cursor: "pointer", fontFamily: "inherit", fontSize: 12, color: c.accent, fontWeight: 700, textAlign: "left", padding: 0 }}>+{list.length - 4} mais</button>}
@@ -244,7 +252,8 @@ function MonthGrid({ anchor, start, rows, onOpen, onNew, onDay }: { anchor: Date
 }
 
 const FIRST = 8, LAST = 21, HOUR = 56;
-function TimeGrid({ days, rows, onOpen, onNew }: { days: Date[]; rows: MeetingRow[]; onOpen: (r: MeetingRow) => void; onNew: (d: Date) => void }) {
+function TimeGrid({ days, rows, onOpen, onNew, onMove }: { days: Date[]; rows: MeetingRow[]; onOpen: (r: MeetingRow) => void; onNew: (d: Date) => void; onMove: (id: string, at: Date) => void }) {
+  const slot = (d: Date, el: HTMLElement, clientY: number) => { const mins = Math.max(0, Math.floor(((clientY - el.getBoundingClientRect().top) / HOUR) * 2) * 30); const at = new Date(d); at.setHours(FIRST, mins, 0, 0); return at; };
   const today = new Date();
   return (
     <div style={{ border: `1px solid ${c.line}`, borderRadius: 14, overflow: "auto", background: c.card, maxHeight: "calc(100dvh - 300px)" }}>
@@ -256,7 +265,9 @@ function TimeGrid({ days, rows, onOpen, onNew }: { days: Date[]; rows: MeetingRo
         <div>{Array.from({ length: LAST - FIRST }, (_, i) => <div key={i} style={{ height: HOUR, fontSize: 11.5, color: c.muted, textAlign: "right", paddingRight: 6, boxSizing: "border-box", borderTop: `1px solid ${c.line}` }}>{pad(FIRST + i)}:00</div>)}</div>
         {days.map((d) => (
           <div key={d.toISOString()} style={{ position: "relative", borderLeft: `1px solid ${c.line}`, background: sameDay(d, today) ? c.brandSoft : undefined }}
-            onClick={(e) => { const y = e.clientY - e.currentTarget.getBoundingClientRect().top; const mins = Math.floor((y / HOUR) * 2) * 30; const at = new Date(d); at.setHours(FIRST, mins, 0, 0); onNew(at); }}>
+            onClick={(e) => onNew(slot(d, e.currentTarget, e.clientY))}
+            onDragOver={(e) => { if (e.dataTransfer.types.includes("text/meeting")) e.preventDefault(); }}
+            onDrop={(e) => { const id = e.dataTransfer.getData("text/meeting"); if (!id) return; e.preventDefault(); onMove(id, slot(d, e.currentTarget, e.clientY)); }}>
             {Array.from({ length: LAST - FIRST }, (_, i) => <div key={i} style={{ height: HOUR, borderTop: `1px solid ${c.line}`, boxSizing: "border-box" }} />)}
             {rows.filter((r) => sameDay(new Date(r.at), d)).map((r, i, all) => {
               const t = new Date(r.at); const top = ((t.getHours() - FIRST) * 60 + t.getMinutes()) / 60 * HOUR;
