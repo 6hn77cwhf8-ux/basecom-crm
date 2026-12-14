@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { addWorkingDays, cycleForDate, isIncompleteFid, LINE_STATE_LABEL, lineTransitionError, lineValue, lisbonDay, pendencyDueDate, saleLineError, type LineState, type SaleLineInput } from "@basecom/shared";
+import { addWorkingDays, cleanServices, cycleForDate, servicesText, isIncompleteFid, LINE_STATE_LABEL, lineTransitionError, lineValue, lisbonDay, pendencyDueDate, saleLineError, type LineState, type SaleLineInput } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { auditLog, companies, companyNotes, notifications, opportunities, pendencies, saleLineEvents, saleLines, sales, walletChanges } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
@@ -50,7 +50,57 @@ export async function registerSale(db: Db, user: PublicUser, opportunityId: stri
   });
 }
 
-type ListFilter = { state?: string; ownerId?: string; q?: string; companyId?: string };
+/**
+ * 14/12/2026: o Ganha passa logo a venda registada, sem voltar a pedir valores. Uma linha por tipo (NN, XSell, FID, Upsell)
+ * com o valor ponderado indicado no Ganha; os serviços incluídos (categorias do RGU × quantidade) ficam na venda.
+ * Se a venda já existir e estiver toda «Vendida», é refeita com os valores novos; senão só os serviços mudam.
+ */
+export async function registerFromWin(db: Db, userId: string, opportunityId: string, services: Record<string, unknown> | null | undefined, contractMonths?: number | null) {
+  const o = await db.query.opportunities.findFirst({ where: eq(opportunities.id, opportunityId) });
+  if (!o || o.stage !== "won" || !o.soldTypes) return null;
+  const svc = cleanServices(services);
+  const svcValue = Object.keys(svc).length ? svc : null;
+  const old = await db.query.sales.findFirst({ where: eq(sales.opportunityId, o.id) });
+  if (old) {
+    const ls = await db.select({ state: saleLines.state }).from(saleLines).where(eq(saleLines.saleId, old.id));
+    if (ls.some((l) => l.state !== "sold")) {
+      if (services !== undefined) await db.update(sales).set({ services: svcValue }).where(eq(sales.id, old.id));
+      return old.id;
+    }
+    await db.delete(sales).where(eq(sales.id, old.id));
+  }
+  const types = Object.entries(o.soldTypes).filter(([, v]) => Number(v) > 0);
+  if (!types.length) return null;
+  const co = (await db.query.companies.findFirst({ where: eq(companies.id, o.companyId), columns: { walletKind: true, loyaltyMonths: true } }))!;
+  const months = contractMonths === 36 || (!contractMonths && co.loyaltyMonths === 36) ? 36 : 24;
+  const [s] = await db.insert(sales).values({ opportunityId: o.id, companyId: o.companyId, ownerId: o.ownerId, walletKind: co.walletKind, nosOp: o.nosOp, services: svcValue ?? (old?.services ?? null), createdBy: userId }).returning();
+  const inserted = await db.insert(saleLines).values(types.map(([kind, v]) => ({ saleId: s!.id, kind, productId: "global", productName: "Valor global", quantity: 1, monthly: String(v), contractMonths: months, value: String(v) }))).returning();
+  await db.insert(saleLineEvents).values(inserted.map((l) => ({ lineId: l.id, toState: "sold", userId, note: old ? "Registo corrigido" : "Registada a partir do Ganha" })));
+  const desc = `${types.map(([k, v]) => `${k} ${eur(Number(v))}/mês`).join(" + ")}${servicesText(s!.services) ? ` · Serviços: ${servicesText(s!.services)}` : ""}`;
+  await db.insert(companyNotes).values({ companyId: o.companyId, kind: "note", userId, text: `${old ? "Venda corrigida" : "Venda registada"}${o.nosOp ? ` · OP ${o.nosOp}` : ""}: ${desc}` });
+  await db.insert(auditLog).values({ userId, action: old ? "venda_corrigida" : "venda_registada", entity: "company", entityId: o.companyId, details: desc });
+  return s!.id;
+}
+
+/** Corrigir os serviços incluídos (comercial da venda ou Administrador). Se a venda já ativou, o RGU da empresa acompanha. */
+export async function setSaleServices(db: Db, user: PublicUser, saleId: string, services: Record<string, unknown>) {
+  const s = await db.query.sales.findFirst({ where: eq(sales.id, saleId) });
+  if (!s || (s.ownerId !== user.id && !(await canSee(db, user, s.ownerId)))) throw new AuthError(404, "Venda não encontrada.");
+  if (user.role !== "admin" && s.ownerId !== user.id) throw new AuthError(403, "Só o comercial da venda ou o Administrador mudam os serviços.");
+  const svc = cleanServices(services);
+  const value = Object.keys(svc).length ? svc : null;
+  const activated = (await db.select({ id: saleLines.id }).from(saleLines).where(and(eq(saleLines.saleId, s.id), inArray(saleLines.state, ["active", "deactivated"])))).length > 0;
+  await db.transaction(async (tx) => {
+    await tx.update(sales).set({ services: value }).where(eq(sales.id, s.id));
+    const text = servicesText(value) ?? "sem serviços";
+    await tx.insert(companyNotes).values({ companyId: s.companyId, kind: "note", userId: user.id, text: `Serviços da venda${s.nosOp ? ` OP ${s.nosOp}` : ""}: ${text}${activated && value ? " · RGU atualizado" : ""}` });
+    await tx.insert(auditLog).values({ userId: user.id, action: "venda_servicos", entity: "company", entityId: s.companyId, details: text });
+    if (activated && value) await tx.update(companies).set({ rgu: value, updatedAt: new Date() }).where(eq(companies.id, s.companyId));
+  });
+  return { ok: true };
+}
+
+type ListFilter ={ state?: string; ownerId?: string; q?: string; companyId?: string };
 
 /** Vendas e ativações: as linhas que a pessoa pode ver (comercial: as suas; Chefe de Equipa: a equipa; Administrador: todas). */
 export async function listSaleLines(db: Db, user: PublicUser, f: ListFilter = {}) {
@@ -60,7 +110,7 @@ export async function listSaleLines(db: Db, user: PublicUser, f: ListFilter = {}
   const q = f.q?.trim();
   const r = await db.execute(sql`select l.id, l.kind, l.product_name as "productName", l.option, l.quantity, l.monthly, l.previous_monthly as "previousMonthly",
       l.contract_months as "contractMonths", l.months_left as "monthsLeft", l.value, l.state, l.state_reason as "stateReason", l.activated_on as "activatedOn", l.cycle,
-      l.submitted_at as "submittedAt", l.created_at as "createdAt", s.id as "saleId", s.wallet_kind as "walletKind", s.nos_op as "nosOp", s.owner_id as "ownerId", u.name as owner,
+      l.submitted_at as "submittedAt", l.created_at as "createdAt", s.id as "saleId", s.wallet_kind as "walletKind", s.nos_op as "nosOp", s.owner_id as "ownerId", s.services, l.product_id as "productId", u.name as owner,
       c.id as "companyId", c.name as company, c.nif,
       (select count(*)::int from pendencies p where p.line_id = l.id and p.status = 'open') as "openPendencies"
     from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id join users u on u.id = s.owner_id
@@ -122,6 +172,14 @@ export async function changeLineState(db: Db, user: PublicUser, lineId: string, 
     await tx.insert(companyNotes).values({ companyId: sale.companyId, kind: "note", userId: user.id,
       text: `Linha ${lineText(line)} (${line.kind}): ${LINE_STATE_LABEL[from]} → ${LINE_STATE_LABEL[to]}${to === "active" ? ` a ${input.activatedOn!.split("-").reverse().join("/")}` : ""}${input.reason ? ` · ${input.reason}` : ""}${input.note?.trim() ? ` · ${input.note.trim()}` : ""}` });
     await tx.insert(auditLog).values({ userId: user.id, action: "linha_estado", entity: "company", entityId: sale.companyId, details: `${lineText(line)}: ${from} → ${to}${input.reason ? ` (${input.reason})` : ""}` });
+    // 14/12: a primeira linha da venda a ficar Ativa leva os serviços incluídos para o RGU da empresa (substitui o anterior).
+    if (to === "active" && sale.services && Object.keys(sale.services).length) {
+      const before = await tx.select({ id: saleLines.id }).from(saleLines).where(and(eq(saleLines.saleId, sale.id), inArray(saleLines.state, ["active", "deactivated"]), sql`${saleLines.id} <> ${lineId}::uuid`));
+      if (!before.length) {
+        await tx.update(companies).set({ rgu: sale.services, updatedAt: now }).where(eq(companies.id, sale.companyId));
+        await tx.insert(companyNotes).values({ companyId: sale.companyId, kind: "note", userId: user.id, text: `RGU atualizado pela venda${sale.nosOp ? ` OP ${sale.nosOp}` : ""} ativa: ${servicesText(sale.services)}` });
+      }
+    }
     if (to === "cancelled" || to === "not_activated") await revertConquestIfNothingActivated(tx as unknown as Db, user.id, sale.companyId, sale.ownerId);
   });
   return { ok: true };

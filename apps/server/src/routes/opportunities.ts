@@ -33,7 +33,7 @@ export async function opportunityRoutes(app: FastifyInstance, opts: { db: Db }) 
   });
   app.post("/opportunities/:id/win", any, async (req) => {
     const money = z.number().min(0).max(100_000).optional();
-    const b = z.object({ soldTypes: z.object({ NN: money, FID: money, XSell: money, Upsell: money }), nosOp: z.string().max(20).optional(), l2b: l2bSchema }).parse(req.body);
+    const b = z.object({ soldTypes: z.object({ NN: money, FID: money, XSell: money, Upsell: money }), nosOp: z.string().max(20).optional(), l2b: l2bSchema, services: z.record(z.string().max(10), z.number().int().min(0).max(999)).nullable().optional(), }).parse(req.body);
     await winOpportunity(db, req.user!, id.parse(req.params).id, b); return { ok: true };
   });
   app.post("/opportunities/:id/lose", any, async (req) => {

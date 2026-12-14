@@ -503,6 +503,8 @@ export const sales = pgTable("sales", {
   /** NC ou FC no momento da venda (FC conta 50 %). */
   walletKind: text("wallet_kind").notNull(),
   nosOp: text("nos_op"),
+  /** 14/12/2026: serviços incluídos na venda, por categoria do RGU (VM, DM, IM, VF, DF, IF, TV, IT, Alarmes) × quantidade. Na ativação substituem o RGU da empresa. */
+  services: jsonb("services").$type<Record<string, number>>(),
   createdBy: uuid("created_by").notNull().references(() => users.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("sales_opportunity_idx").on(t.opportunityId), index("sales_company_idx").on(t.companyId), index("sales_owner_idx").on(t.ownerId)]);

@@ -1,97 +1,46 @@
 import { useEffect, useMemo, useState } from "react";
-import { cycleForDate, isIncompleteFid, lineValue, PRODUCT_GROUP_LABEL, type ProductGroup } from "@basecom/shared";
-import { api, type LineState, type NosImport, type Pendency, type SaleCatalog, type SaleLineDraft, type SaleLineRow, type ToRegister, type User } from "../api";
-import { btn, btnDark, btnLink, c, card, Chip, ErrorText, euroTyping, parseEuroText, Field, fmtDate, fmtEur, input, Kpi, nameCase, PageHeader, segItem, segWrap, td, th } from "../ui";
+import { cycleForDate, servicesText } from "@basecom/shared";
+import { api, type LineState, type NosImport, type Pendency, type SaleCatalog, type SaleLineRow, type ToRegister, type User } from "../api";
+import { btn, btnDark, btnLink, c, card, Chip, ErrorText, Field, fmtDate, fmtEur, input, Kpi, nameCase, PageHeader, segItem, segWrap, td, th } from "../ui";
 import { Modal } from "./Wallet";
+import { ServicesPicker, servicesFrom, servicesToNumbers, type ServicesDraft } from "./ClientWork";
 import { NosClaimsDialog, NosRunDialog } from "./NosRun";
 
 /** Vendas (Arranque B, 07/12/2026): registar a venda, Vendas e ativações e Pendências. */
 
 export const STATE_LABEL: Record<LineState, string> = { sold: "Vendida", activating: "Em ativação", active: "Ativa", deactivated: "Desativada", cancelled: "Cancelada", not_activated: "Não ativada" };
 const STATE_TONE: Record<LineState, "neutral" | "ok" | "warn" | "bad"> = { sold: "neutral", activating: "warn", active: "ok", deactivated: "bad", cancelled: "bad", not_activated: "bad" };
-const KINDS = ["NN", "XSell", "FID", "Upsell"] as const;
-const parseEur = parseEuroText;
-const lineLabel = (l: { productName: string; option: string | null; quantity: number }) => `${l.productName}${l.option ? ` ${l.option}` : ""}${l.quantity > 1 ? ` × ${l.quantity}` : ""}`;
-
-type Draft = { kind: SaleLineDraft["kind"]; productId: string; option: string; quantity: string; monthly: string; previous: string; contract: 24 | 36; left: string };
-const emptyDraft = (kind: Draft["kind"] = "NN"): Draft => ({ kind, productId: "", option: "", quantity: "1", monthly: "", previous: "", contract: 24, left: "" });
-const fmt2 = (n: number) => n.toFixed(2).replace(".", ",");
-
-function toLine(d: Draft): SaleLineDraft {
-  return { kind: d.kind, productId: d.productId, option: d.option || null, quantity: Number(d.quantity) || 0, monthly: parseEur(d.monthly), previousMonthly: d.kind === "XSell" || d.kind === "Upsell" ? parseEur(d.previous) : null, contractMonths: d.contract, monthsLeft: d.kind === "FID" ? (d.left === "" ? NaN : Number(d.left)) : null };
-}
+/** Linha registada a partir do Ganha (14/12): mostra os serviços incluídos em vez do produto. */
+const lineLabel = (l: { productName: string; option: string | null; quantity: number; productId?: string; services?: Record<string, number> | null }) =>
+  l.productId === "global" ? servicesText(l.services) ?? "Valor global · sem serviços indicados" : `${l.productName}${l.option ? ` ${l.option}` : ""}${l.quantity > 1 ? ` × ${l.quantity}` : ""}`;
 
 /**
- * Registar venda (07/12): logo a seguir ao «Ganha». Uma linha por produto, com quantidade nos que a levam;
- * mensalidade = total da linha; XSell/Upsell com a mensalidade de antes; FID com os meses que faltavam cumprir.
+ * 14/12/2026: o Ganha já regista a venda (uma linha por tipo, com o valor do Ganha). Esta janela só indica os serviços incluídos:
+ * numa ganha antiga ainda por registar (regista-a com os valores do Ganha) ou numa venda já registada (corrige os serviços).
  */
-export function RegisterSale({ opp, onClose, onDone }: { opp: { id: string; company: string; nosOp?: string | null; soldTypes?: Record<string, number> | null }; onClose: () => void; onDone: () => void }) {
-  const [cat, setCat] = useState<SaleCatalog | null>(null);
-  const [rows, setRows] = useState<Draft[]>(() => {
-    const kinds = Object.keys(opp.soldTypes ?? {}) as Draft["kind"][];
-    return kinds.length ? kinds.map((k) => emptyDraft(k)) : [emptyDraft()];
-  });
+export function SaleServicesDialog({ target, onClose, onDone }: { target: { kind: "opp"; opp: ToRegister } | { kind: "sale"; line: SaleLineRow }; onClose: () => void; onDone: () => void }) {
+  const [services, setServices] = useState<ServicesDraft>(() => (target.kind === "sale" ? servicesFrom(target.line.services) : {}));
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    api.saleCatalog().then(setCat).catch((e) => setErr(e.message));
-    // Já registada (ainda tudo «Vendida»): abre com as linhas gravadas para corrigir.
-    api.saleOf(opp.id).then((s) => {
-      if (s?.lines.length) setRows(s.lines.map((l) => ({ kind: l.kind, productId: l.productId, option: l.option ?? "", quantity: String(l.quantity), monthly: fmt2(Number(l.monthly)), previous: l.previousMonthly ? fmt2(Number(l.previousMonthly)) : "", contract: l.contractMonths, left: l.monthsLeft == null ? "" : String(l.monthsLeft) })));
-    }).catch(() => undefined);
-  }, [opp.id]);
-  const products = (cat?.products ?? []).filter((p) => p.active);
-  const groups = [...new Set(products.map((p) => p.group))];
-  const set = (i: number, patch: Partial<Draft>) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
-  const lines = rows.map(toLine);
-  const rules = { fidDivisor: cat?.fidDivisor ?? 15 };
-  const values = lines.map((l) => (Number.isFinite(l.monthly) && (l.kind !== "FID" || Number.isFinite(l.monthsLeft)) && (l.kind === "NN" || l.kind === "FID" || Number.isFinite(l.previousMonthly)) ? lineValue(l, rules) : null));
-  const total = values.reduce<number>((a, v) => a + (v ?? 0), 0);
-  const ganha = Object.values(opp.soldTypes ?? {}).reduce((a, v) => a + Number(v), 0);
-  const save = () => { setBusy(true); setErr(""); api.registerSale(opp.id, lines).then(onDone).catch((e) => setErr(e.message)).finally(() => setBusy(false)); };
-  const small = { ...input, height: 36 };
+  const company = target.kind === "opp" ? target.opp.company : target.line.company;
+  const op = target.kind === "opp" ? target.opp.nosOp : target.line.nosOp;
+  const types = target.kind === "opp" ? Object.entries(target.opp.soldTypes ?? {}) : null;
+  const save = () => {
+    setBusy(true); setErr("");
+    const s = servicesToNumbers(services);
+    (target.kind === "opp" ? api.registerSaleAuto(target.opp.id, s) : api.setSaleServices(target.line.saleId, s)).then(onDone).catch((e) => { setErr(e.message); setBusy(false); });
+  };
   return (
-    <Modal title={`Registar venda · ${nameCase(opp.company)}`} onClose={onClose} width={1080}>
-      <span style={{ fontSize: 13, color: c.muted, marginTop: -8 }}>{opp.nosOp ? <>OP <b style={{ color: c.ink }}>{opp.nosOp}</b> · </> : null}Uma linha por produto. A mensalidade é o total da linha. A venda só conta quando a linha ficar <b>Ativa</b>, no ciclo da data de ativação.</span>
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        {rows.map((r, i) => {
-          const p = products.find((x) => x.id === r.productId);
-          const up = r.kind === "XSell" || r.kind === "Upsell";
-          const v = values[i];
-          return (
-            <div key={i} style={{ ...card, padding: 14, display: "grid", gridTemplateColumns: "90px minmax(150px, 1.5fr) 100px 64px 96px 96px 112px 108px 36px", gap: 8, alignItems: "end" }}>
-              <Field label="Tipo"><select aria-label={`Tipo da linha ${i + 1}`} style={small} value={r.kind} onChange={(e) => set(i, { kind: e.target.value as Draft["kind"] })}>{KINDS.map((k) => <option key={k}>{k}</option>)}</select></Field>
-              <Field label="Produto">
-                <select aria-label={`Produto da linha ${i + 1}`} style={small} value={r.productId} onChange={(e) => { const np = products.find((x) => x.id === e.target.value); set(i, { productId: e.target.value, option: np?.options?.[0] ?? "", quantity: np?.quantity ? r.quantity : "1" }); }}>
-                  <option value="">Escolher…</option>
-                  {groups.map((g) => <optgroup key={g} label={PRODUCT_GROUP_LABEL[g as ProductGroup] ?? g}>{products.filter((x) => x.group === g).map((x) => <option key={x.id} value={x.id} title={x.note}>{x.name}</option>)}</optgroup>)}
-                </select>
-              </Field>
-              {p?.options?.length ? <Field label="Velocidade"><select aria-label={`Velocidade da linha ${i + 1}`} style={small} value={r.option} onChange={(e) => set(i, { option: e.target.value })}>{p.options.map((o) => <option key={o}>{o}</option>)}</select></Field> : <span />}
-              {p?.quantity ? <Field label="Quant."><input aria-label={`Quantidade da linha ${i + 1}`} style={small} inputMode="numeric" value={r.quantity} onChange={(e) => set(i, { quantity: e.target.value.replace(/\D/g, "") })} /></Field> : <span />}
-              <Field label={up ? "Nova €/mês" : "€/mês"}><input aria-label={`Mensalidade da linha ${i + 1}`} style={small} inputMode="decimal" placeholder="0,00" value={r.monthly} onChange={(e) => set(i, { monthly: euroTyping(e.target.value) })} /></Field>
-              {up ? <Field label="Antes €/mês"><input aria-label={`Mensalidade anterior da linha ${i + 1}`} style={small} inputMode="decimal" placeholder="0,00" value={r.previous} onChange={(e) => set(i, { previous: euroTyping(e.target.value) })} /></Field>
-                : r.kind === "FID" ? <Field label="Faltavam (meses)"><input aria-label={`Meses por cumprir da linha ${i + 1}`} style={small} inputMode="numeric" value={r.left} onChange={(e) => set(i, { left: e.target.value.replace(/\D/g, "") })} /></Field> : <span />}
-              <Field label="Fidelização"><select aria-label={`Fidelização da linha ${i + 1}`} style={small} value={r.contract} onChange={(e) => set(i, { contract: Number(e.target.value) as 24 | 36 })}><option value={24}>24 meses</option><option value={36}>36 meses</option></select></Field>
-              <div style={{ display: "flex", flexDirection: "column", gap: 2, fontSize: 12, color: c.muted, paddingBottom: 4 }}>
-                <span>Valor</span>
-                <b style={{ fontSize: 15, color: c.ink, fontVariantNumeric: "tabular-nums" }}>{v == null ? "—" : fmtEur(v)}</b>
-                {v != null && isIncompleteFid(lines[i]!, rules) && <span style={{ color: c.warn, fontWeight: 700 }}>FID incompleta</span>}
-              </div>
-              <button aria-label={`Tirar a linha ${i + 1}`} title="Tirar a linha" style={{ ...btn, width: 36, padding: 0, alignSelf: "end" }} disabled={rows.length === 1} onClick={() => setRows((rs) => rs.filter((_, j) => j !== i))}>×</button>
-            </div>
-          );
-        })}
-        <button style={{ ...btnLink, alignSelf: "flex-start" }} onClick={() => setRows((rs) => [...rs, emptyDraft(rs[rs.length - 1]?.kind)])}>+ Acrescentar linha</button>
-      </div>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-        <span style={{ fontSize: 14 }}>Valor previsto: <b style={{ fontVariantNumeric: "tabular-nums" }}>{fmtEur(total)}</b>/mês{ganha > 0 && <span style={{ color: c.muted }}> · no Ganha: {fmtEur(ganha)}</span>}</span>
-        <span style={{ fontSize: 12, color: c.faint }}>XSell e Upsell contam só o aumento. FID conta inteira com 15 ou mais meses ganhos.</span>
-      </div>
+    <Modal title={`${target.kind === "opp" ? "Registar venda" : "Serviços da venda"} · ${nameCase(company)}`} onClose={onClose} width={640}>
+      <span style={{ fontSize: 13, color: c.muted, marginTop: -8 }}>{op ? <>OP <b style={{ color: c.ink }}>{op}</b> · </> : null}
+        {types ? <>Valores do Ganha: <b style={{ color: c.ink }}>{types.map(([k, v]) => `${k} ${fmtEur(Number(v))}`).join(" + ")}</b>/mês. Não é preciso voltar a escrevê-los.</>
+          : target.kind === "sale" && target.line.state === "active" ? <>Esta venda já está ativa: ao guardar, o RGU da ficha muda logo.</> : <>Não é preciso preço por serviço.</>}
+      </span>
+      <ServicesPicker value={services} onChange={setServices} />
       <ErrorText>{err}</ErrorText>
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
-        <button style={btn} onClick={onClose}>Registar depois</button>
-        <button style={btnDark} disabled={busy || !cat} onClick={save}>Gravar venda</button>
+        <button style={btn} onClick={onClose}>Voltar</button>
+        <button style={btnDark} disabled={busy} onClick={save}>{target.kind === "opp" ? "Registar venda" : "Guardar serviços"}</button>
       </div>
     </Modal>
   );
@@ -197,6 +146,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
   const [owner, setOwner] = useState("");
   const [err, setErr] = useState("");
   const [register, setRegister] = useState<ToRegister | null>(null);
+  const [svc, setSvc] = useState<SaleLineRow | null>(null);
   const [change, setChange] = useState<{ line: SaleLineRow; to: LineState } | null>(null);
   const [pend, setPend] = useState<SaleLineRow | null>(null);
   const [del, setDel] = useState<SaleLineRow | null>(null);
@@ -221,6 +171,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
     if ((l.state === "sold" && (mine || isAdmin)) || (l.state === "activating" && isAdmin)) a.push(["Cancelar", () => setChange({ line: l, to: "cancelled" })]);
     if (l.state === "active" && isAdmin) a.push(["Chargeback", () => setChange({ line: l, to: "deactivated" })]);
     if (l.state === "sold" || l.state === "activating") a.push(["Pendência", () => setPend(l)]);
+    if (mine || isAdmin) a.push(["Serviços", () => setSvc(l)]);
     if (isAdmin) a.push(["Apagar linha", () => setDel(l)]);
     return a;
   };
@@ -273,7 +224,8 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
           </tbody>
         </table>
       </section>
-      {register && <RegisterSale opp={register} onClose={() => setRegister(null)} onDone={() => { setRegister(null); load(); }} />}
+      {register && <SaleServicesDialog target={{ kind: "opp", opp: register }} onClose={() => setRegister(null)} onDone={() => { setRegister(null); load(); }} />}
+      {svc && <SaleServicesDialog target={{ kind: "sale", line: svc }} onClose={() => setSvc(null)} onDone={() => { setSvc(null); load(); }} />}
       {del && <DeleteLineDialog line={del} onClose={() => setDel(null)} onDone={() => { setDel(null); load(); }} />}
       {change && cat && <StateDialog line={change.line} to={change.to} cat={cat} onClose={() => setChange(null)} onDone={() => { setChange(null); load(); }} />}
       {pend && cat && <PendencyDialog line={pend} cat={cat} onClose={() => setPend(null)} onDone={() => { setPend(null); load(); }} />}
@@ -475,7 +427,7 @@ export function CompanySales({ companyId }: { companyId: string }) {
           <span style={{ fontSize: 12, color: c.muted }}>Para mudar estados ou resolver pendências: Vendas e ativações / Pendências.</span>
         </section>
       )}
-      {register && <RegisterSale opp={register} onClose={() => setRegister(null)} onDone={() => { setRegister(null); load(); }} />}
+      {register && <SaleServicesDialog target={{ kind: "opp", opp: register }} onClose={() => setRegister(null)} onDone={() => { setRegister(null); load(); }} />}
     </div>
   );
 }

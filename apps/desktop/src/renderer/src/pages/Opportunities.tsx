@@ -7,9 +7,8 @@ import { useCallEnd } from "./Phone";
 import { Avatar, btn, btnDark, btnLink, c, card, Chip, CopyButton, dialOnComputer, ErrorText, Field, fmtDate, fmtEur, fmtInt, input, nameCase, PageHeader, sectionLabel, segItem, segWrap, TOPBAR_PAGE_ID } from "../ui";
 import { Modal } from "./Wallet";
 import { DatePicker } from "./DatePicker";
-import { SaleTypesPicker, typesToNumbers, type TypesDraft } from "./ClientWork";
+import { SaleTypesPicker, ServicesPicker, servicesToNumbers, typesToNumbers, type ServicesDraft, type TypesDraft } from "./ClientWork";
 import { saleTypesError } from "@basecom/shared";
-import { RegisterSale } from "./Sales";
 import { FieldMeetingDialog } from "./FieldMeeting";
 import { emptyL2B, L2BFields, l2bReady, l2bValue, type L2BDraft } from "./L2BFields";
 
@@ -43,8 +42,6 @@ export function Opportunities({ me, onOpenCompany }: { me: User; onOpenCompany: 
   const [owner, setOwner] = useState("");
   const [people, setPeople] = useState<{ id: string; name: string; role: string; photo: string | null }[]>([]);
   const [cat, setCat] = useState<Catalogs | null>(null);
-  // 07/12: depois do «Ganha» abre logo «Registar venda» (linhas produto × quantidade).
-  const [register, setRegister] = useState<{ id: string; company: string; nosOp: string | null; soldTypes: Record<string, number> } | null>(null);
   const [dialog, setDialog] = useState<{ kind: "activity" | "lose" | "move" | "win" | "client"; o: Opportunity; stage?: string } | null>(null);
   const [error, setError] = useState("");
   const [dragId, setDragId] = useState<string | null>(null);
@@ -138,8 +135,7 @@ export function Opportunities({ me, onOpenCompany }: { me: User; onOpenCompany: 
       {opened && <OppPanel o={opened} photo={opened.ownerPhoto ?? photoOf(opened.ownerId)} actions={actions(opened)} autoCall={autoCall === opened.id} onCalled={() => { setAutoCall(null); load(); }} onClose={() => { setOpenId(null); setAutoCall(null); }} />}
       {dialog?.kind === "activity" && <Activity o={dialog.o} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
       {dialog?.kind === "client" && <ToClient o={dialog.o} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
-      {dialog?.kind === "win" && <Win o={dialog.o} onClose={() => setDialog(null)} onDone={(sold) => { const o = dialog.o; setDialog(null); setOpenId(null); load(); if (sold) setRegister({ id: o.id, company: o.company, ...sold }); }} />}
-      {register && <RegisterSale opp={register} onClose={() => setRegister(null)} onDone={() => setRegister(null)} />}
+      {dialog?.kind === "win" && <Win o={dialog.o} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setOpenId(null); load(); }} />}
       {dialog?.kind === "move" && <Move o={dialog.o} initial={dialog.stage} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
       {dialog?.kind === "lose" && cat && <Lose o={dialog.o} reasons={cat.catalogs.reasons.filter((r) => r.active)} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setOpenId(null); load(); }} />}
     </>
@@ -521,6 +517,7 @@ export function Win({ o, onClose, onDone }: { o: Opportunity; onClose: () => voi
   const [op, setOp] = useState("");
   const [ok, setOk] = useState(false);
   const [l2b, setL2b] = useState<L2BDraft>(emptyL2B(36));
+  const [services, setServices] = useState<ServicesDraft>({});
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const nums = typesToNumbers(types);
@@ -536,12 +533,13 @@ export function Win({ o, onClose, onDone }: { o: Opportunity; onClose: () => voi
         <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, fontWeight: 600 }}>
           <input type="checkbox" checked={ok} disabled={!!typesErr} onChange={(e) => setOk(e.target.checked)} /> Confirmo a venda: {eur(total)} ponderado
         </label>
+        <ServicesPicker value={services} onChange={setServices} />
         <L2BFields value={l2b} onChange={setL2b} need={{ contract: true }} title="Cliente depois da venda (atualiza a ficha)" />
-        <span style={{ fontSize: 12, color: c.muted }}>Se a empresa não tiver carteira, passa para a carteira de {o.owner}. Conta como venda no dia de hoje.</span>
+        <span style={{ fontSize: 12, color: c.muted }}>A venda fica logo registada em «Vendas e ativações» com estes valores. Se a empresa não tiver carteira, passa para a carteira de {o.owner}. Conta como venda no dia de hoje.</span>
         <ErrorText>{err}</ErrorText>
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button style={btn} onClick={onClose}>Voltar</button>
-          <button style={btnDark} disabled={!ready || busy} onClick={() => { setBusy(true); api.winOpportunity(o.id, nums, o.nosOp ? undefined : op, l2bValue(l2b)).then(() => onDone({ soldTypes: nums as Record<string, number>, nosOp: o.nosOp ?? op })).catch((e) => setErr(e.message)).finally(() => setBusy(false)); }}>Marcar como Ganha</button>
+          <button style={btnDark} disabled={!ready || busy} onClick={() => { setBusy(true); api.winOpportunity(o.id, nums, o.nosOp ? undefined : op, l2bValue(l2b), servicesToNumbers(services)).then(() => onDone({ soldTypes: nums as Record<string, number>, nosOp: o.nosOp ?? op })).catch((e) => setErr(e.message)).finally(() => setBusy(false)); }}>Marcar como Ganha</button>
         </div>
       </div>
     </Modal>

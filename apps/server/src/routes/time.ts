@@ -31,7 +31,7 @@ export async function timeRoutes(app: FastifyInstance, opts: { db: Db }) {
     const b = z.object({
       saleTypes: z.object({ NN: z.number().min(0).max(100_000).optional(), FID: z.number().min(0).max(100_000).optional(), XSell: z.number().min(0).max(100_000).optional(), Upsell: z.number().min(0).max(100_000).optional() }),
       channel: z.string().max(40).optional(), followUp: z.enum(["call", "sms", "email", "whatsapp"]).optional(), at: z.string().datetime().optional(), comment: z.string().max(2000).optional(),
-      l2b: l2bSchema,
+      l2b: l2bSchema, services: z.record(z.string().max(10), z.number().int().min(0).max(999)).nullable().optional(), 
     }).optional().parse(req.body ?? undefined);
     return endClient(db, req.user!, b);
   });

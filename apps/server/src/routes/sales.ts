@@ -4,7 +4,11 @@ import { LINE_STATES } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
 import { getSetting } from "../settings.js";
-import { changeLineState, deleteSaleLine, lineHistory, listPendencies, listSaleLines, openPendency, registerSale, resolvePendency, saleForOpportunity } from "../sales/service.js";
+import { eq } from "drizzle-orm";
+import { opportunities } from "../db/schema.js";
+import { AuthError } from "../auth/service.js";
+import { canSee } from "../teams/service.js";
+import { changeLineState, deleteSaleLine, lineHistory, listPendencies, listSaleLines, openPendency, registerFromWin, registerSale, resolvePendency, saleForOpportunity, setSaleServices } from "../sales/service.js";
 
 const money = z.number().min(0).max(100_000);
 const lineSchema = z.object({
@@ -27,6 +31,19 @@ export async function salesRoutes(app: FastifyInstance, opts: { db: Db }) {
   app.get("/sales/catalog", any, async () => ({ catalog: await getSetting(db, "sales") }));
   app.get("/opportunities/:id/sale", any, async (req) => ({ sale: await saleForOpportunity(db, req.user!, id.parse(req.params).id) }));
   app.post("/opportunities/:id/sale", any, async (req) => registerSale(db, req.user!, id.parse(req.params).id, z.object({ lines: z.array(lineSchema).min(1).max(30) }).parse(req.body).lines));
+  const services = z.record(z.string().max(10), z.number().int().min(0).max(999));
+  /** 14/12: ganhas antigas sem venda — regista com os valores do Ganha e os serviços indicados. */
+  app.post("/opportunities/:id/sale/auto", any, async (req) => {
+    const oppId = id.parse(req.params).id;
+    const sale = await saleForOpportunity(db, req.user!, oppId);
+    if (sale) throw new AuthError(409, "Esta venda já está registada.");
+    const o = await db.query.opportunities.findFirst({ where: eq(opportunities.id, oppId) });
+    if (!o || !(o.ownerId === req.user!.id || o.closedBy === req.user!.id || (req.user!.role !== "sales" && (await canSee(db, req.user!, o.ownerId))))) throw new AuthError(404, "Oportunidade não encontrada.");
+    const saleId = await db.transaction((tx) => registerFromWin(tx as unknown as Db, req.user!.id, oppId, z.object({ services }).parse(req.body).services));
+    if (!saleId) throw new AuthError(409, "A oportunidade não tem valores do Ganha.");
+    return { id: saleId };
+  });
+  app.put("/sales/:id/services", any, async (req) => setSaleServices(db, req.user!, id.parse(req.params).id, z.object({ services }).parse(req.body).services));
   app.get("/sales", any, async (req) => {
     const q = z.object({ state: z.enum(LINE_STATES).optional(), ownerId: z.string().uuid().optional(), q: z.string().max(80).optional(), companyId: z.string().uuid().optional() }).parse(req.query);
     return listSaleLines(db, req.user!, q);

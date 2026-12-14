@@ -13,7 +13,7 @@ export type SaleCatalog = {
 };
 export type SaleLineDraft = { kind: "NN" | "FID" | "XSell" | "Upsell"; productId: string; option?: string | null; quantity: number; monthly: number; previousMonthly?: number | null; contractMonths: 24 | 36; monthsLeft?: number | null };
 export type LineState = "sold" | "activating" | "active" | "deactivated" | "cancelled" | "not_activated";
-export type SaleLineRow = { id: string; kind: string; productName: string; option: string | null; quantity: number; monthly: string; previousMonthly: string | null; contractMonths: number; monthsLeft: number | null; value: string; state: LineState; stateReason: string | null; activatedOn: string | null; cycle: string | null; submittedAt: string | null; createdAt: string; saleId: string; walletKind: string; nosOp: string | null; ownerId: string; owner: string; companyId: string; company: string; nif: string; openPendencies: number };
+export type SaleLineRow = { id: string; kind: string; productName: string; option: string | null; quantity: number; monthly: string; previousMonthly: string | null; contractMonths: number; monthsLeft: number | null; value: string; state: LineState; stateReason: string | null; activatedOn: string | null; cycle: string | null; submittedAt: string | null; createdAt: string; saleId: string; walletKind: string; nosOp: string | null; ownerId: string; services: Record<string, number> | null; productId: string; owner: string; companyId: string; company: string; nif: string; openPendencies: number };
 export type ToRegister = { id: string; nosOp: string | null; closedAt: string; soldTypes: Record<string, number> | null; soldValue: string | null; companyId: string; company: string; nif: string; owner: string; ownerId: string };
 export type Pendency = { id: string; typeId: string; typeLabel: string; detail: string | null; extState: string | null; extNetwork: string | null; openedOn: string; dueOn: string | null; status: "open" | "resolved"; resolution: string | null; resolvedAt: string | null; ownerId: string; owner: string; companyId: string; company: string; nif: string; lineId: string; kind: string; productName: string; option: string | null; quantity: number; deadline: "ok" | "soon" | "late" | "slot" | "resolved" };
 
@@ -57,7 +57,7 @@ export type Outcome = { id: string; label: string; group: "refuse" | "callback" 
 export type Reason = { id: string; label: string; effect: "cooldown" | "loyalty_end" | "new_contract" | "followup_task" | "company_closed" | "dissatisfied" | "recent_nos" | "other"; days?: number; months?: number; monthsBefore?: number; contractMonths?: number; unknownMonths?: number; contactAfterMonths?: number; active: boolean };
 export type L2BInput = { monthly?: number; contractMonths?: number; monthsLeft?: number };
 /** «Guardar e fechar» do Em cliente (17 nov): tipos e valor; na proposta, canal, próxima ação e data. */
-export type CloseClient = { saleTypes: Partial<Record<"NN" | "FID" | "XSell" | "Upsell", number>>; channel?: string; followUp?: "call" | "sms" | "email" | "whatsapp"; at?: string; comment?: string; l2b?: L2BInput };
+export type CloseClient = { saleTypes: Partial<Record<"NN" | "FID" | "XSell" | "Upsell", number>>; channel?: string; followUp?: "call" | "sms" | "email" | "whatsapp"; at?: string; comment?: string; l2b?: L2BInput; services?: Record<string, number> };
 export type CommissionPerson = {
   userId: string; name: string; active: boolean; lines: number; points: number; level: number; base: number; raa: number; penalized: boolean;
   afterPenalty: number; nifs: number; champion: boolean; bonus: number; total: number; value: Record<"NN" | "XSell" | "FID" | "Upsell", number>; nosRevenue?: number; discount?: number; toPay?: number;
@@ -352,6 +352,8 @@ export const api = {
   opportunityActivity: (id: string, text: string) => call(`/opportunities/${id}/activity`, { method: "POST", body: JSON.stringify({ text }) }),
   saleCatalog: () => call<{ catalog: SaleCatalog }>("/sales/catalog").then((r) => r.catalog),
   registerSale: (opportunityId: string, lines: SaleLineDraft[]) => call(`/opportunities/${opportunityId}/sale`, { method: "POST", body: JSON.stringify({ lines }) }),
+  registerSaleAuto: (opportunityId: string, services: Record<string, number>) => call<{ id: string }>(`/opportunities/${opportunityId}/sale/auto`, { method: "POST", body: JSON.stringify({ services }) }),
+  setSaleServices: (saleId: string, services: Record<string, number>) => call(`/sales/${saleId}/services`, { method: "PUT", body: JSON.stringify({ services }) }),
   saleOf: (opportunityId: string) => call<{ sale: { id: string; lines: (Omit<SaleLineDraft, "monthly" | "previousMonthly"> & { monthly: string; previousMonthly: string | null; state: LineState })[] } | null }>(`/opportunities/${opportunityId}/sale`).then((r) => r.sale),
   sales: (q: { state?: string; ownerId?: string; q?: string; companyId?: string } = {}) => call<{ lines: SaleLineRow[]; toRegister: ToRegister[] }>(`/sales${qs(q)}`),
   lineHistory: (id: string) => call<{ events: { fromState: string | null; toState: string; reason: string | null; note: string | null; at: string; user: string | null }[]; pendencies: { id: string; typeLabel: string; status: string; openedOn: string; dueOn: string | null; resolution: string | null }[] }>(`/sale-lines/${id}`),
@@ -361,7 +363,7 @@ export const api = {
   openPendency: (lineId: string, b: { typeId: string; detail?: string | null; extState?: string | null; extNetwork?: string | null }) => call(`/sale-lines/${lineId}/pendencies`, { method: "POST", body: JSON.stringify(b) }),
   pendencies: (status?: "open" | "resolved", companyId?: string) => call<{ pendencies: Pendency[] }>(`/pendencies${qs({ status, companyId })}`).then((r) => r.pendencies),
   resolvePendency: (id: string, resolution: string) => call(`/pendencies/${id}/resolve`, { method: "POST", body: JSON.stringify({ resolution }) }),
-  winOpportunity: (id: string, soldTypes: Record<string, number | undefined>, nosOp?: string, l2b?: L2BInput) => call(`/opportunities/${id}/win`, { method: "POST", body: JSON.stringify({ soldTypes, nosOp, l2b }) }),
+  winOpportunity: (id: string, soldTypes: Record<string, number | undefined>, nosOp?: string, l2b?: L2BInput, services?: Record<string, number>) => call(`/opportunities/${id}/win`, { method: "POST", body: JSON.stringify({ soldTypes, nosOp, l2b, services }) }),
   giveUpClient: (b: { reasonId: string; comment?: string; operator?: string; date?: string; l2b?: L2BInput }) => call<DaySummary>("/time/client/give-up", { method: "POST", body: JSON.stringify(b) }),
   loseOpportunity: (id: string, reasonId: string, comment?: string, extra?: { operator: string; date: string }, l2b?: L2BInput) => call(`/opportunities/${id}/lose`, { method: "POST", body: JSON.stringify({ reasonId, comment, ...extra, l2b }) }),
   wallet: (q: { ownerId?: string; tasks?: string; q?: string }) => call<{ companies: WalletRow[] }>(`/wallet${qs(q)}`).then((r) => r.companies),

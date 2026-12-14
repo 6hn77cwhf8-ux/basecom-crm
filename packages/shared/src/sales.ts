@@ -31,6 +31,31 @@ export const DEFAULT_PRODUCTS: Product[] = [
   { id: "alarme", name: "Alarme NOS Securitas", group: "alarm", quantity: false, active: true },
 ];
 
+/**
+ * Serviços incluídos na venda (14/12/2026): as categorias do RGU da ficha, com quantidade (1 por omissão).
+ * Quando a venda fica ativa, substituem o RGU da empresa.
+ */
+export const RGU_SERVICES: { key: string; label: string }[] = [
+  { key: "VM", label: "Voz Móvel" }, { key: "DM", label: "Dados Móveis" }, { key: "IM", label: "Internet Móvel" },
+  { key: "VF", label: "Voz Fixa" }, { key: "DF", label: "Dados Fixos" }, { key: "IF", label: "Internet Fixa" },
+  { key: "TV", label: "TV" }, { key: "IT", label: "IT" }, { key: "Alarmes", label: "Alarmes" },
+];
+/** «Voz Móvel × 3 · TV» (ou null sem serviços). */
+export function servicesText(s: Record<string, number> | null | undefined): string | null {
+  if (!s) return null;
+  const parts = RGU_SERVICES.filter((x) => (s[x.key] ?? 0) > 0).map((x) => `${x.label}${s[x.key]! > 1 ? ` × ${s[x.key]}` : ""}`);
+  return parts.length ? parts.join(" · ") : null;
+}
+/** Só categorias conhecidas e quantidades inteiras de 1 a 999. */
+export function cleanServices(s: Record<string, unknown> | null | undefined): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const x of RGU_SERVICES) {
+    const n = Number(s?.[x.key]);
+    if (Number.isInteger(n) && n > 0) out[x.key] = Math.min(n, 999);
+  }
+  return out;
+}
+
 /** Estados da linha (Fluxos, fluxo 3). */
 export const LINE_STATES = ["sold", "activating", "active", "deactivated", "cancelled", "not_activated"] as const;
 export type LineState = (typeof LINE_STATES)[number];

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { orderPhones, formatPhone, DEFAULT_PROPOSAL_CHANNELS, FOLLOW_UPS, type FollowUp, proposalPoints, saleTypesError, SALE_KINDS, type SaleKind } from "@basecom/shared";
+import { orderPhones, formatPhone, DEFAULT_PROPOSAL_CHANNELS, FOLLOW_UPS, type FollowUp, proposalPoints, RGU_SERVICES, saleTypesError, SALE_KINDS, type SaleKind } from "@basecom/shared";
 import { api, WORK_EVENT, type ClientWork, type DaySummary, type SearchHit, type User, type WorkKind } from "../api";
 import { btn, btnDark, c, card, CopyButton, dialOnComputer, ErrorText, Field, input, nameCase } from "../ui";
 import { DatePicker } from "./DatePicker";
@@ -227,6 +227,34 @@ export function SaleTypesPicker({ types, setTypes, walletKind = "NC", weighted }
   );
 }
 
+/**
+ * Serviços incluídos na venda (14/12/2026): caixas com as categorias do RGU e quantidade opcional (1 por omissão).
+ * Não se pede preço por serviço: o valor é o global, por tipo. Quando a venda fica ativa, substituem o RGU da empresa.
+ */
+export type ServicesDraft = Record<string, string>;
+export const servicesToNumbers = (s: ServicesDraft) => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, Math.max(1, Number(v) || 1)]));
+export const servicesFrom = (s: Record<string, number> | null | undefined): ServicesDraft => Object.fromEntries(Object.entries(s ?? {}).map(([k, v]) => [k, String(v)]));
+export function ServicesPicker({ value, onChange }: { value: ServicesDraft; onChange: (v: ServicesDraft) => void }) {
+  return (
+    <div role="group" aria-label="Serviços incluídos" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <span style={{ fontSize: 13, fontWeight: 600 }}>Serviços incluídos <span style={{ fontWeight: 400, color: c.muted }}>· passam para o RGU da ficha quando a venda ficar ativa</span></span>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 6 }}>
+        {RGU_SERVICES.map((x) => {
+          const on = value[x.key] !== undefined;
+          return (
+            <div key={x.key} style={{ display: "flex", alignItems: "center", gap: 6, height: 38, padding: "0 8px 0 10px", borderRadius: 10, border: `1px solid ${on ? c.ink : "transparent"}`, background: on ? c.card : c.fill }}>
+              <label style={{ display: "flex", gap: 8, alignItems: "center", flex: 1, fontSize: 13.5, fontWeight: on ? 700 : 500, cursor: "pointer", whiteSpace: "nowrap" }}>
+                <input type="checkbox" checked={on} onChange={(e) => { const n = { ...value }; if (e.target.checked) n[x.key] = "1"; else delete n[x.key]; onChange(n); }} /> {x.label}
+              </label>
+              {on && <input aria-label={`Quantidade de ${x.label}`} title="Quantidade" inputMode="numeric" value={value[x.key]} onChange={(e) => onChange({ ...value, [x.key]: e.target.value.replace(/\D/g, "").slice(0, 3) })} style={{ ...input, width: 46, height: 28, padding: "0 6px", textAlign: "center", fontWeight: 700 }} />}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 const pad2 = (n: number) => String(n).padStart(2, "0");
 const toLocal = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
 
@@ -239,6 +267,7 @@ export function CloseClientDialog({ work, onClose, onDone }: { work: ClientWork;
   const [proposed, setProposed] = useState<number | null>(null);
   const [confirmed, setConfirmed] = useState(isProposal);
   const [l2b, setL2b] = useState<L2BDraft>(emptyL2B(36));
+  const [services, setServices] = useState<ServicesDraft>({});
   useEffect(() => {
     if (isProposal || !work.companyId) return;
     api.companyOpportunities(work.companyId).then((list) => {
@@ -264,7 +293,7 @@ export function CloseClientDialog({ work, onClose, onDone }: { work: ClientWork;
   function save() {
     if (!ready || busy) return;
     setBusy(true); setErr("");
-    api.endClient({ saleTypes: nums, channel: isProposal ? channel : undefined, followUp: followUp ?? undefined, at: at ? new Date(at).toISOString() : undefined, comment: comment.trim() || undefined, l2b: isProposal ? undefined : l2bValue(l2b) })
+    api.endClient({ saleTypes: nums, channel: isProposal ? channel : undefined, followUp: followUp ?? undefined, at: at ? new Date(at).toISOString() : undefined, comment: comment.trim() || undefined, l2b: isProposal ? undefined : l2bValue(l2b), services: isProposal ? undefined : servicesToNumbers(services) })
       .then(onDone).catch((e) => setErr(e.message)).finally(() => setBusy(false));
   }
   return (
@@ -275,6 +304,8 @@ export function CloseClientDialog({ work, onClose, onDone }: { work: ClientWork;
       {!isProposal && <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, fontWeight: 600 }}>
         <input type="checkbox" checked={confirmed} disabled={!!typesErr} onChange={(e) => setConfirmed(e.target.checked)} /> Confirmo a venda: {total.toFixed(2).replace(".", ",")} ponderado
       </label>}
+      {!isProposal && <ServicesPicker value={services} onChange={setServices} />}
+      {!isProposal && <span style={{ fontSize: 12, color: c.muted }}>Ao guardar, a venda fica logo registada em «Vendas e ativações» com estes valores.</span>}
       {!isProposal && <L2BFields value={l2b} onChange={setL2b} need={{ contract: true }} title="Cliente depois da venda (atualiza a ficha)" />}
       {Object.keys(types).length > 0 && typesErr && <span style={{ fontSize: 12, color: c.muted }}>{typesErr}</span>}
       {isProposal && (

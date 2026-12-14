@@ -8,6 +8,7 @@ import { getSetting } from "../settings.js";
 import { canSee, visibleUserIds } from "../teams/service.js";
 import { cancelPendingWork } from "../companies/cancel.js";
 import { AFTER_PROPOSAL, applyL2B, checkL2B, isNN, type L2BInput } from "../companies/l2b.js";
+import { registerFromWin } from "../sales/service.js";
 
 /**
  * Oportunidades (catálogo, secção 3): etapas, regra dos sete dias (alerta ao 5.º, atrasada ao 7.º, nunca fecha sozinha),
@@ -92,8 +93,8 @@ export async function logOpportunityActivity(db: Db, user: PublicUser, id: strin
   await note(db, o.companyId, user.id, `Oportunidade (${LABEL[o.stage]}): ${text.trim()}`);
 }
 
-/** Ganha: negócio fechado. Se a empresa não tinha carteira, é conquistada (regra da primeira venda). O registo da venda chega com o Arranque B. */
-export async function winOpportunity(db: Db, user: PublicUser, id: string, input: { soldTypes: SaleTypes; nosOp?: string; l2b?: L2BInput }) {
+/** Ganha: negócio fechado. Se a empresa não tinha carteira, é conquistada (regra da primeira venda). A venda fica logo registada. */
+export async function winOpportunity(db: Db, user: PublicUser, id: string, input: { soldTypes: SaleTypes; nosOp?: string; l2b?: L2BInput; services?: Record<string, number> | null }) {
   const o = await load(db, user, id);
   const op = checkOp(o.nosOp, input.nosOp);
   const sold = soldTypesOrError(input.soldTypes ?? {});
@@ -112,6 +113,8 @@ export async function winOpportunity(db: Db, user: PublicUser, id: string, input
     await tx.insert(companyNotes).values({ companyId: o.companyId, kind: "note", userId: user.id, text: `Oportunidade ganha (${LABEL[o.stage]} → Ganha) · OP ${op} · venda ${Number(sold.soldValue).toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €/mês` });
     // 03 dez: venda → a empresa sai do circuito das campanhas (as tags de campanha saem; a importação não as repõe).
     await dropCampaignTagsOnSale(tx as unknown as Db, user.id, o.companyId);
+    // 14/12: passa logo a venda registada (valores do Ganha + serviços incluídos).
+    await registerFromWin(tx as unknown as Db, user.id, id, input.services ?? null, l2b.contractMonths);
   });
 }
 

@@ -4,7 +4,7 @@ import { createDb } from "../db/client.js";
 import { companies, companyNotes, notifications, pendencies, saleLines, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createOpportunity, winOpportunity } from "../opportunities/service.js";
-import { changeLineState, deleteSaleLine, listPendencies, saleForOpportunity, listSaleLines, openPendency, openPendencyCount, pendencyDeadlineAlerts, registerSale, resolvePendency } from "./service.js";
+import { changeLineState, deleteSaleLine, registerFromWin, setSaleServices, listPendencies, saleForOpportunity, listSaleLines, openPendency, openPendencyCount, pendencyDeadlineAlerts, registerSale, resolvePendency } from "./service.js";
 
 const url = process.env.DATABASE_URL;
 
@@ -36,8 +36,9 @@ describe.skipIf(!url)("Vendas (Arranque B)", () => {
 
   it("regista a venda com linhas produto × quantidade; só quem pode ver; corrige enquanto tudo «Vendida»", async () => {
     const { oppId, companyId } = await wonOpp(ana);
-    // Antes de registar: aparece em «Por registar».
-    expect((await listSaleLines(db, toPublic(ana))).toRegister.some((o) => (o as { id: string }).id === oppId)).toBe(true);
+    // 14/12: o Ganha já deixou a venda registada (uma linha por tipo, com o valor do Ganha).
+    const auto = await saleForOpportunity(db, toPublic(ana), oppId);
+    expect(auto!.lines.map((l) => [l.kind, l.productName, l.value, l.state])).toEqual([["NN", "Valor global", "145.00", "sold"]]);
     await expect(registerSale(db, toPublic(bia), oppId, [{ kind: "NN", productId: "4p", option: "1 Gbps", quantity: 1, monthly: 100, contractMonths: 24 }])).rejects.toThrow(/não encontrada/);
     await expect(registerSale(db, toPublic(ana), oppId, [{ kind: "NN", productId: "4p", quantity: 1, monthly: 100, contractMonths: 24 }])).rejects.toThrow(/velocidade/);
     await registerSale(db, toPublic(ana), oppId, [
@@ -107,6 +108,39 @@ describe.skipIf(!url)("Vendas (Arranque B)", () => {
     expect((await db.query.companies.findFirst({ where: eq(companies.id, companyId) }))!.ownerId).toBeNull();
     const notes = await db.select().from(companyNotes).where(eq(companyNotes.companyId, companyId));
     expect(notes.some((x) => x.text.startsWith("Linha de venda apagada") && x.text.includes("Motivo: Registada em duplicado"))).toBe(true);
+  });
+
+  it("14 dez: o Ganha regista logo a venda com os serviços; na ativação os serviços substituem o RGU", async () => {
+    const [c] = await db.insert(companies).values({ nif: `3${tag}${String(++n).padStart(2, "0")}`, name: `Venda ${tag} ${n}`, nameKey: `venda ${tag} ${n}`, accountType: "client", rgu: { VM: 2, IF: 1 } }).returning();
+    ids.push(c!.id);
+    const o = await createOpportunity(db, toPublic(ana), { companyId: c!.id });
+    await winOpportunity(db, toPublic(ana), o.id, { soldTypes: { FID: 60, XSell: 12.5 }, nosOp: `72${tag}`.slice(0, 7), l2b: { monthly: 80, contractMonths: 36 }, services: { VM: 3, TV: 1, XX: 4, IF: 0 } });
+    const sale = (await saleForOpportunity(db, toPublic(ana), o.id))!;
+    expect(sale.services).toEqual({ VM: 3, TV: 1 });
+    expect(sale.lines.map((l) => [l.kind, l.value, l.contractMonths]).sort()).toEqual([["FID", "60.00", 36], ["XSell", "12.50", 36]]);
+    // Ainda Vendida: o RGU não mexe.
+    expect((await db.query.companies.findFirst({ where: eq(companies.id, c!.id) }))!.rgu).toEqual({ VM: 2, IF: 1 });
+    // Corrigir os serviços: só o comercial da venda ou o Administrador.
+    await expect(setSaleServices(db, toPublic(bia), sale.id, { VM: 1 })).rejects.toThrow(/não encontrada/);
+    await setSaleServices(db, toPublic(ana), sale.id, { VM: 4, TV: 1 });
+    const fid = sale.lines.find((l) => l.kind === "FID")!, xs = sale.lines.find((l) => l.kind === "XSell")!;
+    await changeLineState(db, toPublic(ana), fid.id, "activating");
+    await changeLineState(db, toPublic(adm), fid.id, "active", { activatedOn: "2026-12-10" });
+    expect((await db.query.companies.findFirst({ where: eq(companies.id, c!.id) }))!.rgu).toEqual({ VM: 4, TV: 1 });
+    // A segunda linha a ativar já não volta a mexer no RGU (o Administrador pode tê-lo acertado entretanto).
+    await db.update(companies).set({ rgu: { VM: 5 } }).where(eq(companies.id, c!.id));
+    await changeLineState(db, toPublic(ana), xs.id, "activating");
+    await changeLineState(db, toPublic(adm), xs.id, "active", { activatedOn: "2026-12-10" });
+    expect((await db.query.companies.findFirst({ where: eq(companies.id, c!.id) }))!.rgu).toEqual({ VM: 5 });
+    // Mudar os serviços depois de ativa: o RGU acompanha.
+    await setSaleServices(db, toPublic(adm), sale.id, { VM: 6 });
+    expect((await db.query.companies.findFirst({ where: eq(companies.id, c!.id) }))!.rgu).toEqual({ VM: 6 });
+    // Sem linhas mexidas, voltar a registar não duplica (ativa: só os serviços mudam).
+    await registerFromWin(db, ana.id, o.id, { VM: 7 });
+    expect((await saleForOpportunity(db, toPublic(ana), o.id))!.lines).toHaveLength(2);
+    const notes = (await db.select().from(companyNotes).where(eq(companyNotes.companyId, c!.id))).map((x) => x.text);
+    expect(notes.some((t) => /^Venda registada · OP .*FID 60,00 €\/mês \+ XSell 12,50 €\/mês · Serviços: Voz Móvel × 3 · TV$/.test(t))).toBe(true);
+    expect(notes.some((t) => t.startsWith("RGU atualizado pela venda"))).toBe(true);
   });
 
   it("avisos de prazo: véspera e dia ao comercial; fora de prazo ao Administrador; cada um uma só vez", async () => {

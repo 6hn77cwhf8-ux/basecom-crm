@@ -12,6 +12,7 @@ import { docsReminders, loseOpportunity, soldTypesOrError } from "../opportuniti
 import { cancelPendingWork } from "../companies/cancel.js";
 import { applyL2B, checkL2B, isNN, type L2BInput } from "../companies/l2b.js";
 import { queueFollowUp } from "../dialer/service.js";
+import { registerFromWin } from "../sales/service.js";
 
 /**
  * Estados do comercial e registo de ponto (catálogo, secção 14).
@@ -130,7 +131,7 @@ export async function startClient(db: Db, user: PublicUser, input: { companyId: 
   return daySummary(db, user.id);
 }
 
-export type CloseClientInput = { saleTypes: SaleTypes; channel?: string; followUp?: FollowUp; at?: string; comment?: string; l2b?: L2BInput };
+export type CloseClientInput = { saleTypes: SaleTypes; channel?: string; followUp?: FollowUp; at?: string; comment?: string; l2b?: L2BInput; services?: Record<string, number> | null };
 
 /**
  * «Guardar e fechar» (17 nov 2026): fecha o trabalho em cliente com os dados da proposta ou venda
@@ -167,6 +168,8 @@ export async function endClient(db: Db, user: PublicUser, input?: CloseClientInp
           ...(opp!.closedAt ? {} : { closedAt: now, closedBy: user.id, closedVia: "client" }), lastActivityAt: now }).where(eq(opportunities.id, opp!.id));
         // 10 dez: como no Pipeline e no Ligar, a venda tira as tags de campanha (senão a empresa voltava ao Ligar).
         await dropCampaignTagsOnSale(tx as unknown as Db, user.id, companyId);
+        // 14/12: passa logo a venda registada (valores confirmados + serviços incluídos).
+        await registerFromWin(tx as unknown as Db, user.id, opp!.id, input.services ?? null, saleL2B!.contractMonths);
         if (co && !co.ownerId) {
           await tx.update(companies).set({ ownerId: opp!.ownerId, walletKindConfirmed: true, updatedAt: now }).where(eq(companies.id, co.id));
           await tx.insert(walletChanges).values({ companyId: co.id, toOwnerId: opp!.ownerId, kind: "conquest", effectiveFrom: now.toISOString().slice(0, 10), status: "applied", reason: "Primeira venda", createdBy: user.id, appliedAt: now });
