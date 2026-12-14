@@ -27,6 +27,15 @@ export const NOS_PROCESS_COLUMNS = {
   kind: "Tipo Movimento", substate: "Subestado", notes: "Observações", concludedAt: "Concluído em", tariff: "Tarifário", createdOn: "Data Criação Processo",
 } as const;
 
+/**
+ * 14/12/2026: export «Processos» (pendentes) do portal, com outros nomes de colunas. A importação aceita os dois.
+ * «Notas (processo)» junta-se às observações.
+ */
+export const NOS_PROCESS_ALIASES: Partial<Record<keyof typeof NOS_PROCESS_COLUMNS | "processNotes", string[]>> = {
+  nif: ["NIF"], name: ["Cliente"], process: ["Processo"], state: ["Estado"], substate: ["Subestado Negócio"],
+  notes: ["Observações (negócio)"], createdOn: ["Criado em"], processNotes: ["Notas (processo)"],
+};
+
 export interface NosProcess {
   process: string;
   nif: string;
@@ -58,10 +67,12 @@ export function nosDate(v: unknown): string | null {
 
 /** Lê a folha e agrupa por processo. Devolve também as colunas em falta (o ficheiro não é deste tipo). */
 export function parseNosProcesses(headers: string[], rows: unknown[][], rules: NosProcessRules = DEFAULT_NOS_PROCESS_RULES) {
-  const idx = Object.fromEntries(Object.entries(NOS_PROCESS_COLUMNS).map(([k, h]) => [k, headers.findIndex((x) => norm(x) === norm(h))])) as Record<keyof typeof NOS_PROCESS_COLUMNS, number>;
+  const find = (names: string[]) => { for (const h of names) { const i = headers.findIndex((x) => norm(x) === norm(h)); if (i >= 0) return i; } return -1; };
+  const cols = { ...NOS_PROCESS_COLUMNS, processNotes: "" } as Record<keyof typeof NOS_PROCESS_COLUMNS | "processNotes", string>;
+  const idx = Object.fromEntries(Object.entries(cols).map(([k, h]) => [k, find([h, ...(NOS_PROCESS_ALIASES[k as keyof typeof cols] ?? [])].filter(Boolean))])) as Record<keyof typeof cols, number>;
   const missing = (["nif", "process", "state", "kind"] as const).filter((k) => idx[k] < 0).map((k) => NOS_PROCESS_COLUMNS[k]);
   if (missing.length) return { processes: [] as NosProcess[], missing };
-  const get = (r: unknown[], k: keyof typeof NOS_PROCESS_COLUMNS) => (idx[k] >= 0 ? text(r[idx[k]]) : "");
+  const get = (r: unknown[], k: keyof typeof cols) => (idx[k] >= 0 ? text(r[idx[k]]) : "");
   const stateOf = (t: string) => Object.entries(rules.states).find(([k]) => norm(k) === norm(t))?.[1] ?? null;
   const kindOf = (t: string) => Object.entries(rules.kinds).find(([k]) => norm(k) === norm(t))?.[1] ?? null;
   const byProcess = new Map<string, NosProcess>();
@@ -76,7 +87,7 @@ export function parseNosProcesses(headers: string[], rows: unknown[][], rules: N
     byProcess.set(process, {
       process, nif: get(r, "nif").replace(/\D/g, ""), name: get(r, "name"), seller: get(r, "seller"),
       state: stateOf(stateText), stateText, kind: kindOf(kindText), kindText,
-      substate: get(r, "substate"), notes: get(r, "notes"),
+      substate: get(r, "substate"), notes: [get(r, "notes"), get(r, "processNotes")].filter(Boolean).join(" · "),
       concludedOn: idx.concludedAt >= 0 ? nosDate(r[idx.concludedAt]) : null,
       tariffs: tariff ? [tariff] : [],
     });

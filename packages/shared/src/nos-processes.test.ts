@@ -18,6 +18,17 @@ describe("leitura do ficheiro de processos", () => {
   });
   it("outro ficheiro: diz as colunas que faltam", () => {
     expect(parseNosProcesses(["NIF", "Nome"], []).missing).toContain("Nº Processo");
+    // 14/12/2026: export «Processos» (pendentes), com outros nomes de colunas.
+    const H2 = ["Processo", "Comercial", "NIF", "Cliente", "Estado", "Ciclo", "Tipo Movimento", "Tarifário", "Subestado Negócio", "Notas (processo)", "Observações (negócio)"];
+    const r2 = parseNosProcesses(H2, [
+      ["P1000001", "Comercial Teste", "500000000", "Empresa Inventada", "Pendente", "1W-C13.2026", "Novo NIF", "4PRO", "Em Scoring/Em Contencioso", "Ligar ao cliente", "Falta documento"],
+      ["P1000001", "Comercial Teste", "500000000", "Empresa Inventada", "Pendente", "1W-C13.2026", "Novo NIF", "CENTRAL PRO", "", "", ""],
+      [null, null, null, null, null, null, null, null, null, null, null],
+    ]);
+    expect(r2.missing).toEqual([]);
+    expect(r2.processes).toHaveLength(1);
+    expect(r2.processes[0]).toMatchObject({ process: "P1000001", nif: "500000000", name: "Empresa Inventada", state: "pending", kind: "NN",
+      substate: "Em Scoring/Em Contencioso", notes: "Falta documento · Ligar ao cliente", tariffs: ["4PRO", "CENTRAL PRO"] });
   });
   it("datas", () => {
     expect(nosDate("05/12/2026 09:00")).toBe("2026-12-05");
