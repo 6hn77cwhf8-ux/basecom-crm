@@ -6,7 +6,7 @@ import { btn, btnDark, c, card, ErrorText, input } from "../ui";
 type Cat = {
   outcomes: Outcome[]; reasons: Reason[]; taskTypes: string[];
   attempts: { noAnswerRetryMinutes: number; busyRetryMinutes: number; maxAttemptsPerDay: number; maxAttemptsTotal: number; maxVoicemailsPerNumber: number; mobileFirst?: boolean };
-  opportunities: { warnDays: number; lateDays: number; lostReopenDays: number; docsTaskDays?: number; channels?: string[] };
+  opportunities: { warnDays: number; lateDays: number; lostReopenDays: number; docsTaskDays?: number; channels?: string[]; refusalMinDays?: number };
 };
 
 const GROUP: Record<string, string> = { refuse: "Recusa", callback: "Callback", noanswer: "Não atende", proposal: "Proposta", sale: "Venda", other: "Outro" };
@@ -19,8 +19,8 @@ const ATTEMPTS: [Exclude<keyof Cat["attempts"], "mobileFirst">, string, string][
   ["maxAttemptsPerDay", "Máximo de tentativas por dia", "vezes"], ["maxAttemptsTotal", "Tentativas até ir para o fim da fila", "vezes"],
   ["maxVoicemailsPerNumber", "Sem resposta (não atende ou voicemail) até o número ficar em quarentena", "vezes"],
 ];
-const OPPS: ["warnDays" | "lateDays" | "lostReopenDays", string, string][] = [
-  ["warnDays", "Alerta preventivo ao fim de", "dias"], ["lateDays", "Atrasada ao fim de", "dias"], ["lostReopenDays", "Perdida: volta às campanhas após", "dias"],
+const OPPS: ["warnDays" | "lateDays" | "lostReopenDays" | "refusalMinDays", string, string][] = [
+  ["warnDays", "Alerta preventivo ao fim de", "dias"], ["lateDays", "Atrasada ao fim de", "dias"], ["lostReopenDays", "Perdida: volta às campanhas após", "dias"], ["refusalMinDays", "Recusa: volta ao Ligar no mínimo após", "dias"],
 ];
 const slug = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "").slice(0, 40) || "motivo";
 
@@ -100,7 +100,7 @@ export function CatalogSettings() {
         </section>
         <section style={box}>
           <h2 style={h}>Oportunidades</h2>
-          {OPPS.map(([k, l, u]) => <div key={k} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, gap: 10 }}><span>{l}</span><span style={{ display: "flex", gap: 6, alignItems: "center" }}>{num(cat.opportunities[k], (n) => set({ opportunities: { ...cat.opportunities, [k]: n } }))}<span style={{ color: c.muted, width: 40 }}>{u}</span></span></div>)}
+          {OPPS.map(([k, l, u]) => <div key={k} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 14, gap: 10 }}><span>{l}</span><span style={{ display: "flex", gap: 6, alignItems: "center" }}>{num(cat.opportunities[k] ?? 45, (n) => set({ opportunities: { ...cat.opportunities, [k]: n } }))}<span style={{ color: c.muted, width: 40 }}>{u}</span></span></div>)}
         </section>
       </div>
 

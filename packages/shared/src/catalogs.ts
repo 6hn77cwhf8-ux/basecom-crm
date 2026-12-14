@@ -109,11 +109,20 @@ export const DEFAULT_REASONS: Reason[] = [
 ];
 
 /** Oportunidades (3.2 e 3.3). */
-export type OpportunityRules = { warnDays: number; lateDays: number; lostReopenDays: number; docsTaskDays?: number; channels?: string[] };
+export type OpportunityRules = { warnDays: number; lateDays: number; lostReopenDays: number; docsTaskDays?: number; channels?: string[]; refusalMinDays?: number };
 /** docsTaskDays (17 nov): ao fim de X dias em «Aguarda docs», tarefa automática «Pedir documentos». */
 /** Canais de envio da proposta (17 nov 2026). */
 export const DEFAULT_PROPOSAL_CHANNELS = ["Email", "WhatsApp", "SMS", "Em chamada", "Presencial"];
-export const DEFAULT_OPPORTUNITY_RULES: OpportunityRules = { warnDays: 5, lateDays: 7, lostReopenDays: 180, docsTaskDays: 2, channels: DEFAULT_PROPOSAL_CHANNELS };
+export const DEFAULT_OPPORTUNITY_RULES: OpportunityRules = { warnDays: 5, lateDays: 7, lostReopenDays: 180, docsTaskDays: 2, channels: DEFAULT_PROPOSAL_CHANNELS, refusalMinDays: 45 };
+
+/**
+ * 14/12/2026: depois de uma recusa (ou Perdida), a empresa só volta a cair no Ligar/Recontactos passado um mínimo de dias
+ * (45 por omissão, configurável), mesmo que a data calculada (fim de fidelização, refidelização) já tenha passado ou esteja perto.
+ */
+export function refusalFloor(date: Date | null, now: Date, minDays = DEFAULT_OPPORTUNITY_RULES.refusalMinDays!): Date {
+  const min = new Date(now.getTime() + minDays * 86_400_000);
+  return date && date > min ? date : min;
+}
 
 /** Tipos de tarefa (7). */
 export const DEFAULT_TASK_TYPES = ["Ligar", "Enviar proposta", "Pedir documentos", "Seguir pendência", "Responder a solicitação", "Reunião", "Outro"];

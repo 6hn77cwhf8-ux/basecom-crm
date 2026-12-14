@@ -1,3 +1,4 @@
+import { lisbonDay } from "@basecom/shared";
 import { daySummary, endClient } from "../time/service.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq, inArray, sql } from "drizzle-orm";
@@ -173,6 +174,17 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
     const notes = await db.select().from(companyNotes).where(eq(companyNotes.companyId, n.company.id));
     // 10 dez: uma só linha no histórico.
     expect(notes.map((x) => x.text)).toEqual(["Sem interesse · Fidelizado a outra operadora · MEO até 30/09/2027 · novo contacto 4 meses antes"]);
+  });
+
+  it("14/12/2026: recusa com fim de fidelização já perto — só volta ao Ligar passados 45 dias (configurável)", async () => {
+    await db.update(campaignEntries).set({ lockedBy: null, lockedUntil: null, nextAt: null }).where(and(eq(campaignEntries.campaignId, campaignId), eq(campaignEntries.status, "pending")));
+    const soon = new Date(Date.now() + 20 * 86_400_000).toISOString().slice(0, 10); // faltam 20 dias para acabar
+    const { n } = await call(ana, { outcomeId: "not_interested", reasonId: "loyal_other", date: soon, competitor: { operator: "MEO" } });
+    const co = (await db.query.companies.findFirst({ where: eq(companies.id, n.company.id) }))!;
+    const min = lisbonDay(new Date(Date.now() + 45 * 86_400_000));
+    expect(co.recontactAt! >= min).toBe(true);
+    expect(co.campaignEligibleFrom! >= min).toBe(true);
+    expect(co.recontactAt! <= lisbonDay(new Date(Date.now() + 47 * 86_400_000))).toBe(true);
   });
 
   it("Recusa com NS/NR (cliente não refere a data nem a operadora): contacto daqui a 6 meses, sem apagar o que a ficha já tinha", async () => {

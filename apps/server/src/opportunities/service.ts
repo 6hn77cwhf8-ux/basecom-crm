@@ -1,6 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { dropCampaignTagsOnSale } from "../companies/tags.js";
-import { cycleForDate, NSNR, proposalValue, recentLoyalty, saleTypesError, nosRevenue, OPPORTUNITY_STAGES, proposalPoints, type SaleTypes, nextContactFor, nextWorkingMoment, operatorRefusalNote, opportunityAlert, type OpportunityRules, type Reason } from "@basecom/shared";
+import { cycleForDate, NSNR, proposalValue, recentLoyalty, saleTypesError, nosRevenue, OPPORTUNITY_STAGES, proposalPoints, type SaleTypes, nextContactFor, nextWorkingMoment, operatorRefusalNote, opportunityAlert, refusalFloor, type OpportunityRules, type Reason } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { auditLog, campaignEntries, companies, companyNotes, opportunities, tasks, walletChanges } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
@@ -141,7 +141,9 @@ export async function loseOpportunity(db: Db, user: PublicUser, id: string, reas
   const nc = byOperator ? nextContactFor(reason, now, known ? new Date(`${known}T00:00:00Z`) : null) : null;
   const days = reason.effect === "cooldown" ? reason.days ?? 0 : (cat.opportunities as OpportunityRules).lostReopenDays;
   const rl = recentNos && l2b ? recentLoyalty(now, l2b.contractMonths!, l2b.monthsLeft!, reason.contactAfterMonths ?? 8) : null;
-  const eligible = (rl?.contactAt ?? nc?.eligibleAt ?? new Date(now.getTime() + days * 86_400_000)).toISOString().slice(0, 10);
+  // 14/12/2026: nunca antes do mínimo depois de uma recusa (45 dias por omissão).
+  const minDays = (cat.opportunities as OpportunityRules).refusalMinDays ?? 45;
+  const eligible = refusalFloor(rl?.contactAt ?? nc?.eligibleAt ?? new Date(now.getTime() + days * 86_400_000), now, minDays).toISOString().slice(0, 10);
   await db.transaction(async (tx) => {
     // 26 nov: Perdida anula tudo o que estava em espera (campanhas, callbacks, «Não atende», tarefas da oportunidade).
     await cancelPendingWork(tx as unknown as Db, o.companyId);
@@ -156,7 +158,7 @@ export async function loseOpportunity(db: Db, user: PublicUser, id: string, reas
     }
     await tx.insert(companyNotes).values({ companyId: o.companyId, kind: "note", userId: user.id, text: `Oportunidade perdida: ${reason.label}${comment?.trim() ? ` · ${comment.trim()}` : ""}${reason.effect !== "company_closed" ? ` · volta às campanhas a ${eligible.split("-").reverse().join("/")}` : ""}` });
     if (l2b) await applyL2B(tx as unknown as Db, o.companyId, user.id, l2b, l2b.monthsLeft ?? null, recentNos ? "fidelizado recentemente" : "perdida depois de proposta");
-    if (rl) await tx.insert(tasks).values({ companyId: o.companyId, type: "Ligar", assignedTo: o.ownerId, dueAt: nextWorkingMoment(rl.contactAt), description: `Refidelização: contrato de ${l2b!.contractMonths} meses`, origin: "opportunity", createdBy: user.id });
+    if (rl) await tx.insert(tasks).values({ companyId: o.companyId, type: "Ligar", assignedTo: o.ownerId, dueAt: nextWorkingMoment(refusalFloor(rl.contactAt, now, minDays)), description: `Refidelização: contrato de ${l2b!.contractMonths} meses`, origin: "opportunity", createdBy: user.id });
     await tx.insert(auditLog).values({ userId: user.id, action: "oportunidade_perdida", entity: "company", entityId: o.companyId, details: reason.label });
   });
 }

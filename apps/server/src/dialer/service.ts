@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { orderPhones, DEFAULT_SCRIPTS, followUpLabel, type FollowUp, NSNR, callbackLimit, proposalValue, saleTypesError, type SaleTypes, lisbonDay, nboHead, nextContactFor, operatorRefusalNote, recentLoyalty, renderScript, spokenName, nextWorkingDayStart, nextWorkingMoment, type Outcome, type Reason } from "@basecom/shared";
+import { orderPhones, DEFAULT_SCRIPTS, followUpLabel, type FollowUp, NSNR, callbackLimit, proposalValue, saleTypesError, type SaleTypes, lisbonDay, nboHead, nextContactFor, operatorRefusalNote, recentLoyalty, renderScript, spokenName, nextWorkingDayStart, nextWorkingMoment, refusalFloor, type OpportunityRules, type Outcome, type Reason } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { dropCampaignTagsOnSale, matchTags, removeTags } from "../companies/tags.js";
 import { auditLog, calls, campaignEntries, campaignMembers, campaigns, companies, companyContacts, companyNotes, opportunities, tasks, users, walletChanges } from "../db/schema.js";
@@ -619,6 +619,14 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
         }
         // Decisor indeciso: até à data também não entra noutras campanhas (evita duas chamadas).
         if (r.effect === "followup_task" && nc.at) patch.campaignEligibleFrom = nc.at.toISOString().slice(0, 10);
+        // 14/12/2026: mínimo de X dias (45 por omissão) antes de voltar a cair no Ligar — insistir, mas não logo.
+        // (O «Decisor indeciso» fica de fora: aí é o comercial que escolhe a data.)
+        if (r.effect !== "company_closed" && r.effect !== "followup_task") {
+          const minDays = (cat.opportunities as OpportunityRules).refusalMinDays ?? 45;
+          const floor = refusalFloor(null, now, minDays);
+          if (!patch.campaignEligibleFrom || patch.campaignEligibleFrom < lisbonDay(floor)) patch.campaignEligibleFrom = lisbonDay(floor);
+          if (recontact) recontact = refusalFloor(recontact, now, minDays);
+        }
         if (recontact && r.effect !== "company_closed" && r.effect !== "other") { patch.recontactAt = lisbonDay(recontact > now ? recontact : now); patch.recontactReason = why; }
         if (l2b) await applyL2B(tx as unknown as Db, co.id, user.id, l2b, l2b.monthsLeft ?? null, recentNos ? "fidelizado recentemente" : "recusa depois de proposta");
         if (r.effect === "company_closed") { patch.inactive = true; await leaveAllCampaigns(); }

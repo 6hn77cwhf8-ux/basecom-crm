@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_OUTCOMES, DEFAULT_REASONS, OUTCOME_GROUPS, nextContactFor, operatorRefusalNote, opportunityAlert } from "./catalogs.js";
+import { DEFAULT_OUTCOMES, DEFAULT_REASONS, OUTCOME_GROUPS, nextContactFor, operatorRefusalNote, opportunityAlert, refusalFloor } from "./catalogs.js";
 
 const r = (id: string) => DEFAULT_REASONS.find((x) => x.id === id)!;
 const d = (s: string) => new Date(`${s}T00:00:00Z`);
@@ -63,5 +63,18 @@ describe("Fidelizado recentemente (25 nov): contacto 8 meses depois do início d
   });
   it("já faltam menos de 28 (de 36) → liga já", () => {
     expect(d(recentLoyalty(today, 36, 20).contactAt)).toBe("2026-11-25");
+  });
+});
+
+describe("refusalFloor (14/12/2026)", () => {
+  const now = d("2026-12-14");
+  it("data já passada ou perto → mínimo de 45 dias", () => {
+    expect(refusalFloor(d("2026-11-01"), now).toISOString().slice(0, 10)).toBe("2027-01-28");
+    expect(refusalFloor(d("2027-01-05"), now).toISOString().slice(0, 10)).toBe("2027-01-28");
+    expect(refusalFloor(null, now).toISOString().slice(0, 10)).toBe("2027-01-28");
+  });
+  it("data mais à frente fica como está; o mínimo é configurável", () => {
+    expect(refusalFloor(d("2027-06-01"), now).toISOString().slice(0, 10)).toBe("2027-06-01");
+    expect(refusalFloor(d("2026-11-01"), now, 30).toISOString().slice(0, 10)).toBe("2027-01-13");
   });
 });
