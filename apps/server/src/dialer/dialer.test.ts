@@ -375,6 +375,18 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
     }
   });
 
+  it("14 dez: depois de um resultado, devolve os agendamentos abertos; a venda fechada fecha todas as tarefas", async () => {
+    const coId = await company(57);
+    const due = new Date(Date.now() + 5 * 86400_000);
+    await db.insert(tasks).values([{ companyId: coId, type: "Ligar", assignedTo: ana.id, dueAt: due, origin: "manual" }, { companyId: coId, type: "Reunião", assignedTo: bia.id, dueAt: due, origin: "manual" }]);
+    const c1 = await startCall(db, toPublic(ana), { companyId: coId, source: "new" }); await endCall(db, toPublic(ana), c1.id);
+    const r1 = await saveResult(db, toPublic(ana), c1.id, { outcomeId: "decisor_absent" });
+    expect(r1.openTasks.map((t) => t.type)).toEqual(["Ligar"]); // só as dela
+    const c2 = await startCall(db, toPublic(ana), { companyId: coId, source: "new" }); await endCall(db, toPublic(ana), c2.id);
+    await saveResult(db, toPublic(ana), c2.id, { outcomeId: "sale", opCode: "1234567" });
+    expect((await db.select().from(tasks).where(and(eq(tasks.companyId, coId), eq(tasks.status, "open"))))).toHaveLength(0);
+  });
+
   it("14 dez: Marcações pelo NIF não abrem a carteira de uma colega", async () => {
     const base = `5${String(Date.now()).slice(-7)}`;
     const sum = [...base].reduce((a, d, i) => a + Number(d) * (9 - i), 0) % 11;

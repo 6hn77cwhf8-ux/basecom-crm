@@ -32,6 +32,8 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
   const [notice, setNotice] = useState("");
   useEffect(() => { if (!notice) return; const t = setTimeout(() => setNotice(""), 6000); return () => clearTimeout(t); }, [notice]);
   const isAdmin = me.role === "admin";
+  // 14/12/2026: o Gestor Comercial consulta primeiro e liga à mão (como no Preview), em qualquer campanha.
+  const manual = (k?: { dialMode?: string } | null) => k?.dialMode === "preview" || me.fieldSales;
   // O comercial não escolhe a campanha: trabalha na que o Administrador decidiu. O Administrador escolhe (trabalha todas).
   const [campaignId, setCampaignId] = useState<string>(() => { if (!isAdmin) return ""; try { return localStorage.getItem("bc_campaign") ?? ""; } catch { return ""; } });
   const [resultKey, setResultKey] = useState(0);
@@ -159,9 +161,9 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
       setCur(n); setConsulted(false); consultedRef.current = false; setSkipping(false); setSkipReason(""); setStep("opening"); setDecisor(null); setChanging(false); setNewName(""); setNewSal("");
       if (!n) { setPhase("empty"); return; }
       // 26 nov: empresa com oportunidade em curso não marca sozinha: o comercial escolhe Ligar, Saltar ou Follow-up.
-      if (autoCall && n.phone && !n.opportunity) await start(n); else setPhase("ready");
+      if (autoCall && !me.fieldSales && n.phone && !n.opportunity) await start(n); else setPhase("ready");
     } catch (e) { if (recvSeq.current !== seq) return; setError((e as Error).message); setPhase("idle"); }
-  }, [campaignId]);
+  }, [campaignId, me.fieldSales]);
   useEffect(() => {
     if (isAdmin) { try { localStorage.setItem("bc_campaign", campaignId); } catch { /* sem armazenamento */ } }
     // 27 nov: com uma chamada recebida aberta (ou a abrir), a campanha a carregar não troca a empresa no ecrã.
@@ -177,7 +179,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
   async function start(n = cur) {
     if (!n?.phone) return;
     const preview = n.campaign.dialMode === "preview";
-    const r = await api.startCall({ companyId: n.company.id, contactId: n.phone.id, entryId: n.entry.id, source: preview ? "current" : "new", consultedNos: preview ? consultedRef.current : undefined });
+    const r = await api.startCall({ companyId: n.company.id, contactId: n.phone.id, entryId: n.entry.id, source: preview ? "current" : "new", consultedNos: manual(n.campaign) ? consultedRef.current : undefined });
     if (!r.viaPhone) dialOnComputer(n.phone.value);
     // Religar a mesma empresa antes de guardar: o tempo de registo continua de onde estava (18 nov).
     setPrior(r.priorResultSeconds ?? 0);
@@ -229,7 +231,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
       loadCampaigns();
       if (res.clientWork) { const t = await api.today(); setClient(t.client); setWorking(false); setWsKey((k) => k + 1); }
       // Preview: a seguinte aparece logo, mas só liga quando o comercial carregar em «Iniciar chamada».
-      if (campaign?.dialMode === "preview") { load(false); return; }
+      if (manual(campaign)) { load(false); return; }
       setPhase("countdown"); setEndedAt(Date.now());
     } catch (e) { setError((e as Error).message); } finally { setBusy(false); }
   }
@@ -310,7 +312,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
           <button style={{ ...btn, height: 32, fontSize: 13 }} onClick={() => setEditMine(true)}>Editar</button>
         </>}
         {editMine && campaign && <MyCampaignDialog campaign={campaign} onClose={() => setEditMine(false)} onDone={(msg) => { setEditMine(false); setNotice(msg); loadCampaigns(); }} />}
-        {campaign && <span style={{ fontSize: 13, color: c.muted }}>{campaign.dialMode === "preview" ? "Preview" : "Power Dialer"} · {count} feitas nesta sessão · {campaign.ready} prontas de {campaign.pending}</span>}
+        {campaign && <span style={{ fontSize: 13, color: c.muted }}>{manual(campaign) ? "Preview" : "Power Dialer"} · {count} feitas nesta sessão · {campaign.ready} prontas de {campaign.pending}</span>}
         {onReceived && <button onClick={onReceived} style={{ ...btnLink, fontSize: 13 }}>Registo de chamadas</button>}
         <span style={{ flex: 1 }} />
         {/* Design v2: o seletor de estado fica na barra de topo (o Ligar põe lá o seu, ligado à chamada). */}
@@ -484,7 +486,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
                 ? <button style={{ ...bigBtn, background: c.button, color: c.onInk }} onClick={() => setPhase("result")}>Voltar ao resultado ›</button>
                 : phase !== "calling"
                 ? <>
-                  {cur.campaign.dialMode === "preview" && (
+                  {manual(cur.campaign) && (
                     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
                       <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, fontWeight: 600, accentColor: "var(--accent)" }}><input type="checkbox" checked={consulted} onChange={(e) => { setConsulted(e.target.checked); consultedRef.current = e.target.checked; }} /> Consultei a NOS</label>
                       {!skipping ? <button style={{ ...btn, height: 34, fontSize: 13 }} onClick={() => setSkipping(true)}>Saltar com motivo</button> : (
@@ -496,7 +498,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
                     </div>
                   )}
                   {cur.opportunity && cur.entry.id && <OppActions entryId={cur.entry.id} onDone={() => load(false)} onError={setError} />}
-                  <button style={{ ...bigBtn, background: c.accent }} disabled={!cur.phone || phase === "loading" || !working || locked || (cur.campaign.dialMode === "preview" && !consulted)} onClick={() => !locked && start().catch((e) => setError(e.message))}>{PHONE_ICON}{!working ? "Em pausa" : locked ? "Aguarde…" : "Iniciar chamada"}</button></>
+                  <button style={{ ...bigBtn, background: c.accent }} disabled={!cur.phone || phase === "loading" || !working || locked || (manual(cur.campaign) && !consulted)} onClick={() => !locked && start().catch((e) => setError(e.message))}>{PHONE_ICON}{!working ? "Em pausa" : locked ? "Aguarde…" : "Iniciar chamada"}</button></>
                 : <div style={{ display: "flex", gap: 8 }}>
                     {viaPhone && <MuteButton muted={muted} onClick={toggleMute} />}
                     <button style={{ ...bigBtn, flex: 1, background: c.danger }} onClick={() => hangUp()}><span style={{ display: "inline-flex", transform: "rotate(135deg)" }}>{PHONE_ICON}</span>Desligar · {mmss(callSecs)}</button>

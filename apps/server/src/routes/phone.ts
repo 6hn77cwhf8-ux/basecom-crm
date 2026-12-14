@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
-import { deviceAgenda, deviceCallTask, deviceCloseTask, deviceCreateMeeting, deviceMeetingForm, deviceNif } from "../phone/device-agenda.js";
+import { deviceAgenda, deviceCallTask, deviceCancelTask, deviceCloseTask, deviceRescheduleTask, deviceCreateMeeting, deviceMeetingForm, deviceNif } from "../phone/device-agenda.js";
 import { callLog, commandStatus, queueAnswer, callStatus, createPairingCode, deviceEvent, deviceFromToken, latestIncoming, missedCount, myDevice, nextCommand, pairDevice, pairWithLogin, queueMute, receivedList, unpairDevice } from "../phone/service.js";
 
 /** Telefonia: rotas do CRM (sessão do utilizador) e da app Android (token do telemóvel, cabeçalho «Authorization: Device …»). */
@@ -59,6 +59,15 @@ export async function phoneRoutes(app: FastifyInstance, opts: { db: Db; encrypti
   app.post("/device/agenda/:id/call", async (req) => {
     const d = await deviceFromToken(db, deviceToken(req));
     return deviceCallTask(db, d.userId, z.object({ id: z.string().uuid() }).parse(req.params).id);
+  });
+  app.post("/device/agenda/:id/reschedule", async (req) => {
+    const d = await deviceFromToken(db, deviceToken(req));
+    const b = z.object({ dueAt: z.string().datetime(), reason: z.string().max(1000) }).parse(req.body);
+    return deviceRescheduleTask(db, d.userId, z.object({ id: z.string().uuid() }).parse(req.params).id, b.dueAt, b.reason);
+  });
+  app.post("/device/agenda/:id/cancel", async (req) => {
+    const d = await deviceFromToken(db, deviceToken(req));
+    return deviceCancelTask(db, d.userId, z.object({ id: z.string().uuid() }).parse(req.params).id, z.object({ note: z.string().max(2000) }).parse(req.body).note);
   });
   app.post("/device/agenda/:id/close", async (req) => {
     const d = await deviceFromToken(db, deviceToken(req));

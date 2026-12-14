@@ -64,7 +64,8 @@ async function load(db: Db, user: PublicUser, id: string, anyOwner = false) {
 }
 const note = (db: Db, companyId: string, userId: string, text: string) => db.insert(companyNotes).values({ companyId, kind: "note", userId, text });
 
-export async function createOpportunity(db: Db, user: PublicUser, input: { companyId: string; stage?: string; services?: string }) {
+/** 14/12/2026: criada à mão na ficha, pede sempre a OP (7 algarismos), em qualquer etapa. */
+export async function createOpportunity(db: Db, user: PublicUser, input: { companyId: string; stage?: string; services?: string; nosOp?: string }) {
   const co = await db.query.companies.findFirst({ where: eq(companies.id, input.companyId) });
   if (!co) throw new AuthError(404, "Empresa não encontrada.");
   if (co.ownerId && co.ownerId !== user.id && user.role !== "admin") throw new AuthError(403, "Esta empresa é de outra carteira.");
@@ -72,8 +73,9 @@ export async function createOpportunity(db: Db, user: PublicUser, input: { compa
   if (!OPEN.includes(stage)) throw new AuthError(400, "Etapa inválida.");
   const open = await db.select({ id: opportunities.id }).from(opportunities).where(and(eq(opportunities.companyId, co.id), sql`${opportunities.stage} not in ('won', 'lost')`));
   if (open.length) throw new AuthError(409, "Esta empresa já tem uma oportunidade em curso.");
-  const [o] = await db.insert(opportunities).values({ companyId: co.id, ownerId: co.ownerId ?? user.id, stage, services: input.services?.trim() || null }).returning();
-  await note(db, co.id, user.id, `Oportunidade criada em «${LABEL[stage]}»${input.services?.trim() ? ` · ${input.services.trim()}` : ""}`);
+  const op = input.nosOp?.trim() ? checkOp(null, input.nosOp) : null;
+  const [o] = await db.insert(opportunities).values({ companyId: co.id, ownerId: co.ownerId ?? user.id, stage, nosOp: op, services: input.services?.trim() || null }).returning();
+  await note(db, co.id, user.id, `Oportunidade criada em «${LABEL[stage]}»${op ? ` · OP ${op}` : ""}${input.services?.trim() ? ` · ${input.services.trim()}` : ""}`);
   return o!;
 }
 
@@ -102,7 +104,7 @@ export async function winOpportunity(db: Db, user: PublicUser, id: string, input
   const l2b = checkL2B(input.l2b, { contract: true });
   const now = new Date();
   await db.transaction(async (tx) => {
-    await cancelPendingWork(tx as unknown as Db, o.companyId);
+    await cancelPendingWork(tx as unknown as Db, o.companyId, { allTasks: true });
     await applyL2B(tx as unknown as Db, o.companyId, user.id, l2b, l2b.contractMonths!, "venda");
     await tx.update(opportunities).set({ stage: "won", nosOp: op, ...sold, ...(o.saleTypes ? {} : { saleTypes: sold.soldTypes, proposedValue: sold.soldValue }), closedAt: now, closedBy: user.id, closedVia: "pipeline", lastActivityAt: now }).where(eq(opportunities.id, id));
     const co = (await tx.query.companies.findFirst({ where: eq(companies.id, o.companyId) }))!;

@@ -591,6 +591,14 @@ class HomeActivity : Activity() {
         if (!t.done) buttons.add(if (t.isMeeting) action("Iniciar", primary = true) { startClient(t) } else action("Terminar", primary = true) { askClose(t) })
         buttons.forEachIndexed { i, b -> acts.addView(b, weight().apply { if (i > 0) leftMargin = dp(8) }) }
         col.full(acts)
+        // 14/12/2026: reagendar e eliminar na app, sempre com justificação (fica na ficha da empresa).
+        if (!t.done) {
+            col.gap(8)
+            val more = hbox()
+            more.addView(action("Reagendar") { askReschedule(t) }, weight())
+            more.addView(action("Eliminar") { askCancel(t) }, weight().apply { leftMargin = dp(8) })
+            col.full(more)
+        }
         col.gap(12)
         val info = vbox().apply { background = rounded(surface, 14); setPadding(dp(12), dp(2), dp(12), dp(2)) }
         val rows = mutableListOf<Pair<String, String>>()
@@ -748,6 +756,43 @@ class HomeActivity : Activity() {
             }.show()
     }
 
+    private fun askReschedule(t: Task) {
+        val d0 = t.due
+        android.app.DatePickerDialog(this, { _, y, m, d ->
+            android.app.TimePickerDialog(this, { _, h, min ->
+                val at = LocalDateTime.of(y, m + 1, d, h, min)
+                val input = EditText(this).apply { hint = "Justificação (obrigatório)"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE; minLines = 2 }
+                val box = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(input) }
+                AlertDialog.Builder(this).setTitle("Reagendar «${t.type}»").setMessage("${t.company}\nNova data: ${"%02d/%02d/%04d %02d:%02d".format(d, m + 1, y, h, min)}").setView(box)
+                    .setNegativeButton("Voltar", null)
+                    .setPositiveButton("Reagendar") { _, _ ->
+                        val why = input.text.toString().trim()
+                        if (why.length < 5) { toast("Escreva a justificação do reagendamento."); return@setPositiveButton }
+                        val iso = at.atZone(LISBON).toInstant().toString()
+                        taskAction({ api.rescheduleTask(t.id, iso, why) }) { detail = null; toast("Reagendada.") }
+                    }.show()
+            }, d0.hour, d0.minute, true).show()
+        }, d0.year, d0.monthValue - 1, d0.dayOfMonth).apply { datePicker.minDate = System.currentTimeMillis() - 1000 }.show()
+    }
+
+    private fun askCancel(t: Task) {
+        val input = EditText(this).apply { hint = "Motivo (obrigatório)"; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES or InputType.TYPE_TEXT_FLAG_MULTI_LINE; minLines = 2 }
+        val box = FrameLayout(this).apply { setPadding(dp(20), dp(8), dp(20), 0); addView(input) }
+        AlertDialog.Builder(this).setTitle("Eliminar «${t.type}»").setMessage(t.company).setView(box)
+            .setNegativeButton("Voltar", null)
+            .setPositiveButton("Eliminar") { _, _ ->
+                val why = input.text.toString().trim()
+                if (why.length < 5) toast("Escreva o motivo.") else taskAction({ api.cancelTask(t.id, why) }) { detail = null; toast("Eliminada.") }
+            }.show()
+    }
+
+    private fun taskAction(work: () -> Unit, after: () -> Unit) {
+        Thread {
+            val err = try { work(); null } catch (e: Exception) { e.message ?: "erro" }
+            runOnUiThread { if (err != null) toast("Não foi possível: $err") else { after(); render(); load() } }
+        }.start()
+    }
+
     private fun closeTask(t: Task, note: String, after: () -> Unit) {
         Thread {
             val err = try { api.closeTask(t.id, note); null } catch (e: Exception) { e.message ?: "erro" }
@@ -770,11 +815,21 @@ class HomeActivity : Activity() {
 
     private fun call(t: Task) {
         if (t.done) { toast("Esta tarefa já está feita. Para voltar a ligar, use o CRM."); return }
+        if (checkSelfPermission(android.Manifest.permission.CALL_PHONE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(PhoneService.ESSENTIAL, 3); toast("Dê a autorização de fazer chamadas e carregue outra vez em Ligar."); return
+        }
         toast("A pedir a chamada ao CRM…")
         Thread {
-            val r = try { Result.success(api.callTask(t.id)) } catch (e: Exception) { Result.failure<String>(e) }
+            val r = try { Result.success(api.callTask(t.id)) } catch (e: Exception) { Result.failure<org.json.JSONObject>(e) }
             runOnUiThread {
-                r.onSuccess { toast("A ligar para $it. A chamada fica registada no CRM.") }
+                r.onSuccess { j ->
+                    // 14/12/2026: a própria app marca o número (antes esperava pelo pedido do CRM e no OPPO nada acontecia).
+                    val phone = j.optString("phone")
+                    if (phone.isBlank()) { toast("Esta empresa não tem um telefone válido."); return@onSuccess }
+                    PhoneService.track(this, j.optString("callId"))
+                    try { startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", phone, null))) }
+                    catch (e: Exception) { toast("Não foi possível ligar: ${e.message}") }
+                }
                 r.onFailure { toast("Não foi possível ligar: ${it.message}") }
             }
         }.start()

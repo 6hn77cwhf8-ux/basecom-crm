@@ -288,7 +288,11 @@ export async function releaseEntry(db: Db, user: PublicUser, entryId: string) {
   await db.update(campaignEntries).set({ lockedBy: null, lockedUntil: null }).where(and(eq(campaignEntries.id, entryId), eq(campaignEntries.lockedBy, user.id)));
 }
 
-export async function startCall(db: Db, user: PublicUser, input: { companyId: string; contactId?: string | null; entryId?: string | null; source: string; consultedNos?: boolean; phone?: string }) {
+export async function startCall(db: Db, user: PublicUser, input: { companyId: string; contactId?: string | null; entryId?: string | null; source: string; consultedNos?: boolean; phone?: string;
+  /** 14/12/2026: a app marca o número ela própria (Agenda do telemóvel): não se manda o pedido ao telemóvel. */
+  dialByDevice?: boolean;
+  /** Chamada feita a partir de uma tarefa da Agenda: essa tarefa não entra na pergunta «fechar o agendamento seguinte». */
+  taskId?: string }) {
   // Fora de «A trabalhar» não se marcam chamadas de campanha; depois de mudar de campanha, a chamada volta a pôr a trabalhar.
   if (input.entryId) {
     const st = await currentState(db, user.id);
@@ -329,11 +333,12 @@ export async function startCall(db: Db, user: PublicUser, input: { companyId: st
   }
   const details: Record<string, unknown> = {};
   if (input.consultedNos) details.consultedNos = true;
+  if (input.taskId) details.fromTaskId = input.taskId;
   if (prev) { details.priorResultSeconds = priorResultSeconds; details.redialOf = prev.id; }
   const [c0] = await db.insert(calls).values({ companyId: input.companyId, campaignId, entryId: input.entryId ?? null, userId: user.id, contactId: input.contactId ?? null, phone, source: input.source, details: Object.keys(details).length ? details : null }).returning({ id: calls.id, startedAt: calls.startedAt });
   // Com o telemóvel emparelhado e ligado, o próprio telemóvel marca o número (app BASECOM, Fase 4).
   // Chamada recebida (já atendida no telemóvel): não marca; o fim chega com o aviso do telemóvel.
-  const viaPhone = input.source === "recebida" ? true : phone ? await queueDial(db, user.id, c0!.id, phone) : false;
+  const viaPhone = input.source === "recebida" || input.dialByDevice ? true : phone ? await queueDial(db, user.id, c0!.id, phone) : false;
   return { ...c0!, viaPhone, priorResultSeconds };
 }
 
@@ -643,7 +648,7 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
           await tx.insert(walletChanges).values({ companyId: co.id, toOwnerId: user.id, kind: "conquest", effectiveFrom: now.toISOString().slice(0, 10), status: "applied", reason: "Primeira venda", createdBy: user.id, appliedAt: now });
           summary.push("Empresa conquistada para a sua carteira");
         }
-        await cancelPendingWork(tx as unknown as Db, co.id, { exceptEntryId: entry?.id });
+        await cancelPendingWork(tx as unknown as Db, co.id, { exceptEntryId: entry?.id, allTasks: true });
         await opportunity("won").then((id) => tx.update(opportunities).set({ closedAt: now, closedBy: user.id, closedVia: "call" }).where(eq(opportunities.id, id)));
         await setEntry({ status: "done" });
         break;
@@ -680,7 +685,19 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
   // Venda: a empresa passa ao circuito normal (carteira) — as tags de campanha saem da ficha (a importação não as repõe).
   if (outcome.effect === "sale") { if ((await dropCampaignTagsOnSale(db, user.id, co.id)).length) summary.push("Tags de campanha retiradas"); }
   else if (call.entryId && await dropPriorityTags(db, user.id, co.id, call.entryId, outcome.label)) summary.push("Saiu da prioridade");
-  return { outcome: outcome.label, resultSeconds, summary, clientWork: !!workKind };
+  // 14/12/2026: houve conversa e a empresa ainda tem agendamentos abertos (ex.: contacto marcado para dia 10, o cliente
+  // ligou no dia 5 a recusar) — o ecrã pergunta se é para os fechar. A tarefa de onde se ligou e as criadas agora não entram.
+  let openTasks: { id: string; type: string; dueAt: string; description: string | null }[] = [];
+  if (!NO_CONTACT.includes(outcome.effect)) {
+    const fromTask = (call.details as { fromTaskId?: string } | null)?.fromTaskId ?? null;
+    const r = await db.execute(sql`select id, type, to_char(due_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as "dueAt", description from tasks
+      where company_id = ${co.id}::uuid and status = 'open' and (call_id is null or call_id <> ${callId}::uuid)
+        ${user.role === "admin" ? sql`` : sql`and assigned_to = ${user.id}::uuid`}
+        ${fromTask ? sql`and id <> ${fromTask}::uuid` : sql``}
+      order by due_at limit 20`);
+    openTasks = r.rows as typeof openTasks;
+  }
+  return { outcome: outcome.label, resultSeconds, summary, clientWork: !!workKind, openTasks };
 }
 
 /**

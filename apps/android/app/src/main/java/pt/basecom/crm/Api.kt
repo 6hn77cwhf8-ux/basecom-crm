@@ -83,8 +83,12 @@ class Api(private val ctx: Context) {
     /** Agenda do comercial emparelhado (09/12/2026). */
     fun agenda(): JSONObject = request("GET", "/device/agenda")
 
-    /** «Ligar» na Agenda: o CRM regista a chamada e manda este telemóvel marcar o número. */
-    fun callTask(id: String): String = request("POST", "/device/agenda/$id/call").optString("phone")
+    /** «Ligar» na Agenda: o CRM regista a chamada; a app marca o número (14/12/2026). Devolve callId e phone. */
+    fun callTask(id: String): JSONObject = request("POST", "/device/agenda/$id/call")
+
+    /** 14/12/2026: reagendar (nova data e justificação) e eliminar (cancelar com o motivo) na app. */
+    fun rescheduleTask(id: String, dueAtIso: String, reason: String) { request("POST", "/device/agenda/$id/reschedule", JSONObject().put("dueAt", dueAtIso).put("reason", reason)) }
+    fun cancelTask(id: String, note: String) { request("POST", "/device/agenda/$id/cancel", JSONObject().put("note", note)) }
 
     /** «Terminar»: fecha a tarefa no CRM com a nota escrita no telemóvel. */
     fun closeTask(id: String, note: String) { request("POST", "/device/agenda/$id/close", JSONObject().put("note", note)) }

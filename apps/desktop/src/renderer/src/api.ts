@@ -174,6 +174,9 @@ export function openScript(detail: { companyId: string; number: string; contactI
   window.dispatchEvent(new CustomEvent(OPEN_SCRIPT_EVENT, { detail }));
 }
 export const WORK_EVENT = "bc-work-changed";
+/** 14/12/2026: depois de um resultado com conversa, a empresa ainda tem agendamentos abertos — pergunta-se se fecham. */
+export const OPEN_TASKS_EVENT = "bc-open-tasks";
+export type OpenTask = { id: string; type: string; dueAt: string; description: string | null };
 function workChanged<T>(x: T): T { try { window.dispatchEvent(new Event(WORK_EVENT)); } catch { /* fora do navegador */ } return x; }
 
 const qs = (o: Record<string, unknown>) => {
@@ -324,7 +327,8 @@ export const api = {
   dialerRelease: (entryId: string) => call(`/dialer/entries/${entryId}/release`, { method: "POST", body: "{}" }),
   startCall: (b: { companyId: string; contactId?: string | null; entryId?: string | null; source: string; consultedNos?: boolean; phone?: string }) => call<{ id: string; startedAt: string; viaPhone: boolean; priorResultSeconds?: number }>("/calls", { method: "POST", body: JSON.stringify(b) }),
   endCall: (id: string) => call<{ endedAt: string }>(`/calls/${id}/end`, { method: "POST", body: "{}" }),
-  saveResult: (id: string, b: ResultInput) => call<{ outcome: string; resultSeconds: number; summary: string[]; clientWork: boolean }>(`/calls/${id}/result`, { method: "POST", body: JSON.stringify(b) }).then(workChanged),
+  saveResult: (id: string, b: ResultInput) => call<{ outcome: string; resultSeconds: number; summary: string[]; clientWork: boolean; openTasks?: OpenTask[] }>(`/calls/${id}/result`, { method: "POST", body: JSON.stringify(b) })
+    .then((r) => { if (r.openTasks?.length) try { window.dispatchEvent(new CustomEvent(OPEN_TASKS_EVENT, { detail: { outcome: r.outcome, tasks: r.openTasks } })); } catch { /* fora do navegador */ } return workChanged(r); }),
   agenda: (userId?: string) => call<{ tasks: AgendaTask[] }>(`/agenda${qs({ userId })}`).then((r) => r.tasks),
   notifications: () => call<{ unread: number; items: { id: string; kind: string; text: string; companyId: string | null; createdAt: string; read: boolean }[] }>("/notifications"),
   readNotifications: () => call("/notifications/read", { method: "POST", body: "{}" }),
@@ -340,7 +344,7 @@ export const api = {
   myDay: () => call<MyDay>("/me/day"),
   opportunities: (q: { ownerId?: string; closed?: boolean } = {}) => call<{ opportunities: Opportunity[] }>(`/opportunities${qs({ ownerId: q.ownerId, closed: q.closed ? "1" : undefined })}`).then((r) => r.opportunities),
   companyOpportunities: (id: string) => call<{ opportunities: { id: string; stage: string; stageLabel: string; services: string | null; createdAt: string; closedAt: string | null; lastActivityAt: string; nosOp: string | null; saleTypes?: Record<string, number> | null }[] }>(`/companies/${id}/opportunities`).then((r) => r.opportunities),
-  createOpportunity: (b: { companyId: string; stage?: string; services?: string }) => call("/opportunities", { method: "POST", body: JSON.stringify(b) }),
+  createOpportunity: (b: { companyId: string; stage?: string; services?: string; nosOp?: string }) => call("/opportunities", { method: "POST", body: JSON.stringify(b) }),
   submitToLead: (companyId: string, text: string) => call<{ ok: boolean; to: string }>(`/companies/${companyId}/submit-to-lead`, { method: "POST", body: JSON.stringify({ text }) }),
   meetings: (from: string, to: string) => call<{ meetings: MeetingRow[]; statuses: string[] }>(`/meetings?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   meetingNif: (nif: string) => call<NifLookup>(`/meetings/nif/${nif}`),

@@ -3,7 +3,7 @@ import type { Db } from "../db/client.js";
 import { users } from "../db/schema.js";
 import { AuthError, toPublic } from "../auth/service.js";
 import { getSetting } from "../settings.js";
-import { callFromTask, closeTask } from "../agenda/service.js";
+import { callFromTask, closeTask, rescheduleTask } from "../agenda/service.js";
 import { createMeeting, createMeetingByNif, lookupNif } from "../meetings/service.js";
 import { assertCanOpenCompany } from "../companies/access.js";
 import type { FieldMeeting } from "../dialer/meeting.js";
@@ -37,7 +37,7 @@ export async function deviceAgenda(db: Db, userId: string) {
 
 /** «Ligar» na app: a mesma chamada que a Agenda do CRM (o telemóvel marca o número e o registo fica no CRM). */
 export async function deviceCallTask(db: Db, userId: string, taskId: string) {
-  const r = await callFromTask(db, await deviceUser(db, userId), taskId);
+  const r = await callFromTask(db, await deviceUser(db, userId), taskId, { dialByDevice: true });
   if (!r.phone) throw new AuthError(400, "Esta empresa não tem um telefone válido.");
   return { callId: r.callId, phone: r.phone.value };
 }
@@ -45,6 +45,16 @@ export async function deviceCallTask(db: Db, userId: string, taskId: string) {
 /** «Terminar» na app (Em cliente ou na tarefa): fecha a tarefa com a nota escrita no telemóvel. */
 export async function deviceCloseTask(db: Db, userId: string, taskId: string, note: string) {
   await closeTask(db, await deviceUser(db, userId), taskId, "done", note);
+  return { ok: true };
+}
+
+/** 14/12/2026: na app, o comercial reagenda ou elimina (cancela) as suas tarefas e reuniões, sempre com justificação. */
+export async function deviceRescheduleTask(db: Db, userId: string, taskId: string, dueAt: string, reason: string) {
+  await rescheduleTask(db, await deviceUser(db, userId), taskId, dueAt, reason);
+  return { ok: true };
+}
+export async function deviceCancelTask(db: Db, userId: string, taskId: string, note: string) {
+  await closeTask(db, await deviceUser(db, userId), taskId, "cancelled", note);
   return { ok: true };
 }
 

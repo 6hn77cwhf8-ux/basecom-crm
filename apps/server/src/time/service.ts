@@ -162,7 +162,7 @@ export async function endClient(db: Db, user: PublicUser, input?: CloseClientInp
       else {
         // 23 nov: venda confirmada ao cêntimo; a proposta (se houver) fica guardada à parte. Fecha como Ganha.
         const sold = soldTypesOrError(input.saleTypes);
-        await cancelPendingWork(tx as unknown as Db, companyId);
+        await cancelPendingWork(tx as unknown as Db, companyId, { allTasks: true });
         await applyL2B(tx as unknown as Db, companyId, user.id, saleL2B!, saleL2B!.contractMonths!, "venda");
         await tx.update(opportunities).set({ ...sold, ...(opp!.saleTypes ? {} : { saleTypes: sold.soldTypes, proposedValue: sold.soldValue }), stage: "won",
           ...(opp!.closedAt ? {} : { closedAt: now, closedBy: user.id, closedVia: "client" }), lastActivityAt: now }).where(eq(opportunities.id, opp!.id));

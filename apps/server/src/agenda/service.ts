@@ -4,7 +4,7 @@ import { missedCount } from "../phone/service.js";
 import { phonesToDial } from "../companies/phones.js";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { auditLog, campaignEntries, campaigns, companies, companyContacts, companyNotes, tasks, users } from "../db/schema.js";
+import { auditLog, campaignEntries, campaigns, companies, companyContacts, companyNotes, meetings, tasks, users } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
 import { startCall } from "../dialer/service.js";
@@ -52,12 +52,22 @@ export async function createTask(db: Db, user: PublicUser, input: { companyId: s
   return t!;
 }
 
+/** Marcação ligada a uma tarefa: muda a data e/ou o estado (o primeiro da lista das Configurações que corresponda). */
+async function syncMeeting(db: Db, taskId: string, change: { at?: Date; status: RegExp }) {
+  const m = (await db.select({ id: meetings.id }).from(meetings).where(eq(meetings.taskId, taskId)))[0];
+  if (!m) return;
+  const status = ((await getSetting(db, "meetings")).statuses as string[]).find((s) => change.status.test(s));
+  await db.update(meetings).set({ ...(change.at ? { at: change.at } : {}), ...(status ? { status } : {}), updatedAt: new Date() }).where(eq(meetings.id, m.id));
+}
+
 export async function rescheduleTask(db: Db, user: PublicUser, id: string, dueAt: string, reason: string) {
   const t = await loadTask(db, user, id);
   if (reason.trim().length < 5) throw new AuthError(400, "Escreva a justificação do reagendamento.");
   const at = new Date(dueAt);
   if (at.getTime() < Date.now() - 60_000) throw new AuthError(400, "A nova data tem de ser futura.");
   await db.update(tasks).set({ dueAt: at }).where(eq(tasks.id, id));
+  // 14/12/2026: a Marcação ligada a esta tarefa acompanha (nova data e estado «Reagendada», se existir na lista).
+  await syncMeeting(db, id, { at, status: /^reagend/i });
   await db.insert(companyNotes).values({ companyId: t.companyId, kind: "note", userId: user.id, text: `Tarefa «${t.type}» reagendada de ${fmt(t.dueAt)} para ${fmt(at)}. Justificação: ${reason.trim()}` });
   await db.insert(auditLog).values({ userId: user.id, action: "tarefa_reagendada", entity: "task", entityId: id, details: reason.trim() });
 }
@@ -68,6 +78,7 @@ export async function closeTask(db: Db, user: PublicUser, id: string, status: "d
   if (status === "done" && (note ?? "").trim().length < 3) throw new AuthError(400, "Escreva o feedback da tarefa.");
   if (status === "cancelled" && (note ?? "").trim().length < 5) throw new AuthError(400, "Indique porque cancela a tarefa.");
   await db.update(tasks).set({ status, doneAt: new Date() }).where(eq(tasks.id, id));
+  if (status === "cancelled") await syncMeeting(db, id, { status: /^cancelad/i });
   await db.insert(companyNotes).values({ companyId: t.companyId, kind: "note", userId: user.id, text: status === "done" ? `Tarefa terminada: ${note!.trim()}` : `Tarefa «${t.type}» cancelada: ${note!.trim()}` });
 }
 
@@ -75,13 +86,13 @@ export async function closeTask(db: Db, user: PublicUser, id: string, status: "d
  * Ligar a partir da Agenda: se a empresa ainda está numa campanha ativa (para este comercial ou para todos),
  * a chamada fica ligada a essa entrada, para que o resultado tenha as mesmas consequências do Ligar.
  */
-export async function callFromTask(db: Db, user: PublicUser, id: string) {
+export async function callFromTask(db: Db, user: PublicUser, id: string, opts: { dialByDevice?: boolean } = {}) {
   const t = await loadTask(db, user, id);
   const [phone] = await phonesToDial(db, t.companyId);
   const [entry] = await db.select({ id: campaignEntries.id }).from(campaignEntries).innerJoin(campaigns, eq(campaigns.id, campaignEntries.campaignId))
     .where(and(eq(campaignEntries.companyId, t.companyId), eq(campaignEntries.status, "pending"), eq(campaigns.status, "active"),
       sql`(${campaignEntries.assignedTo} is null or ${campaignEntries.assignedTo} = ${user.id}::uuid)`)).limit(1);
-  const c = await startCall(db, user, { companyId: t.companyId, contactId: phone?.id ?? null, entryId: entry?.id ?? null, source: "agenda" });
+  const c = await startCall(db, user, { companyId: t.companyId, contactId: phone?.id ?? null, entryId: entry?.id ?? null, source: "agenda", dialByDevice: opts.dialByDevice, taskId: id });
   return { callId: c.id, phone: phone ? { id: phone.id, value: phone.value, type: phone.phoneType } : null };
 }
 

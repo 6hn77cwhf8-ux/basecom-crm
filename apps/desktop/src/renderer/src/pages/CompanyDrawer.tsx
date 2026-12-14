@@ -1,3 +1,4 @@
+import { OpField, opValid } from "./ClientWork";
 import { CompanySales } from "./Sales";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { formatPhone, orderPhones } from "@basecom/shared";
@@ -451,17 +452,19 @@ function CompanyOpps({ id, onNew }: { id: string; onNew: () => void }) {
 function NewOpportunity({ companyId, onClose, onDone }: { companyId: string; onClose: () => void; onDone: () => void }) {
   const [stage, setStage] = useState("interest");
   const [services, setServices] = useState("");
+  const [op, setOp] = useState("");
   const [err, setErr] = useState("");
   const stages = [["interest", "Interesse"], ["survey", "Levantamento"], ["proposal", "Proposta enviada"], ["negotiation", "Em negociação"], ["documents", "Aguarda docs"]];
   return (
     <Modal title="Nova oportunidade" onClose={onClose}>
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{stages.map(([id, l]) => <button key={id} onClick={() => setStage(id!)} style={{ ...btn, height: 32, fontSize: 13, background: stage === id ? c.ink : c.card, color: stage === id ? c.onInk : c.ink }}>{l}</button>)}</div>
+        <OpField value={op} onChange={setOp} />
         <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600 }}>Serviços<input style={input} value={services} onChange={(e) => setServices(e.target.value)} placeholder="Ex.: 4 linhas móveis + internet fixa" /></label>
         <ErrorText>{err}</ErrorText>
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button style={btn} onClick={onClose}>Voltar</button>
-          <button style={btnDark} onClick={() => api.createOpportunity({ companyId, stage, services: services || undefined }).then(onDone).catch((e) => setErr(e.message))}>Criar</button>
+          <button style={btnDark} disabled={!opValid(op)} onClick={() => api.createOpportunity({ companyId, stage, services: services || undefined, nosOp: op.trim() }).then(onDone).catch((e) => setErr(e.message))}>Criar</button>
         </div>
       </div>
     </Modal>

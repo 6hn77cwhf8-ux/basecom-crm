@@ -20,6 +20,7 @@ import { Resumo } from "./pages/Resumo";
 import { Commissions } from "./pages/Commissions";
 import { LeadLoaderHome } from "./pages/LeadLoaderHome";
 import { applyTheme } from "./theme";
+import { OpenTasksPrompt } from "./OpenTasksPrompt";
 
 const PHASE: Partial<Record<PageId, string>> = {
   tickets: "Arranque B", objetivos: "Arranque B", relatorios: "Arranque B",
@@ -118,6 +119,7 @@ export function App() {
       </div>
       </>}
       {companyId && <CompanyDrawer id={companyId} me={user} onClose={() => setCompanyId(null)} />}
+      <OpenTasksPrompt />
       {phoneNotice && <div role="alert" onClick={() => setPhoneNotice("")} style={{ position: "fixed", top: 16, left: "50%", transform: "translateX(-50%)", zIndex: 140, background: "#B91C1C", color: "#FFFFFF", borderRadius: 12, padding: "12px 18px", fontSize: 15, fontWeight: 700, boxShadow: "0 8px 24px rgba(0,0,0,.2)", maxWidth: "90vw", cursor: "pointer" }}>{phoneNotice}</div>}
       {stateNotice && <div role="status" style={{ position: "fixed", top: 16, left: "50%", transform: "translateX(-50%)", zIndex: 120, background: "#15803D", color: "#FFFFFF", borderRadius: 12, padding: "12px 18px", fontSize: 15, fontWeight: 700, boxShadow: "0 8px 24px rgba(0,0,0,.2)" }}>{stateNotice}</div>}
     </Shell>

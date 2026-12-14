@@ -78,7 +78,9 @@ export function QuickCall({ company, contact, needsKind, onClose, onSaved, recei
   const secs = call ? Math.floor((Date.now() - call.startedAt) / 1000) : 0;
   // 02 dez: barra em baixo, sem fundo escuro — a ficha continua a dar para consultar durante e depois da chamada.
   // No fim abre o feedback de contacto (nota, Ganha/Perdida); o resultado de campanha fica em «Outro resultado».
-  const dock = { position: "fixed" as const, left: "50%", bottom: 20, transform: "translateX(-50%)", zIndex: 70, width: 880, maxWidth: "94vw", maxHeight: "80vh", overflow: "auto", background: c.card, borderRadius: 22, boxShadow: c.shadow, boxSizing: "border-box" as const };
+  // 14/12/2026: centrada sem «transform» — com transform, as janelas abertas daqui (Ganha: valores e serviços) ficavam
+  // presas dentro da barra, minúsculas e desformatadas.
+  const dock = { position: "fixed" as const, left: 0, right: 0, marginLeft: "auto", marginRight: "auto", bottom: 20, zIndex: 70, width: 880, maxWidth: "94vw", maxHeight: "80vh", overflow: "auto", background: c.card, borderRadius: 22, boxShadow: c.shadow, boxSizing: "border-box" as const };
   if (resultOpen && cat && call && endedAt !== null && !full) return (
     <div role="dialog" aria-modal="false" aria-label={`Feedback · ${company.name}`} style={{ ...dock, padding: 10 }}>
       <CallFeedback callId={call.id} companyId={company.id} company={nameCase(company.name)} cat={cat} onDone={onSaved} onFullResult={() => setFull(true)} />

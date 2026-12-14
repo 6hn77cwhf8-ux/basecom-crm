@@ -50,6 +50,12 @@ class PhoneService : Service() {
          * 14/12/2026: arranca a ligação ao CRM sempre que a app abre (antes só arrancava no ecrã de emparelhamento e só com
          * todas as autorizações dadas — num OPPO com o SMS recusado ficava parada e as chamadas do CRM não chegavam).
          */
+        /** 14/12/2026: chamada marcada pela própria app (Agenda): o serviço acompanha-a e avisa o CRM quando acaba. */
+        fun track(ctx: Context, callId: String) {
+            if (callId.isBlank()) return
+            val i = Intent(ctx, PhoneService::class.java).setAction("track").putExtra("callId", callId)
+            try { if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i) } catch (_: Exception) {}
+        }
         fun ensure(ctx: Context) {
             if (Api(ctx).token != null && missingEssential(ctx).isEmpty()) try { start(ctx) } catch (_: Exception) {}
         }
@@ -105,6 +111,10 @@ class PhoneService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "track") intent.getStringExtra("callId")?.let { id ->
+            outCallId = id; outOffhook = false; outPlacedAt = System.currentTimeMillis()
+            main.postDelayed({ if (outCallId == id && !outOffhook) finishOutgoing(0) }, 60_000)
+        }
         if (!running && api.token != null) {
             running = true
             Thread({ loop() }, "basecom-crm").start()
