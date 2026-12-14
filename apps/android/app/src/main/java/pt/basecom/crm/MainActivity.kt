@@ -17,6 +17,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.Toast
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
@@ -256,6 +257,15 @@ class MainActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         refresh()
+        // 14/12/2026: se o Android já não mostra o pedido (recusado antes, ou «definições restritas» numa app instalada
+        // por ficheiro), o botão parecia não fazer nada. Abre as definições da app para ligar as autorizações à mão.
+        val missing = missingPerms()
+        if (missing.isNotEmpty() && missing.none { shouldShowRequestPermissionRationale(it) }) openAppSettings()
+    }
+
+    private fun openAppSettings() {
+        Toast.makeText(this, "Em «Permissões», ligue Telefone, Registo de chamadas, SMS e Notificações. Se estiverem bloqueadas, carregue em ⋮ › «Permitir definições restritas».", Toast.LENGTH_LONG).show()
+        try { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } catch (_: Exception) {}
     }
 
     private fun askBattery() {
