@@ -99,8 +99,8 @@ export function App() {
       {page === "empresas" ? (importing && user.role === "admin"
         ? <ImportWizard onBack={() => setImporting(false)} />
         : <Companies me={user} onOpen={setCompanyId} onImport={() => setImporting(true)} />)
-        : page === "clientesnovos" ? <Companies key="cn" me={user} onOpen={setCompanyId} onImport={() => undefined} preset={{ accountType: "prospect", title: "Novos clientes", subtitle: "Empresas que ainda não são clientes NOS" }} />
-        : page === "atuais" ? <Companies key="ca" me={user} onOpen={setCompanyId} onImport={() => undefined} preset={{ accountType: "client", title: "Clientes atuais", subtitle: "Empresas clientes NOS" }} />
+        : page === "clientesnovos" ? <Companies key="cn" me={user} onOpen={setCompanyId} onImport={() => undefined} preset={{ accountType: "prospect", title: "Novos clientes", subtitle: "Da sua carteira · ainda não são clientes NOS" }} />
+        : page === "atuais" ? <Companies key="ca" me={user} onOpen={setCompanyId} onImport={() => undefined} preset={{ accountType: "client", title: "Clientes atuais", subtitle: "Da sua carteira · clientes NOS" }} />
         : page === "painel" ? <Resumo me={user} onOpenCompany={setCompanyId} onNavigate={(p) => setPage(p)} />
         : page === "novos" ? null
         : page === "recebidas" ? <CallLog me={user} onOpenCompany={setCompanyId} />

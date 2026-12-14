@@ -16,7 +16,7 @@ import { SignatureDialog } from "./pages/Signature";
 export type PageId = "painel" | "agenda" | "marcacoes" | "empresas" | "novos" | "recebidas" | "clientesnovos" | "atuais" | "carteira" | "pendencias" | "tickets" | "oportunidades" | "vendas" | "comissoes" | "equipa" | "objetivos" | "relatorios" | "config";
 
 /** Design v2 (guia, secção 4): grupos do menu. O principal não tem título. */
-type NavItem = { id: PageId; label: string; d: string; roles?: Role[]; group: "" | "Clientes" | "Acompanhamento" | "Equipa" | "Configurações" };
+type NavItem = { id: PageId; label: string; d: string; roles?: Role[]; group: "" | "Carteira" | "Acompanhamento" | "Equipa" | "Configurações" };
 export const NAV: NavItem[] = [
   { id: "painel", label: "Resumo", d: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z", group: "" },
   { id: "novos", label: "Ligar", d: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2", roles: ["sales", "team_lead"], group: "" },
@@ -25,9 +25,9 @@ export const NAV: NavItem[] = [
   { id: "marcacoes", label: "Marcações", d: "M4 5h16v15H4zM4 10h16M8 3v4M16 3v4M9 15l2 2 4-4", roles: ["admin", "team_lead", "sales"], group: "" },
   { id: "oportunidades", label: "Oportunidades", d: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8M12 12h.01", group: "" },
   { id: "carteira", label: "Carteira", d: "M3 7h18v13H3zM8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18", group: "" },
-  { id: "empresas", label: "Empresas", d: "M4 21V4h9v17M13 9h7v12M2 21h20M7 8h3M7 12h3M7 16h3M16 13h1M16 17h1", group: "Clientes" },
-  { id: "clientesnovos", label: "Novos clientes", d: "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M3 21v-1a7 7 0 0 1 11-5.7M19 14v6M16 17h6", group: "Clientes" },
-  { id: "atuais", label: "Clientes atuais", d: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21v-1a7 7 0 0 1 14 0v1M16 3.5a4 4 0 0 1 0 7.5M22 21v-1a7 7 0 0 0-4-6.3", group: "Clientes" },
+  { id: "empresas", label: "Empresas", d: "M4 21V4h9v17M13 9h7v12M2 21h20M7 8h3M7 12h3M7 16h3M16 13h1M16 17h1", group: "Carteira" },
+  { id: "clientesnovos", label: "Novos clientes", d: "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M3 21v-1a7 7 0 0 1 11-5.7M19 14v6M16 17h6", group: "Carteira" },
+  { id: "atuais", label: "Clientes atuais", d: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21v-1a7 7 0 0 1 14 0v1M16 3.5a4 4 0 0 1 0 7.5M22 21v-1a7 7 0 0 0-4-6.3", group: "Carteira" },
   { id: "pendencias", label: "Pendências", d: "M12 3l10 18H2zM12 10v4M12 17h.01", group: "Acompanhamento" },
   { id: "tickets", label: "Solicitações", d: "M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM14 7v12", group: "Acompanhamento" },
   { id: "vendas", label: "Vendas e ativações", d: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h6M9 16h6", group: "Acompanhamento" },
@@ -89,7 +89,7 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
     load(); const t = setInterval(load, 15_000); window.addEventListener(WORK_EVENT, load);
     return () => { clearInterval(t); window.removeEventListener(WORK_EVENT, load); };
   }, [user.id]);
-  const groups = ["", "Clientes", "Acompanhamento", "Equipa", "Configurações"] as const;
+  const groups = ["", "Carteira", "Acompanhamento", "Equipa", "Configurações"] as const;
 
   return (
     <div style={{ display: "flex", height: "100dvh", background: c.surface, color: c.ink, fontFamily: font }}>
