@@ -118,7 +118,8 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
               {g && open && <span style={{ fontSize: 12, fontWeight: 600, color: c.faint, padding: "0 10px 4px" }}>{g}</span>}
               {list.map((n) => {
                 const on = n.id === page;
-                const b = badges[n.id];
+                // 14/12/2026: o Administrador não vê contadores de tarefas por fazer (Agenda) — só informação de gestão.
+                const b = user.role === "admin" && n.id === "agenda" ? undefined : badges[n.id];
                 return (
                   <button key={n.id} className="bc-navitem" onClick={() => navigate(n.id)} title={n.label} aria-current={on ? "page" : undefined}
                     style={{ display: "flex", alignItems: "center", gap: 10, height: open ? 32 : 40, padding: open ? "0 10px" : 0, borderRadius: open ? 8 : 12, border: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 14, textAlign: "left", color: c.ink, background: on ? c.selected : "transparent", fontWeight: on ? 700 : 500, justifyContent: open ? "flex-start" : "center" }}>
@@ -171,7 +172,7 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
         </div>
       </nav>
       {/* Menu recolhido: o espaço que ficava com os nomes do menu mostra «O meu dia». */}
-      {!open && <MyDayPanel onAgenda={() => onNavigate("agenda")} onOpps={() => onNavigate("oportunidades")} onOpenCompany={onOpenCompany} />}
+      {!open && <MyDayPanel isAdmin={user.role === "admin"} onAgenda={() => onNavigate("agenda")} onOpps={() => onNavigate("oportunidades")} onOpenCompany={onOpenCompany} />}
       <IncomingBanner onOpenCompany={onOpenCompany} bigScript={user.role !== "admin" && !user.fieldSales} />
       <TaskBanner due={due} onOpenCompany={onOpenCompany} />
       <ShellUpdateNote />
@@ -259,7 +260,7 @@ const hhmm = (iso: string) => {
  * «O meu dia» (desenho de 30 nov, menu recolhido): pontos do ciclo num anel, números de hoje, saída prevista e saldo,
  * as próximas tarefas (atrasadas a vermelho, hoje a laranja) e as oportunidades em atraso. Atualiza a cada 30 s.
  */
-function MyDayPanel({ onAgenda, onOpps, onOpenCompany }: { onAgenda: () => void; onOpps: () => void; onOpenCompany: (id: string) => void }) {
+function MyDayPanel({ isAdmin, onAgenda, onOpps, onOpenCompany }: { isAdmin?: boolean; onAgenda: () => void; onOpps: () => void; onOpenCompany: (id: string) => void }) {
   const [d, setD] = useState<MyDay | null>(null);
   const [loadedAt, setLoadedAt] = useState(Date.now());
   const [, tick] = useState(0);
@@ -341,7 +342,7 @@ function MyDayPanel({ onAgenda, onOpps, onOpenCompany }: { onAgenda: () => void;
         <div style={box}>
           <span style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
             <span style={lab}>A seguir</span>
-            {d.late > 0 && <button onClick={onAgenda} style={{ border: 0, background: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700, color: c.danger }}>{d.late} atrasada{d.late === 1 ? "" : "s"}</button>}
+            {!isAdmin && d.late > 0 && <button onClick={onAgenda} style={{ border: 0, background: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700, color: c.danger }}>{d.late} atrasada{d.late === 1 ? "" : "s"}</button>}
           </span>
           {d.next.length === 0 && <span style={{ fontSize: 13, color: c.muted }}>Sem tarefas.</span>}
           {d.next.map((t) => {

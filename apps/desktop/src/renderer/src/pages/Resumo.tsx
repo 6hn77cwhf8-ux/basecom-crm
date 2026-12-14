@@ -32,7 +32,7 @@ export function Resumo({ me, onOpenCompany, onNavigate }: { me: User; onOpenComp
   const cyc = cycleForDate(new Date());
   const daysLeft = Math.max(0, Math.ceil((cyc.end.getTime() - Date.now()) / 86_400_000));
   const attention: [string, string, string, () => void][] = d ? [
-    ...(d.late > 0 ? [[`${d.late} tarefa${d.late === 1 ? "" : "s"} atrasada${d.late === 1 ? "" : "s"} na agenda`, "red", "agora", () => onNavigate("agenda")] as [string, string, string, () => void]] : []),
+    ...(d.late > 0 && me.role !== "admin" ? [[`${d.late} tarefa${d.late === 1 ? "" : "s"} atrasada${d.late === 1 ? "" : "s"} na agenda`, "red", "agora", () => onNavigate("agenda")] as [string, string, string, () => void]] : []),
     ...(d.oppsLate > 0 ? [[`${d.oppsLate} oportunidade${d.oppsLate === 1 ? "" : "s"} atrasada${d.oppsLate === 1 ? "" : "s"} · sem atividade`, "red", "hoje", () => onNavigate("oportunidades")] as [string, string, string, () => void]] : []),
     ...(d.oppsWarn > 0 ? [[`${d.oppsWarn} oportunidade${d.oppsWarn === 1 ? "" : "s"} em alerta`, "amber", "hoje", () => onNavigate("oportunidades")] as [string, string, string, () => void]] : []),
     ...(d.incoming.toReturn > 0 ? [[`${d.incoming.toReturn} chamada${d.incoming.toReturn === 1 ? "" : "s"} recebida${d.incoming.toReturn === 1 ? "" : "s"} por retribuir`, "amber", "hoje", () => onNavigate("recebidas")] as [string, string, string, () => void]] : []),
