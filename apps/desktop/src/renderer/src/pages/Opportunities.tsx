@@ -511,7 +511,9 @@ function ToClient({ o, onClose, onDone }: { o: Opportunity; onClose: () => void;
 }
 
 /** Ganha (23 nov): OP e valor da venda ao cêntimo (vem da proposta; o comercial confirma ou corrige). */
-export function Win({ o, onClose, onDone }: { o: Opportunity; onClose: () => void; onDone: (sold?: { soldTypes: Record<string, number>; nosOp: string | null }) => void }) {
+export function Win({ o, onClose, onDone, submit }: { o: Opportunity; onClose: () => void; onDone: (sold?: { soldTypes: Record<string, number>; nosOp: string | null }) => void;
+  /** 14/12/2026: seguimento da reunião grava pela marcação (a oportunidade pode ainda não existir). */
+  submit?: (soldTypes: Record<string, number | undefined>, nosOp: string | undefined, l2b: L2BInput | undefined, services: Record<string, number>) => Promise<unknown> }) {
   const fmt = (n: number) => n.toFixed(2).replace(".", ",");
   const [types, setTypes] = useState<TypesDraft>(() => Object.fromEntries(Object.entries(o.saleTypes ?? {}).map(([k, v]) => [k, fmt(Number(v))])) as TypesDraft);
   const [op, setOp] = useState("");
@@ -539,7 +541,7 @@ export function Win({ o, onClose, onDone }: { o: Opportunity; onClose: () => voi
         <ErrorText>{err}</ErrorText>
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button style={btn} onClick={onClose}>Voltar</button>
-          <button style={btnDark} disabled={!ready || busy} onClick={() => { setBusy(true); api.winOpportunity(o.id, nums, o.nosOp ? undefined : op, l2bValue(l2b), servicesToNumbers(services)).then(() => onDone({ soldTypes: nums as Record<string, number>, nosOp: o.nosOp ?? op })).catch((e) => setErr(e.message)).finally(() => setBusy(false)); }}>Marcar como Ganha</button>
+          <button style={btnDark} disabled={!ready || busy} onClick={() => { setBusy(true); (submit ?? ((t, p, l, sv) => api.winOpportunity(o.id, t, p, l, sv)))(nums, o.nosOp ? undefined : op, l2bValue(l2b), servicesToNumbers(services)).then(() => onDone({ soldTypes: nums as Record<string, number>, nosOp: o.nosOp ?? op })).catch((e) => setErr(e.message)).finally(() => setBusy(false)); }}>Marcar como Ganha</button>
         </div>
       </div>
     </Modal>

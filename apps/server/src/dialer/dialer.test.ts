@@ -7,7 +7,7 @@ import { companyNotes, notifications, calls, campaignEntries, campaignMembers, c
 import { toPublic } from "../auth/service.js";
 import { createCampaign } from "../campaigns/service.js";
 import { scheduleFieldMeeting } from "./meeting.js";
-import { createMeetingByNif, listMeetings, lookupNif, updateMeeting } from "../meetings/service.js";
+import { createMeetingByNif, listMeetings, lookupNif, meetingLose, meetingOpportunity, meetingProposal, meetingReschedule, updateMeeting } from "../meetings/service.js";
 import { endCall, skipEntry, myDialerCampaign, nextEntry, saveResult, setDialerCampaign, startCall, type ResultInput } from "./service.js";
 
 const url = process.env.DATABASE_URL;
@@ -346,9 +346,34 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
       expect(ph.map((x) => [x.kind, x.value, x.personName])).toEqual([["phone", "910000001", "Teste"]]);
       // Segunda marcação com o mesmo NIF: usa a empresa que já existe.
       expect((await createMeetingByNif(db, toPublic(ana), nif, { ...m, userId: sul.id })).created).toBe(false);
+
+      // 14/12/2026 — seguimento da reunião: Reagendar (feedback), Proposta (OP + valores), Perdida (motivo).
+      const mid = two[1]!.id;
+      const later = new Date(Date.now() + 5 * 86400_000).toISOString();
+      await expect(meetingReschedule(db, toPublic(bia), mid, { at: later, note: "Cliente pediu outro dia" })).rejects.toThrow(/não encontrada/);
+      await expect(meetingReschedule(db, toPublic(ana), mid, { at: new Date(Date.now() - 86400_000).toISOString(), note: "Cliente pediu outro dia" })).rejects.toThrow(/futura/);
+      await expect(meetingReschedule(db, toPublic(ana), mid, { at: later, note: "ok" })).rejects.toThrow(/feedback/);
+      await meetingReschedule(db, toPublic(ana), mid, { at: later, note: "Cliente pediu outro dia" });
+      const [rs] = await db.select().from(meetings).where(eq(meetings.id, mid));
+      expect(rs!.status).toBe("Reagendada");
+      expect(rs!.at.toISOString()).toBe(later);
+      expect((await db.select().from(tasks).where(eq(tasks.id, rs!.taskId!)))[0]!.dueAt.toISOString()).toBe(later);
+      expect((await meetingOpportunity(db, toPublic(ana), mid) as { id: string }).id).toBe("");
+      await expect(meetingProposal(db, toPublic(ana), mid, { nosOp: "12", saleTypes: { NN: 50 } })).rejects.toThrow(/7 algarismos/);
+      await meetingProposal(db, toPublic(ana), mid, { nosOp: "1234567", saleTypes: { NN: 50 }, note: "Enviada por email" });
+      const [op] = await db.select().from(opportunities).where(eq(opportunities.companyId, coId));
+      expect(op).toMatchObject({ stage: "proposal", nosOp: "1234567", proposedValue: "50.00" });
+      const [pm] = await db.select().from(meetings).where(eq(meetings.id, mid));
+      expect(pm).toMatchObject({ outcome: "proposal", outcomeNote: "OP 1234567 · Enviada por email" });
+      expect((await db.select().from(tasks).where(eq(tasks.id, pm!.taskId!)))[0]!.status).toBe("done");
+      expect((await meetingOpportunity(db, toPublic(ana), mid) as { id: string }).id).toBe(op!.id);
+      await meetingLose(db, toPublic(ana), mid, { reasonId: "price", comment: "Achou caro" });
+      expect((await db.select().from(opportunities).where(eq(opportunities.id, op!.id)))[0]!.stage).toBe("lost");
+      expect((await db.select().from(meetings).where(eq(meetings.id, mid)))[0]).toMatchObject({ outcome: "lost", outcomeNote: "Achou caro" });
     } finally {
       await db.execute(sql`delete from meetings where assigned_to in (${norte.id}::uuid, ${sul.id}::uuid)`);
       await db.execute(sql`delete from tasks where assigned_to in (${norte.id}::uuid, ${sul.id}::uuid)`);
+      await db.execute(sql`delete from opportunities where owner_id in (${norte.id}::uuid, ${sul.id}::uuid)`);
       await db.delete(users).where(inArray(users.id, [norte.id, sul.id]));
     }
   });

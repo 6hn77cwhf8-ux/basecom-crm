@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { formatPhone } from "@basecom/shared";
-import { api, type FieldMeeting, type FieldSalesList, type MeetingRow, type NifLookup, type User } from "../api";
+import { saleTypesError } from "@basecom/shared";
+import { api, type Catalogs, type FieldMeeting, type FieldSalesList, type MeetingRow, type NifLookup, type Opportunity, type User } from "../api";
+import { Modal } from "./Wallet";
+import { OpField, SaleTypesPicker, typesToNumbers, type TypesDraft } from "./ClientWork";
+import { Lose, Win } from "./Opportunities";
 import { btn, btnDark, c, ErrorText, Field, input, nameCase, PageHeader, segItem, segWrap } from "../ui";
 import { DatePicker } from "./DatePicker";
 
@@ -41,6 +45,7 @@ export function Meetings({ onOpenCompany }: { me?: User; onOpenCompany: (id: str
   const [statuses, setStatuses] = useState<string[]>([]);
   const [error, setError] = useState("");
   const [form, setForm] = useState<{ row?: MeetingRow; at?: string } | null>(null);
+  const [card, setCard] = useState<MeetingRow | null>(null);
   const [reload, setReload] = useState(0);
   useEffect(() => { try { localStorage.setItem("bc_meet_view", view); } catch { /* sem armazenamento */ } }, [view]);
 
@@ -60,7 +65,8 @@ export function Meetings({ onOpenCompany }: { me?: User; onOpenCompany: (id: str
     : view === "week" ? `${range[0].toLocaleDateString("pt-PT", { day: "numeric" })} – ${addDays(range[1], -1).toLocaleDateString("pt-PT", { day: "numeric", month: "short", year: "numeric" })}`
     : anchor.toLocaleDateString("pt-PT", { month: "long", year: "numeric" });
   const shown = view === "list" || view === "month" ? rows.filter((r) => new Date(r.at).getMonth() === anchor.getMonth()) : rows;
-  const open = (row: MeetingRow) => setForm({ row });
+  // 14/12/2026: clicar numa marcação abre o cartão do seguimento (Proposta · Ganha · Perdida · Reagendar); «Editar dados» abre o formulário.
+  const open = (row: MeetingRow) => setCard(row);
 
   return (
     <>
@@ -82,17 +88,133 @@ export function Meetings({ onOpenCompany }: { me?: User; onOpenCompany: (id: str
       {view === "month" && <MonthGrid anchor={anchor} start={range[0]} rows={rows} onOpen={open} onNew={(d) => setForm({ at: localInput(new Date(d.getTime() + 10 * 3600_000).toISOString()) })} onDay={(d) => { setAnchor(d); setView("day"); }} />}
       {(view === "week" || view === "day") && <TimeGrid days={view === "day" ? [anchor] : Array.from({ length: 6 }, (_, i) => addDays(range[0], i))} rows={rows} onOpen={open} onNew={(d) => setForm({ at: localInput(d.toISOString()) })} />}
       {view === "list" && <List rows={shown} onOpen={open} onOpenCompany={onOpenCompany} />}
+      {card && <MeetingCard row={card} onClose={() => setCard(null)} onEdit={() => { setForm({ row: card }); setCard(null); }} onChanged={() => { setCard(null); setReload((x) => x + 1); }} onOpenCompany={onOpenCompany} />}
       {form && <MeetingForm row={form.row} at={form.at} statuses={statuses} onClose={() => setForm(null)} onSaved={() => { setForm(null); setReload((x) => x + 1); }} onOpenCompany={onOpenCompany} />}
     </>
+  );
+}
+
+const OUTCOME = { proposal: { label: "Proposta", color: "#2563EB" }, won: { label: "Ganha", color: "#16A34A" }, lost: { label: "Perdida", color: "#DC2626" } } as const;
+
+/**
+ * Cartão da reunião (14/12/2026 — o Leonardo: «o cartão do agendamento tem de ser o seguimento da reunião»; «o normal de uma
+ * chamada: Proposta, Ganha, Perdida, Reagendar»). As reuniões ficam aqui; as tarefas na Agenda.
+ */
+function MeetingCard({ row, onClose, onEdit, onChanged, onOpenCompany }: { row: MeetingRow; onClose: () => void; onEdit: () => void; onChanged: () => void; onOpenCompany: (id: string) => void }) {
+  const [step, setStep] = useState<null | "proposal" | "won" | "lost" | "reschedule">(null);
+  const [opp, setOpp] = useState<Opportunity | null>(null);
+  const [cat, setCat] = useState<Catalogs | null>(null);
+  const [err, setErr] = useState("");
+  const t = statusTone(row.status);
+  const cancelled = /^cancel/i.test(row.status);
+  const closed = row.outcome === "won" || row.outcome === "lost";
+  const go = (s: "won" | "lost") => {
+    setErr("");
+    Promise.all([api.meetingOpportunity(row.id), s === "lost" ? api.catalogs() : Promise.resolve(null)])
+      .then(([o, k]) => { setOpp(o); setCat(k); setStep(s); }).catch((e) => setErr(e.message));
+  };
+  const line = (k: string, v: React.ReactNode) => v ? <div style={{ display: "grid", gridTemplateColumns: "130px 1fr", gap: 10, fontSize: 14, padding: "6px 0", borderTop: `1px solid ${c.line}` }}><span style={{ color: c.muted }}>{k}</span><span>{v}</span></div> : null;
+  const when = new Date(row.at).toLocaleString("pt-PT", { weekday: "long", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  if (step === "won" && opp) return <Win o={opp} onClose={() => setStep(null)} onDone={onChanged} submit={(st, op, l2b, sv) => api.meetingWin(row.id, st, op, l2b, sv)} />;
+  if (step === "lost" && opp && cat) return <Lose o={opp} reasons={cat.catalogs.reasons.filter((r) => r.active)} nn={opp.nn} title={`Perdida · ${nameCase(row.companyName)}`} onClose={() => setStep(null)} onDone={onChanged}
+    submit={(r, cm, x, l) => api.meetingLose(row.id, r, cm, x, l)} />;
+  if (step === "proposal") return <ProposalDialog row={row} onClose={() => setStep(null)} onDone={onChanged} />;
+  if (step === "reschedule") return <RescheduleDialog row={row} onClose={() => setStep(null)} onDone={onChanged} />;
+  return (
+    <Modal title={nameCase(row.companyName)} onClose={onClose} width={620}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+          <span style={{ padding: "3px 10px", borderRadius: 999, background: t.bg, borderLeft: `3px solid ${t.bar}`, fontWeight: 700, fontSize: 12.5 }}>{row.status}</span>
+          <span style={{ fontSize: 13, color: c.muted }}>{row.mode === "meeting" ? "Reunião" : "Pedido para ligar"} · {row.kind} · NIF {row.nif}</span>
+          {row.outcome && <span style={{ marginLeft: "auto", padding: "3px 10px", borderRadius: 999, fontWeight: 700, fontSize: 12.5, color: "#fff", background: OUTCOME[row.outcome].color }}>{OUTCOME[row.outcome].label}</span>}
+        </div>
+        <div>
+          {line("Data", <b style={{ textTransform: "capitalize" }}>{when}</b>)}
+          {line("Decisor", row.decisor)}
+          {line("Contacto", formatPhone(row.phone))}
+          {line("Morada", [row.address, [row.postalCode, row.municipality].filter(Boolean).join(" ")].filter(Boolean).join(", "))}
+          {line("Gestor Comercial", row.assignedName)}
+          {line("Marcada por", `${row.bookedName} a ${new Date(row.createdAt).toLocaleDateString("pt-PT")}`)}
+          {line("Observações", row.notes)}
+          {row.outcome && line("Seguimento", <span><b>{OUTCOME[row.outcome].label}</b>{row.outcomeNote ? ` · ${row.outcomeNote}` : ""}{row.outcomeAt ? <span style={{ color: c.muted }}> · {new Date(row.outcomeAt).toLocaleDateString("pt-PT")}</span> : null}</span>)}
+        </div>
+        {!cancelled && !closed && (
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 700, color: c.muted, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 6 }}>Seguimento da reunião</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 8 }}>
+              <button style={{ ...btn, height: 44, fontWeight: 700 }} onClick={() => setStep("proposal")}>Proposta</button>
+              <button style={{ ...btn, height: 44, fontWeight: 700, color: c.ok }} onClick={() => go("won")}>Ganha</button>
+              <button style={{ ...btn, height: 44, fontWeight: 700, color: c.danger }} onClick={() => go("lost")}>Perdida</button>
+              <button style={{ ...btn, height: 44, fontWeight: 700 }} onClick={() => setStep("reschedule")}>Reagendar</button>
+            </div>
+          </div>
+        )}
+        <ErrorText>{err}</ErrorText>
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+          <button style={btn} onClick={() => onOpenCompany(row.companyId)}>Ver ficha</button>
+          <button style={btn} onClick={onEdit}>Editar dados</button>
+          <button style={btnDark} onClick={onClose}>Fechar</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** Proposta: OP (7 algarismos) e valores ponderados por tipo, como no resultado de uma chamada. */
+function ProposalDialog({ row, onClose, onDone }: { row: MeetingRow; onClose: () => void; onDone: () => void }) {
+  const [op, setOp] = useState("");
+  const [types, setTypes] = useState<TypesDraft>({} as TypesDraft);
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const nums = typesToNumbers(types);
+  const typesErr = saleTypesError(nums);
+  const ready = op.length === 7 && !typesErr;
+  return (
+    <Modal title={`Proposta · ${nameCase(row.companyName)}`} onClose={onClose} width={600}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <OpField value={op} onChange={setOp} autoFocus />
+        <SaleTypesPicker types={types} setTypes={setTypes} walletKind={row.kind === "FC" ? "FC" : "NC"} weighted />
+        <Field label="Nota"><input style={input} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ex.: enviada por email ao decisor" /></Field>
+        <span style={{ fontSize: 12.5, color: c.muted }}>A oportunidade da empresa passa a «Proposta enviada» (é criada se ainda não houver) e a reunião fica com o seguimento «Proposta».</span>
+        <ErrorText>{err}</ErrorText>
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <button style={btn} onClick={onClose}>Voltar</button>
+          <button style={btnDark} disabled={!ready || busy} onClick={() => { setBusy(true); setErr(""); api.meetingProposal(row.id, { nosOp: op, saleTypes: nums, note: note.trim() || undefined }).then(onDone).catch((e) => setErr(e.message)).finally(() => setBusy(false)); }}>Guardar proposta</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** Reagendar: nova data e hora e feedback obrigatório (fica no histórico da empresa). */
+function RescheduleDialog({ row, onClose, onDone }: { row: MeetingRow; onClose: () => void; onDone: () => void }) {
+  const [at, setAt] = useState(localInput(row.at));
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  const ready = !!at && new Date(at) > new Date() && note.trim().length >= 5;
+  return (
+    <Modal title={`Reagendar · ${nameCase(row.companyName)}`} onClose={onClose} width={520}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <Field label="Nova data e hora"><DatePicker withTime value={at} onChange={setAt} width={250} ariaLabel="Nova data e hora" /></Field>
+        <Field label="Feedback (obrigatório)"><textarea style={{ ...input, height: 72, padding: 10, resize: "vertical", fontFamily: "inherit" }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ex.: o decisor pediu para passar para a semana seguinte" /></Field>
+        <ErrorText>{err}</ErrorText>
+        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+          <button style={btn} onClick={onClose}>Voltar</button>
+          <button style={btnDark} disabled={!ready || busy} onClick={() => { setBusy(true); setErr(""); api.meetingReschedule(row.id, new Date(at).toISOString(), note.trim()).then(onDone).catch((e) => setErr(e.message)).finally(() => setBusy(false)); }}>Reagendar</button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 
 function Chip({ r, onOpen, compact }: { r: MeetingRow; onOpen: (r: MeetingRow) => void; compact?: boolean }) {
   const t = statusTone(r.status);
   return (
-    <button onClick={(e) => { e.stopPropagation(); onOpen(r); }} title={`${hm(r.at)} · ${r.companyName} · ${r.status} · ${r.assignedName}`}
+    <button onClick={(e) => { e.stopPropagation(); onOpen(r); }} title={`${hm(r.at)} · ${r.companyName} · ${r.status}${r.outcome ? ` · ${OUTCOME[r.outcome].label}` : ""} · ${r.assignedName}`}
       style={{ display: "block", width: "100%", textAlign: "left", border: 0, borderLeft: `3px solid ${t.bar}`, background: t.bg, borderRadius: 6, padding: compact ? "2px 6px" : "4px 7px", cursor: "pointer", fontFamily: "inherit", color: c.ink, fontSize: 12, lineHeight: "16px", overflow: "hidden", whiteSpace: compact ? "nowrap" : "normal", textOverflow: "ellipsis", textDecoration: t.strike ? "line-through" : undefined }}>
-      <b>{hm(r.at)}</b> {r.mode === "call" ? "☎ " : ""}{nameCase(r.companyName)}{!compact && <span style={{ color: c.muted }}> · {r.decisor} · {r.assignedName}</span>}
+      <b>{hm(r.at)}</b> {r.mode === "call" ? "☎ " : ""}{nameCase(r.companyName)}{r.outcome && <b style={{ color: OUTCOME[r.outcome].color }}> · {OUTCOME[r.outcome].label}</b>}{!compact && <span style={{ color: c.muted }}> · {r.decisor} · {r.assignedName}</span>}
     </button>
   );
 }

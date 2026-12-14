@@ -728,6 +728,10 @@ export const meetings = pgTable("meetings", {
   assignedTo: uuid("assigned_to").notNull().references(() => users.id),
   bookedBy: uuid("booked_by").notNull().references(() => users.id),
   callId: uuid("call_id").references(() => calls.id, { onDelete: "set null" }),
+  /** 14/12/2026 — seguimento da reunião: proposal · won · lost (null = ainda sem seguimento). */
+  outcome: text("outcome"),
+  outcomeNote: text("outcome_note"),
+  outcomeAt: timestamp("outcome_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("meetings_at_idx").on(t.at), index("meetings_assigned_idx").on(t.assignedTo, t.at), index("meetings_booked_idx").on(t.bookedBy, t.at), index("meetings_company_idx").on(t.companyId)]);

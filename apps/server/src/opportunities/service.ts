@@ -19,6 +19,7 @@ import { registerFromWin } from "../sales/service.js";
 const LABEL = Object.fromEntries(OPPORTUNITY_STAGES.map((s) => [s.id, s.label])) as Record<string, string>;
 const OPEN = OPPORTUNITY_STAGES.filter((s) => s.open).map((s) => s.id) as string[];
 /** 23 nov: a partir de «Proposta enviada» a OP (7 algarismos) é obrigatória. */
+export { checkOp };
 export const NEEDS_OP = ["proposal", "negotiation", "documents", "won"];
 const OP_CODE = /^\d{7}$/;
 function checkOp(current: string | null, given?: string) {
@@ -96,8 +97,8 @@ export async function logOpportunityActivity(db: Db, user: PublicUser, id: strin
 }
 
 /** Ganha: negócio fechado. Se a empresa não tinha carteira, é conquistada (regra da primeira venda). A venda fica logo registada. */
-export async function winOpportunity(db: Db, user: PublicUser, id: string, input: { soldTypes: SaleTypes; nosOp?: string; l2b?: L2BInput; services?: Record<string, number> | null }) {
-  const o = await load(db, user, id);
+export async function winOpportunity(db: Db, user: PublicUser, id: string, input: { soldTypes: SaleTypes; nosOp?: string; l2b?: L2BInput; services?: Record<string, number> | null }, anyOwner = false) {
+  const o = await load(db, user, id, anyOwner);
   const op = checkOp(o.nosOp, input.nosOp);
   const sold = soldTypesOrError(input.soldTypes ?? {});
   // 25 nov: nova mensalidade do cliente e fidelização (24/36) — atualizam a ficha (fim = fecho + meses).
@@ -121,9 +122,10 @@ export async function winOpportunity(db: Db, user: PublicUser, id: string, input
 }
 
 /** Perdida: motivo obrigatório; volta às campanhas ao fim de seis meses, salvo prazo diferente do motivo. */
-export async function loseOpportunity(db: Db, user: PublicUser, id: string, reasonId: string, comment?: string, operatorInfo?: { operator?: string; date?: string }, via: "pipeline" | "client" = "pipeline", l2bIn?: L2BInput) {
+export async function loseOpportunity(db: Db, user: PublicUser, id: string, reasonId: string, comment?: string, operatorInfo?: { operator?: string; date?: string }, via: "pipeline" | "client" = "pipeline", l2bIn?: L2BInput, anyOwner = false) {
   // Em cliente (23 nov): quem está a trabalhar a empresa fecha-a, mesmo que a oportunidade seja de outra carteira.
-  const o = await load(db, user, id, via === "client");
+  // 14/12/2026: o mesmo no seguimento de uma reunião (quem vê a marcação).
+  const o = await load(db, user, id, via === "client" || anyOwner);
   const cat = await getSetting(db, "catalogs");
   const reason = (cat.reasons as Reason[]).find((r) => r.id === reasonId && r.active);
   if (!reason) throw new AuthError(400, "Escolha o motivo da perda.");

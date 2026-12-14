@@ -1,10 +1,12 @@
 import { assertCanOpenCompany } from "../companies/access.js";
-import { eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { auditLog, companies, companyContacts, companyNotes, meetings, tasks } from "../db/schema.js";
+import { auditLog, companies, companyContacts, companyNotes, meetings, opportunities, tasks } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
-import { cleanNif, isValidNif, normalizePhone } from "@basecom/shared";
+import { cleanNif, isValidNif, normalizePhone, proposalValue, saleTypesError, type SaleTypes } from "@basecom/shared";
+import { checkOp, loseOpportunity, winOpportunity } from "../opportunities/service.js";
+import type { L2BInput } from "../companies/l2b.js";
 import { createCompany } from "../companies/create.js";
 import { checkFieldMeeting, fieldSalesFor, fullAddress, MEETING_MODE, meetingDescription, scheduleFieldMeeting, type FieldMeeting } from "../dialer/meeting.js";
 
@@ -23,7 +25,8 @@ function visible(by: PublicUser) {
 
 const SELECT = sql`select m.id, m.company_id as "companyId", m.mode, m.at, m.status, m.kind, m.company_name as "companyName", c.nif,
     m.decisor, m.phone, m.address, m.postal_code as "postalCode", m.municipality, m.notes,
-    m.assigned_to as "assignedTo", ua.name as "assignedName", m.booked_by as "bookedBy", ub.name as "bookedName", m.created_at as "createdAt", m.updated_at as "updatedAt"
+    m.assigned_to as "assignedTo", ua.name as "assignedName", m.booked_by as "bookedBy", ub.name as "bookedName", m.created_at as "createdAt", m.updated_at as "updatedAt",
+    m.outcome, m.outcome_note as "outcomeNote", m.outcome_at as "outcomeAt"
   from meetings m join companies c on c.id = m.company_id join users ua on ua.id = m.assigned_to join users ub on ub.id = m.booked_by`;
 
 export async function listMeetings(db: Db, by: PublicUser, from: string, to: string) {
@@ -105,6 +108,102 @@ export async function updateMeeting(db: Db, by: PublicUser, id: string, m: Field
       row.assignedTo !== field.id && `para ${field.name}`].filter(Boolean);
     if (changes.length) await tx.insert(companyNotes).values({ companyId: cur.companyId, kind: "note", userId: by.id, text: `${MEETING_MODE[m.mode]} alterada: ${changes.join(" · ")} · ${fullAddress(m)}` });
     await tx.insert(auditLog).values({ userId: by.id, action: "marcacao_alterada", entity: "meeting", entityId: id, details: changes.join("; ") || "dados" });
+  });
+  return { ok: true };
+}
+
+/* ------------------------------------------------------------------------------------------------------------------
+ * 14/12/2026 — seguimento da reunião (o Leonardo: «o cartão do agendamento tem de ser o seguimento da reunião»; «o normal
+ * de uma chamada: Proposta, Ganha, Perdida, Reagendar»). Quem vê a marcação faz o seguimento; a oportunidade da empresa
+ * é usada (ou criada, em nome do dono da carteira ou, sem carteira, do Gestor Comercial da reunião).
+ * ---------------------------------------------------------------------------------------------------------------- */
+const OUTCOME_LABEL: Record<string, string> = { proposal: "Proposta", won: "Ganha", lost: "Perdida" };
+const fmtAt = (d: Date) => d.toLocaleString("pt-PT", { timeZone: "Europe/Lisbon", dateStyle: "short", timeStyle: "short" });
+
+async function meetingRow(db: Db, by: PublicUser, id: string) {
+  await getVisible(db, by, id);
+  return (await db.select().from(meetings).where(eq(meetings.id, id)))[0]!;
+}
+
+/** Oportunidade em curso da empresa da reunião (para os diálogos Ganha/Perdida), ou os dados mínimos se ainda não houver. */
+export async function meetingOpportunity(db: Db, by: PublicUser, id: string) {
+  const m = await meetingRow(db, by, id);
+  const r = (await db.execute(sql`select o.id, o.stage, o.nos_op as "nosOp", o.sale_types as "saleTypes", o.proposed_value as "proposedValue", c.name as company, c.nif,
+      (coalesce(o.sale_types ? 'NN', false) or c.account_type = 'prospect') as nn, u.name as owner
+    from opportunities o join companies c on c.id = o.company_id join users u on u.id = o.owner_id
+    where o.company_id = ${m.companyId}::uuid and o.stage not in ('won','lost') order by o.created_at desc limit 1`)).rows[0];
+  if (r) return r;
+  const co = (await db.select({ name: companies.name, nif: companies.nif, accountType: companies.accountType, ownerId: companies.ownerId }).from(companies).where(eq(companies.id, m.companyId)))[0]!;
+  const owner = (await db.execute(sql`select name from users where id = ${co.ownerId ?? m.assignedTo}::uuid`)).rows[0] as { name: string };
+  return { id: "", stage: "interest", nosOp: null, saleTypes: null, proposedValue: null, company: co.name, nif: co.nif, nn: co.accountType === "prospect", owner: owner.name };
+}
+
+/** A oportunidade em curso, ou uma nova em «Interesse» (devolve também se foi criada agora, para desfazer em caso de erro). */
+async function ensureOpportunity(db: Db, by: PublicUser, m: typeof meetings.$inferSelect) {
+  const open = (await db.select().from(opportunities).where(and(eq(opportunities.companyId, m.companyId), sql`${opportunities.stage} not in ('won','lost')`)).orderBy(desc(opportunities.createdAt)))[0];
+  if (open) return { o: open, created: false };
+  const co = (await db.select({ ownerId: companies.ownerId }).from(companies).where(eq(companies.id, m.companyId)))[0]!;
+  const [o] = await db.insert(opportunities).values({ companyId: m.companyId, ownerId: co.ownerId ?? m.assignedTo, stage: "interest" }).returning();
+  await db.insert(companyNotes).values({ companyId: m.companyId, kind: "note", userId: by.id, text: "Oportunidade criada no seguimento da reunião" });
+  return { o: o!, created: true };
+}
+
+async function markOutcome(db: Db, by: PublicUser, m: typeof meetings.$inferSelect, outcome: string, note: string) {
+  const now = new Date();
+  await db.update(meetings).set({ outcome, outcomeNote: note || null, outcomeAt: now, updatedAt: now }).where(eq(meetings.id, m.id));
+  // A tarefa da reunião na Agenda fica feita (Ganha/Perdida já a fecham ao anular o trabalho pendente).
+  if (m.taskId) await db.update(tasks).set({ status: "done", doneAt: now }).where(and(eq(tasks.id, m.taskId), eq(tasks.status, "open")));
+  await db.insert(companyNotes).values({ companyId: m.companyId, kind: "note", userId: by.id, text: `Seguimento da reunião de ${fmtAt(m.at)}: ${OUTCOME_LABEL[outcome]}${note ? ` · ${note}` : ""}` });
+  await db.insert(auditLog).values({ userId: by.id, action: "reuniao_seguimento", entity: "meeting", entityId: m.id, details: OUTCOME_LABEL[outcome] });
+}
+
+/** Proposta: OP (7 algarismos) e valores ponderados por tipo; a oportunidade passa a «Proposta enviada». */
+export async function meetingProposal(db: Db, by: PublicUser, id: string, input: { nosOp: string; saleTypes: SaleTypes; note?: string }) {
+  const m = await meetingRow(db, by, id);
+  const op = checkOp(null, input.nosOp);
+  const err = saleTypesError(input.saleTypes ?? {});
+  if (err) throw new AuthError(400, err);
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    const t = tx as unknown as Db;
+    const { o } = await ensureOpportunity(t, by, m);
+    await tx.update(opportunities).set({ stage: "proposal", nosOp: op, saleTypes: input.saleTypes, proposedValue: String(proposalValue(input.saleTypes)), lastActivityAt: now, ...(o.stage !== "proposal" ? { stageChangedAt: now } : {}) }).where(eq(opportunities.id, o.id));
+    await markOutcome(t, by, m, "proposal", [`OP ${op}`, input.note?.trim()].filter(Boolean).join(" · "));
+  });
+  return { ok: true };
+}
+
+export async function meetingWin(db: Db, by: PublicUser, id: string, input: { soldTypes: SaleTypes; nosOp?: string; l2b?: L2BInput; services?: Record<string, number> | null }) {
+  const m = await meetingRow(db, by, id);
+  const { o, created } = await ensureOpportunity(db, by, m);
+  try { await winOpportunity(db, by, o.id, input, true); }
+  catch (e) { if (created) await db.delete(opportunities).where(eq(opportunities.id, o.id)); throw e; }
+  await markOutcome(db, by, m, "won", input.nosOp ? `OP ${input.nosOp}` : o.nosOp ? `OP ${o.nosOp}` : "");
+  return { ok: true };
+}
+
+export async function meetingLose(db: Db, by: PublicUser, id: string, input: { reasonId: string; comment?: string; operator?: string; date?: string; l2b?: L2BInput }) {
+  const m = await meetingRow(db, by, id);
+  const { o, created } = await ensureOpportunity(db, by, m);
+  try { await loseOpportunity(db, by, o.id, input.reasonId, input.comment, { operator: input.operator, date: input.date }, "pipeline", input.l2b, true); }
+  catch (e) { if (created) await db.delete(opportunities).where(eq(opportunities.id, o.id)); throw e; }
+  await markOutcome(db, by, m, "lost", input.comment?.trim() ?? "");
+  return { ok: true };
+}
+
+/** Reagendar: nova data e feedback (obrigatório); estado «Reagendada» (se existir na lista) e a tarefa acompanha. */
+export async function meetingReschedule(db: Db, by: PublicUser, id: string, input: { at: string; note: string }) {
+  const m = await meetingRow(db, by, id);
+  const at = new Date(input.at);
+  if (Number.isNaN(at.getTime()) || at.getTime() < Date.now() - 60_000) throw new AuthError(400, "A nova data tem de ser futura.");
+  if (input.note.trim().length < 5) throw new AuthError(400, "Escreva o feedback do reagendamento.");
+  const status = ((await getSetting(db, "meetings")).statuses as string[]).find((s) => /^reagend/i.test(s)) ?? m.status;
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    await tx.update(meetings).set({ at, status, outcome: null, outcomeNote: null, outcomeAt: null, updatedAt: now }).where(eq(meetings.id, id));
+    if (m.taskId) await tx.update(tasks).set({ dueAt: at, status: "open", doneAt: null }).where(eq(tasks.id, m.taskId));
+    await tx.insert(companyNotes).values({ companyId: m.companyId, kind: "note", userId: by.id, text: `${MEETING_MODE[m.mode as "meeting" | "call"]} reagendada de ${fmtAt(m.at)} para ${fmtAt(at)}. Feedback: ${input.note.trim()}` });
+    await tx.insert(auditLog).values({ userId: by.id, action: "marcacao_reagendada", entity: "meeting", entityId: id, details: input.note.trim() });
   });
   return { ok: true };
 }
