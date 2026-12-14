@@ -215,12 +215,13 @@ class MainActivity : Activity() {
         val t = api.token
         when {
             t == null -> setStatus(red, "Por emparelhar", "Siga os passos abaixo para ligar este telemóvel ao CRM.")
-            missingPerms().isNotEmpty() -> setStatus(orange, "Faltam autorizações", "Emparelhado com ${api.userName}. Carregue em «Dar autorizações».")
+            PhoneService.missingEssential(this).isNotEmpty() -> setStatus(red, "Não consegue ligar", "Emparelhado com ${api.userName}, mas falta a autorização «Telefone». Carregue em «Dar autorizações».")
+            missingPerms().isNotEmpty() -> setStatus(orange, "Ligado ao CRM (faltam autorizações extra)", "Emparelhado com ${api.userName}. As chamadas funcionam; para SMS, desligar pelo CRM ou avisos, carregue em «Dar autorizações».")
             else -> setStatus(green, "Ligado ao CRM", "Emparelhado com ${api.userName}. Pode fechar esta janela: as chamadas pedidas no CRM são marcadas aqui.")
         }
         pairCard.visibility = if (t == null) View.VISIBLE else View.GONE
         agendaBtn.visibility = if (t == null) View.GONE else View.VISIBLE
-        if (t != null && missingPerms().isEmpty()) PhoneService.start(this)
+        PhoneService.ensure(this)
     }
 
     private fun pair() {

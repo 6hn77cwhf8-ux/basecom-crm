@@ -153,11 +153,21 @@ class HomeActivity : Activity() {
     override fun onResume() {
         super.onResume()
         if (api.token == null) { startActivity(Intent(this, MainActivity::class.java)); finish(); return }
+        PhoneService.ensure(this)
         render()
         load()
     }
 
     override fun onPause() { stopTicker(); super.onPause() }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        PhoneService.ensure(this)
+        // Recusada de vez («Não perguntar outra vez»): abre as definições da app para a dar à mão.
+        if (requestCode == 3 && PhoneService.missingEssential(this).isNotEmpty() && PhoneService.ESSENTIAL.none { shouldShowRequestPermissionRationale(it) })
+            try { startActivity(Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } catch (_: Exception) {}
+        render()
+    }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
@@ -210,7 +220,15 @@ class HomeActivity : Activity() {
             tab == "mais" -> moreScreen()
             else -> todayScreen()
         }
-        content.addView(v, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        // 14/12/2026: sem a autorização «Telefone», as chamadas do CRM não saem — avisa em cima, com atalho para resolver.
+        if (!clientView && draft == null && PhoneService.missingEssential(this).isNotEmpty()) {
+            val wrap = vbox()
+            wrap.addView(banner("Este telemóvel não consegue fazer as chamadas do CRM: falta a autorização «Telefone». Toque aqui para a dar.").apply {
+                setOnClickListener { requestPermissions(PhoneService.ESSENTIAL, 3) }
+            }, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { setMargins(dp(16), dp(12), dp(16), dp(4)) })
+            wrap.addView(v, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            content.addView(wrap, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        } else content.addView(v, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         nav.visibility = if (clientView || draft != null) View.GONE else View.VISIBLE
         window.statusBarColor = if (clientView) ink else Color.WHITE
         window.decorView.systemUiVisibility = if (clientView) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
