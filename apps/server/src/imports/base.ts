@@ -200,7 +200,7 @@ export async function previewBase(db: Db, userId: string, batchId: string, opts:
         rows.push({ batchId, sheet: sh.name, rowNumber, nif: cleanNif(get("nif") as string) || null, name: nameRaw || null, result: "review", detail: `Folha «${sh.name}»: ${s(get("reason")) || s(r[0]) || "a rever pelo Administrador"}`, data: {} });
         return;
       }
-      const staged = ctx.stage(r, col, get);
+      const staged = ctx.stage(r, col, get, sh.name);
       if ("error" in staged) {
         rows.push({ batchId, sheet: sh.name, rowNumber, nif: cleanNif(get("nif") as string) || null, name: nameRaw || null, result: staged.result, detail: staged.error, data: {} });
         return;
@@ -237,13 +237,16 @@ class Ctx {
     this.former = new Set(cfg.formerSales.map((n) => n.trim().toLowerCase()));
   }
 
-  stage(r: unknown[], col: (f: Field) => number[], get: (f: Field) => unknown): Staged | { error: string; result: Result } {
+  stage(r: unknown[], col: (f: Field) => number[], get: (f: Field) => unknown, sheet = ""): Staged | { error: string; result: Result } {
     const nif = cleanNif(get("nif") as string);
     const name = s(get("name"));
     if (!nif) return { error: "Sem NIF: sem NIF não há empresa", result: "rejected" };
     if (!name) return { error: "Sem nome da empresa", result: "rejected" };
     const tipo = s(get("accountType")).toLowerCase();
     let accountType: "client" | "prospect" | null = tipo.startsWith("cliente") ? "client" : tipo.startsWith("prospe") ? "prospect" : null;
+    // 15/12/2026 (Leonardo): na base atualizada todos os clientes vêm na folha NC e todos os prospects na NN.
+    // Sem «Tipo de Conta» (ou com um texto que não se percebe), vale a folha.
+    if (!accountType) { const sn = sheet.trim().toUpperCase(); accountType = sn === "NC" ? "client" : sn === "NN" ? "prospect" : null; }
     if (!accountType) return { error: `Tipo de conta desconhecido: «${s(get("accountType"))}»`, result: "review" };
 
     // Quando a folha e o «Estado no Portal» não cruzam, vale o portal NOS (informação mais recente — decisão do Administrador, Teste 1).
