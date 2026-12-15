@@ -71,6 +71,11 @@ export type CommissionsReport = {
   cycle: string; start: string; end: string; payOn: string; status: "estimated" | "provisional" | "final"; champion: string | null; showRevenue: boolean; people: CommissionPerson[]; discounts?: CommissionDiscount[]; forecast?: { champion: string | null } | null;
   plan: CommissionPlan; fieldPlan: CommissionPlan; myPlan: "phone" | "field" | null;
 };
+/** 15 dez: feedback do backoffice da NOS (importação de processos). */
+export type BackofficeFeedback = {
+  id: string; kind: "state" | "pendency_open" | "pendency_resolved" | "comment"; text: string; process: string | null; at: string; lineId: string | null;
+  lineKind: string | null; productName: string | null; option: string | null; quantity: number | null; state: string | null; companyId: string; company: string; nif: string; owner: string | null;
+};
 export type CommissionPlan = {
   pointsPerEuro: Record<"NN" | "XSell" | "FID" | "Upsell", number>; tiers: [number, number][]; perPointAbove: number; raaMin: number; penaltyPct: number; fcFactor: number; championPct: number; championMinNifs: number;
   raaKinds?: ("NN" | "XSell" | "FID" | "Upsell")[]; zeroBelow?: number;
@@ -371,6 +376,7 @@ export const api = {
   registerSaleAuto: (opportunityId: string, services: Record<string, number>) => call<{ id: string }>(`/opportunities/${opportunityId}/sale/auto`, { method: "POST", body: JSON.stringify({ services }) }),
   setSaleServices: (saleId: string, services: Record<string, number>) => call(`/sales/${saleId}/services`, { method: "PUT", body: JSON.stringify({ services }) }),
   saleOf: (opportunityId: string) => call<{ sale: { id: string; lines: (Omit<SaleLineDraft, "monthly" | "previousMonthly"> & { monthly: string; previousMonthly: string | null; state: LineState })[] } | null }>(`/opportunities/${opportunityId}/sale`).then((r) => r.sale),
+  backofficeFeedback: (q: { scope?: "sales" | "pendencies"; lineId?: string; companyId?: string } = {}) => call<{ feedback: BackofficeFeedback[] }>(`/backoffice-feedback${qs(q)}`).then((r) => r.feedback),
   sales: (q: { state?: string; ownerId?: string; q?: string; companyId?: string } = {}) => call<{ lines: SaleLineRow[]; toRegister: ToRegister[] }>(`/sales${qs(q)}`),
   lineHistory: (id: string) => call<{ events: { fromState: string | null; toState: string; reason: string | null; note: string | null; at: string; user: string | null }[]; pendencies: { id: string; typeLabel: string; status: string; openedOn: string; dueOn: string | null; resolution: string | null }[] }>(`/sale-lines/${id}`),
   /** 12 dez: só o Administrador; motivo obrigatório. */

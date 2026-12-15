@@ -28,6 +28,8 @@ const minutesOf = (t: AgendaTask) => (t.type === "Reunião" ? MEETING_MIN : 30);
 
 /** Cor por tipo: Reunião em laranja (marca), Ligar em azul, o resto em cinzento; atrasadas com contorno vermelho. */
 function tone(t: AgendaTask) {
+  // 15 dez: instalação agendada pela NOS (importação de processos) em verde.
+  if (t.origin === "nos_install") return { bg: "rgba(22, 163, 74, 0.14)", bar: "#16A34A" };
   if (t.type === "Reunião") return { bg: c.brandSoft, bar: c.accent };
   if (t.type === "Ligar") return { bg: "rgba(37, 99, 235, 0.12)", bar: "#2563EB" };
   return { bg: c.fill, bar: c.faint };

@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
 import { opportunities } from "../db/schema.js";
 import { AuthError } from "../auth/service.js";
 import { canSee } from "../teams/service.js";
-import { changeLineState, deleteSaleLine, lineHistory, listPendencies, listSaleLines, openPendency, registerFromWin, registerSale, resolvePendency, saleForOpportunity, setSaleServices } from "../sales/service.js";
+import { changeLineState, deleteSaleLine, lineHistory, listBackofficeFeedback, listPendencies, listSaleLines, openPendency, registerFromWin, registerSale, resolvePendency, saleForOpportunity, setSaleServices } from "../sales/service.js";
 
 const money = z.number().min(0).max(100_000);
 const lineSchema = z.object({
@@ -58,6 +58,7 @@ export async function salesRoutes(app: FastifyInstance, opts: { db: Db }) {
     const b = z.object({ typeId: z.string().min(1).max(40), detail: z.string().max(500).nullable().optional(), extState: z.string().max(4).nullable().optional(), extNetwork: z.string().max(40).nullable().optional() }).parse(req.body);
     return openPendency(db, req.user!, id.parse(req.params).id, b);
   });
+  app.get("/backoffice-feedback", any, async (req) => ({ feedback: await listBackofficeFeedback(db, req.user!, z.object({ scope: z.enum(["sales", "pendencies"]).optional(), lineId: z.string().uuid().optional(), companyId: z.string().uuid().optional() }).parse(req.query)) }));
   app.get("/pendencies", any, async (req) => ({ pendencies: await listPendencies(db, req.user!, z.object({ status: z.enum(["open", "resolved"]).optional(), companyId: z.string().uuid().optional() }).parse(req.query)) }));
   app.post("/pendencies/:id/resolve", any, async (req) => resolvePendency(db, req.user!, id.parse(req.params).id, z.object({ resolution: z.string().max(500) }).parse(req.body).resolution));
 }

@@ -11,7 +11,7 @@ import { MessageDialog } from "./MessageDialog";
 import { CallFeedback } from "./CallFeedback";
 import { CalendarView, TaskPopover, type CalView } from "./Calendar";
 
-const ORIGIN: Record<string, string> = { call: "da chamada", manual: "manual" };
+const ORIGIN: Record<string, string> = { call: "da chamada", manual: "manual", nos_install: "agendada pela NOS" };
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
 const day = (iso: string) => new Date(iso).toLocaleDateString("pt-PT", { weekday: "short", day: "2-digit", month: "2-digit" });
 /** «AAAA-MM-DDTHH:MM» local para um campo datetime-local. */
@@ -173,7 +173,7 @@ export function Agenda({ me, onOpenCompany }: { me: User; onOpenCompany: (id: st
                       <button onClick={() => onOpenCompany(t.companyId)} style={{ border: 0, background: "none", padding: 0, cursor: "pointer", fontWeight: 700, fontSize: 15.5, color: c.ink, textAlign: "left", fontFamily: "inherit" }}>{nameCase(t.company)}</button>
                       {t.phone && <span style={{ color: c.faint, fontVariantNumeric: "tabular-nums", fontSize: 14 }}>{formatPhone(t.phone)}</span>}
                     </span>
-                    <span style={{ fontSize: 14, color: c.muted }}>{t.type}{t.description ? ` · ${t.description}` : ""}{t.origin === "call" ? "" : ` · ${ORIGIN[t.origin] ?? t.origin}`}{isAdmin && !who ? ` · ${t.assignedName}` : ""}</span>
+                    <span style={{ fontSize: 14, color: c.muted }}>{t.origin === "nos_install" ? <b style={{ color: "#16A34A" }}>{t.type}</b> : t.type}{t.description ? ` · ${t.description}` : ""}{t.origin === "call" ? "" : ` · ${ORIGIN[t.origin] ?? t.origin}`}{isAdmin && !who ? ` · ${t.assignedName}` : ""}</span>
                   </div>
                   <b style={{ fontSize: 15, fontVariantNumeric: "tabular-nums", color: late ? c.danger : c.ink, whiteSpace: "nowrap" }}>{title === "Hoje" ? hm(t.dueAt) : `${day(t.dueAt)} · ${hm(t.dueAt)}`}</b>
                   {t.assignedTo === me.id ? (

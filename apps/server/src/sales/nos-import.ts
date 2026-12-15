@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { cycleForDate, DEFAULT_PENDENCY_TYPES, LINE_STATE_LABEL, lisbonDay, parseNosProcesses, pendencyDueDate, planNosProcess, type LineState, type NosProcess, type PlanLine, type PlanStep } from "@basecom/shared";
+import { atLisbon, cycleForDate, DEFAULT_PENDENCY_TYPES, nosInstallSlot, LINE_STATE_LABEL, lisbonDay, parseNosProcesses, pendencyDueDate, planNosProcess, type LineState, type NosProcess, type PlanLine, type PlanStep } from "@basecom/shared";
 import type { Db } from "../db/client.js";
-import { auditLog, companies, companyNotes, pendencies, saleLineEvents, saleLines, sales } from "../db/schema.js";
+import { auditLog, backofficeFeedback, companies, pendencies, tasks, saleLineEvents, saleLines, sales } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
 import { readWorkbook } from "../imports/excel.js";
@@ -78,6 +78,14 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
     const comment = [p.substate, p.notes].filter(Boolean).join(" · ").slice(0, 1000);
     const newComment = comment ? lines.filter((l) => (l.nosComment ?? "") !== comment) : [];
     if (newComment.length) rep.changes.push(`Comentário novo da NOS: ${comment}`);
+    // 15/12/2026 (Leonardo): o agendamento da instalação vai para a Agenda do comercial (cor própria), uma tarefa por processo.
+    const slot = comment ? nosInstallSlot(comment, today) : null;
+    const slotLine = lines.find((l) => l.state === "sold" || l.state === "activating");
+    const slotAt = slot ? atLisbon(Number(slot.date.slice(0, 4)), Number(slot.date.slice(5, 7)), Number(slot.date.slice(8, 10)), slot.from) : null;
+    const slotText = slot ? `Instalação NOS ${pt(slot.date)} ${slot.from.replace(":00", "h")}-${slot.to.replace(":00", "h")} · processo ${p.process}` : "";
+    const oldSlot = slot && slotLine ? (await db.select().from(tasks).where(and(eq(tasks.companyId, slotLine.companyId), eq(tasks.origin, "nos_install"), eq(tasks.status, "open")))).find((t) => t.description?.includes(`processo ${p.process}`)) : undefined;
+    const slotChange = slot && slotLine && (!oldSlot || oldSlot.dueAt.getTime() !== slotAt!.getTime());
+    if (slotChange) rep.changes.push(`${oldSlot ? "Instalação reagendada na Agenda" : "Instalação na Agenda"}: ${slotText.split(" · ")[0]!.replace("Instalação NOS ", "")}`);
     if (!apply) continue;
 
     await db.transaction(async (tx) => {
@@ -86,8 +94,13 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
       await tx.update(saleLines).set({ nosProcess: p.process }).where(and(inArray(saleLines.id, lines.map((l) => l.id)), isNull(saleLines.nosProcess)));
       if (newComment.length) {
         await tx.update(saleLines).set({ nosComment: comment }).where(inArray(saleLines.id, newComment.map((l) => l.id)));
-        for (const companyId of new Set(newComment.map((l) => l.companyId)))
-          await tx.insert(companyNotes).values({ companyId, kind: "note", userId: user.id, text: `Comentário da NOS · processo ${p.process} (${p.stateText}): ${comment}` });
+        for (const l of newComment)
+          await tx.insert(backofficeFeedback).values({ lineId: l.id, companyId: l.companyId, process: p.process, kind: "comment", userId: user.id, text: `${p.stateText}: ${comment}` });
+      }
+      if (slotChange) {
+        if (oldSlot) await tx.update(tasks).set({ dueAt: slotAt!, description: slotText }).where(eq(tasks.id, oldSlot.id));
+        else await tx.insert(tasks).values({ companyId: slotLine!.companyId, type: "Instalação NOS", assignedTo: slotLine!.ownerId, dueAt: slotAt!, description: slotText, origin: "nos_install", createdBy: user.id });
+        await tx.insert(backofficeFeedback).values({ lineId: slotLine!.id, companyId: slotLine!.companyId, process: p.process, kind: "comment", userId: user.id, text: `${oldSlot ? "Instalação reagendada" : "Instalação agendada"} na Agenda: ${slotText.split(" · ")[0]!.replace("Instalação NOS ", "")}` });
       }
       const state = new Map(lines.map((l) => [l.id, l.state]));
       for (const s of steps) {
@@ -102,18 +115,18 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
           }).where(eq(saleLines.id, l.id));
           state.set(l.id, s.to);
           await tx.insert(saleLineEvents).values({ lineId: l.id, fromState: from, toState: s.to, note: `Importação NOS · processo ${p.process}`, userId: user.id });
-          await tx.insert(companyNotes).values({ companyId: l.companyId, kind: "note", userId: user.id, text: `Linha ${lineText(l)} (${l.kind}): ${LINE_STATE_LABEL[from as LineState]} → ${LINE_STATE_LABEL[s.to]}${s.activatedOn ? ` a ${pt(s.activatedOn)}` : ""} · importação NOS, processo ${p.process}` });
+          await tx.insert(backofficeFeedback).values({ lineId: l.id, companyId: l.companyId, process: p.process, kind: "state", userId: user.id, text: `${LINE_STATE_LABEL[from as LineState]} → ${LINE_STATE_LABEL[s.to]}${s.activatedOn ? ` a ${pt(s.activatedOn)}` : ""}` });
         } else if (s.do === "openPendency") {
           const l = byId.get(s.lineId)!;
           const type = cfg.pendencyTypes.find((t) => t.id === s.typeId) ?? DEFAULT_PENDENCY_TYPES.find((t) => t.id === s.typeId)!;
           await tx.insert(pendencies).values({ lineId: l.id, companyId: l.companyId, ownerId: l.ownerId, typeId: type.id, typeLabel: type.label, detail: s.detail, openedOn: today, dueOn: pendencyDueDate(type, today, cfg.exteriors, undefined, holidays), createdBy: user.id });
-          await tx.insert(companyNotes).values({ companyId: l.companyId, kind: "note", userId: user.id, text: `Pendência aberta na linha ${lineText(l)}: ${type.label} · ${s.detail}` });
+          await tx.insert(backofficeFeedback).values({ lineId: l.id, companyId: l.companyId, process: p.process, kind: "pendency_open", userId: user.id, text: `Pendência aberta: ${type.label} · ${s.detail}` });
         } else if (s.do === "updatePendency") {
           await tx.update(pendencies).set({ detail: s.detail }).where(eq(pendencies.id, s.pendencyId));
         } else if (s.do === "resolvePendency") {
           const l = pendLine.get(s.pendencyId)!;
           await tx.update(pendencies).set({ status: "resolved", resolution: s.resolution, resolvedAt: now, resolvedBy: user.id }).where(eq(pendencies.id, s.pendencyId));
-          await tx.insert(companyNotes).values({ companyId: l.companyId, kind: "note", userId: user.id, text: `Pendência da NOS resolvida na linha ${lineText(l)} · ${s.resolution}` });
+          await tx.insert(backofficeFeedback).values({ lineId: l.id, companyId: l.companyId, process: p.process, kind: "pendency_resolved", userId: user.id, text: `Pendência resolvida · ${s.resolution}` });
         }
       }
     });

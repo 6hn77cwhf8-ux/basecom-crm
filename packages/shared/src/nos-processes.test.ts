@@ -74,3 +74,18 @@ describe("o que muda em cada linha", () => {
     for (const st of ["active", "cancelled", "not_activated", "deactivated"] as const) expect(planNosProcess(proc("concluded"), [line(st)])).toEqual([]);
   });
 });
+
+describe("agendamento da instalação no comentário da NOS (15/12/2026)", async () => {
+  const { nosInstallSlot } = await import("./nos-processes.js");
+  const txt = "Em Agendamento · 3 pro Avenida Exemplo, SN, - 07/12 13h-18h Não realizada Cliente Ausente4 pro - Rua Fictícia, 335, 18/12 9h-13h Cliente avisado";
+  it("devolve a data que ainda não passou, com a janela", () => {
+    expect(nosInstallSlot(txt, "2026-12-15")).toEqual({ date: "2026-12-18", from: "09:00", to: "13:00" });
+  });
+  it("só datas passadas → nada", () => {
+    expect(nosInstallSlot(txt, "2026-12-19")).toBeNull();
+  });
+  it("janeiro visto em dezembro é do ano seguinte; sem janela não conta", () => {
+    expect(nosInstallSlot("instalação 05/01 14h-18h", "2026-12-15")).toEqual({ date: "2027-01-05", from: "14:00", to: "18:00" });
+    expect(nosInstallSlot("documento de 20/12", "2026-12-15")).toBeNull();
+  });
+});

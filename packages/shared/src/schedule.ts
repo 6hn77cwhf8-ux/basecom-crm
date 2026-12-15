@@ -15,7 +15,7 @@ function lisbon(d: Date) {
 }
 
 /** Instante UTC de uma hora local de Lisboa num dado dia. */
-function atLisbon(y: number, m: number, d: number, hm: string): Date {
+export function atLisbon(y: number, m: number, d: number, hm: string): Date {
   const [h, mi] = hm.split(":").map(Number) as [number, number];
   const guess = new Date(Date.UTC(y, m - 1, d, h, mi));
   // Diferença entre o relógio de Lisboa e UTC nesse instante (0 h no inverno, +1 h no verão).

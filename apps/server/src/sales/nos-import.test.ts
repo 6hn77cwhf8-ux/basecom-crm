@@ -87,9 +87,27 @@ describe.skipIf(!url)("Importação de processos NOS", () => {
     const prev3 = await importNosProcesses(db, toPublic(adm), file3, false);
     expect(prev3.processes[0]!.changes).toEqual(["Comentário novo da NOS: cliente pediu 2.ª via da fatura"]);
     await importNosProcesses(db, toPublic(adm), file3, true);
-    const notes = (await db.execute(sql`select n.text from company_notes n join companies c on c.id = n.company_id where c.nif = ${a} and n.text like 'Comentário da NOS%'`)).rows as { text: string }[];
-    expect(notes.map((x) => x.text)).toContain(`Comentário da NOS · processo ${P("1")} (Concluído): cliente pediu 2.ª via da fatura`);
+    // 15 dez: o feedback da NOS vai para o feedback do backoffice, não para o histórico da empresa.
+    const fb = (await db.execute(sql`select b.kind, b.text from backoffice_feedback b join companies c on c.id = b.company_id where c.nif = ${a} order by b.at`)).rows as { kind: string; text: string }[];
+    expect(fb.map((x) => x.text)).toContain("Concluído: cliente pediu 2.ª via da fatura");
+    expect(fb.map((x) => x.kind)).toEqual(expect.arrayContaining(["pendency_open", "pendency_resolved", "state", "comment"]));
+    expect((await db.execute(sql`select count(*)::int as n from company_notes n join companies c on c.id = n.company_id where c.nif = ${a} and (n.text like '%NOS%' or n.text like '%processo%')`)).rows[0]).toMatchObject({ n: 0 });
     expect((await importNosProcesses(db, toPublic(adm), file3, false)).summary.changes).toBe(0);
+  });
+
+  it("15 dez: o agendamento da instalação no comentário vai para a Agenda do comercial (uma tarefa; reagenda se mudar)", async () => {
+    const d = await soldLine();
+    const P = `PI${tag}`;
+    const row = (when: string) => [d, "D", "Ana", "Pendente", "Novo NIF", P, "4PRO", "Em Agendamento", null, `Rua Fictícia, 1, ${when} Cliente avisado`];
+    await importNosProcesses(db, toPublic(adm), await xlsx([row("18/12/2030 9h-13h")]), true);
+    const t1 = (await db.execute(sql`select t.type, t.origin, t.assigned_to as "assignedTo", t.due_at as "dueAt", t.description from tasks t join companies c on c.id = t.company_id where c.nif = ${d} and t.status = 'open'`)).rows as { type: string; origin: string; assignedTo: string; dueAt: Date; description: string }[];
+    expect(t1).toHaveLength(1);
+    expect(t1[0]).toMatchObject({ type: "Instalação NOS", origin: "nos_install", assignedTo: ana.id, description: `Instalação NOS 18/12/2030 09h-13h · processo ${P}` });
+    expect(new Date(t1[0]!.dueAt).toISOString()).toBe("2030-12-18T09:00:00.000Z");
+    expect((await importNosProcesses(db, toPublic(adm), await xlsx([row("18/12/2030 9h-13h")]), false)).summary.changes).toBe(0);
+    await importNosProcesses(db, toPublic(adm), await xlsx([row("20/12/2030 14h-18h")]), true);
+    const t2 = (await db.execute(sql`select t.due_at as "dueAt" from tasks t join companies c on c.id = t.company_id where c.nif = ${d} and t.status = 'open'`)).rows as { dueAt: Date }[];
+    expect(t2.map((x) => new Date(x.dueAt).toISOString())).toEqual(["2030-12-20T14:00:00.000Z"]);
   });
 
   it("outro ficheiro: recusa e diz as colunas que faltam", async () => {

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { cycleForDate, servicesText } from "@basecom/shared";
-import { api, type LineState, type NosImport, type Pendency, type SaleCatalog, type SaleLineRow, type ToRegister, type User } from "../api";
+import { api, type BackofficeFeedback, type LineState, type NosImport, type Pendency, type SaleCatalog, type SaleLineRow, type ToRegister, type User } from "../api";
 import { btn, btnDark, btnLink, c, card, Chip, ErrorText, Field, fmtDate, fmtEur, input, Kpi, nameCase, PageHeader, segItem, segWrap, td, th } from "../ui";
 import { Modal } from "./Wallet";
 import { ServicesPicker, servicesFrom, servicesToNumbers, type ServicesDraft } from "./ClientWork";
@@ -135,6 +135,39 @@ function RowActions({ items }: { items: [string, () => void][] }) {
   );
 }
 
+const FB_KIND: Record<BackofficeFeedback["kind"], [string, "neutral" | "warn" | "ok" | "brand"]> = {
+  comment: ["Comentário", "brand"], pendency_open: ["Pendência", "warn"], pendency_resolved: ["Resolvida", "ok"], state: ["Estado", "neutral"],
+};
+
+/** 15 dez (Leonardo): aba «Feedback do backoffice» — o que a NOS disse em cada processo (fora do histórico da empresa). */
+function BackofficeFeedbackList({ scope, q, onOpenCompany }: { scope: "sales" | "pendencies"; q: string; onOpenCompany: (id: string) => void }) {
+  const [rows, setRows] = useState<BackofficeFeedback[] | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => { api.backofficeFeedback({ scope }).then(setRows).catch((e) => setErr(e.message)); }, [scope]);
+  const shown = (rows ?? []).filter((r) => !q.trim() || `${r.company} ${r.nif} ${r.process ?? ""} ${r.text}`.toLowerCase().includes(q.trim().toLowerCase()));
+  return (
+    <>
+      <ErrorText>{err}</ErrorText>
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+        <thead><tr><th style={th}>Data</th><th style={th}>Empresa</th><th style={th}>Linha</th><th style={th}>Processo</th><th style={th}>Feedback do backoffice</th><th style={th}>Comercial</th></tr></thead>
+        <tbody>
+          {shown.map((r) => (
+            <tr key={r.id}>
+              <td style={{ ...td, whiteSpace: "nowrap", color: c.muted }}>{new Date(r.at).toLocaleString("pt-PT", { dateStyle: "short", timeStyle: "short" })}</td>
+              <td style={{ ...td, minWidth: 160 }}><button style={{ ...btnLink, color: c.ink, fontWeight: 700, textAlign: "left" }} onClick={() => onOpenCompany(r.companyId)}>{nameCase(r.company)}</button><div style={{ fontSize: 12, color: c.muted }}>{r.nif}</div></td>
+              <td style={{ ...td, minWidth: 130 }}>{r.productName ? `${r.lineKind} · ${lineLabel({ productName: r.productName, option: r.option, quantity: r.quantity ?? 1 })}` : "—"}{r.state && <div style={{ fontSize: 12, color: c.muted }}>{STATE_LABEL[r.state as LineState]}</div>}</td>
+              <td style={{ ...td, whiteSpace: "nowrap" }}>{r.process ?? "—"}</td>
+              <td style={{ ...td, minWidth: 260 }}><Chip tone={FB_KIND[r.kind][1]}>{FB_KIND[r.kind][0]}</Chip> <span style={{ whiteSpace: "pre-wrap" }}>{r.text}</span></td>
+              <td style={{ ...td, whiteSpace: "nowrap" }}>{r.owner ?? "—"}</td>
+            </tr>
+          ))}
+          {!shown.length && <tr><td style={{ ...td, color: c.muted, textAlign: "center", padding: 28 }} colSpan={6}>{rows ? "Sem feedback do backoffice." : "A carregar…"}</td></tr>}
+        </tbody>
+      </table>
+    </>
+  );
+}
+
 const FILTERS: [string, string][] = [["", "Todas"], ["sold", "Vendidas"], ["activating", "Em ativação"], ["active", "Ativas"], ["deactivated", "Desativadas"], ["cancelled", "Canceladas"], ["not_activated", "Não ativadas"]];
 
 /** Vendas e ativações: cada linha vendida e o seu estado; «Por registar» mostra as oportunidades ganhas sem venda. */
@@ -153,6 +186,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
   const [nos, setNos] = useState(false);
   const [nosRun, setNosRun] = useState(false);
   const [claims, setClaims] = useState(false);
+  const [view, setView] = useState<"lines" | "feedback">("lines");
   const load = () => api.sales().then(setData).catch((e) => setErr(e.message));
   useEffect(() => { load(); api.saleCatalog().then(setCat).catch(() => undefined); }, []);
   const cycle = cycleForDate(new Date()).label;
@@ -200,12 +234,16 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
       </div>
       <section style={{ ...card, background: c.card, border: `1px solid ${c.line}`, overflowX: "auto" }}>
         <div style={{ display: "flex", gap: 10, padding: 14, alignItems: "center", flexWrap: "wrap" }}>
+          <div style={segWrap} role="tablist">
+            <button role="tab" aria-selected={view === "lines"} style={segItem(view === "lines")} onClick={() => setView("lines")}>Linhas</button>
+            <button role="tab" aria-selected={view === "feedback"} style={segItem(view === "feedback")} onClick={() => setView("feedback")}>Feedback do backoffice</button>
+          </div>
           <input aria-label="Pesquisar vendas" style={{ ...input, flex: 1, minWidth: 220 }} placeholder="Pesquisar por NIF, empresa ou OP" value={q} onChange={(e) => setQ(e.target.value)} />
-          <div style={segWrap}>{FILTERS.map(([v, l]) => <button key={v} style={segItem(state === v)} onClick={() => setState(v)}>{l}</button>)}</div>
-          {me.role !== "sales" && <select aria-label="Comercial" style={input} value={owner} onChange={(e) => setOwner(e.target.value)}><option value="">Todos os comerciais</option>{owners.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
-          <span style={{ fontSize: 13, color: c.muted }}>{shown.length} linhas</span>
+          {view === "lines" && <div style={segWrap}>{FILTERS.map(([v, l]) => <button key={v} style={segItem(state === v)} onClick={() => setState(v)}>{l}</button>)}</div>}
+          {view === "lines" && me.role !== "sales" && <select aria-label="Comercial" style={input} value={owner} onChange={(e) => setOwner(e.target.value)}><option value="">Todos os comerciais</option>{owners.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
+          {view === "lines" && <span style={{ fontSize: 13, color: c.muted }}>{shown.length} linhas</span>}
         </div>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+        {view === "feedback" ? <BackofficeFeedbackList scope="sales" q={q} onOpenCompany={onOpenCompany} /> : <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
           <thead><tr><th style={th}>Empresa</th><th style={th}>Linha</th><th style={th}>Tipo</th><th style={{ ...th, textAlign: "right" }}>€/mês</th><th style={{ ...th, textAlign: "right" }}>Valor</th><th style={th}>Estado e ciclo</th><th style={th}>Comercial</th><th style={th} /></tr></thead>
           <tbody>
             {shown.map((l) => (
@@ -222,7 +260,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
             ))}
             {!shown.length && <tr><td style={{ ...td, color: c.muted, textAlign: "center", padding: 28 }} colSpan={8}>{data ? "Sem linhas." : "A carregar…"}</td></tr>}
           </tbody>
-        </table>
+        </table>}
       </section>
       {register && <SaleServicesDialog target={{ kind: "opp", opp: register }} onClose={() => setRegister(null)} onDone={() => { setRegister(null); load(); }} />}
       {svc && <SaleServicesDialog target={{ kind: "sale", line: svc }} onClose={() => setSvc(null)} onDone={() => { setSvc(null); load(); }} />}
@@ -309,6 +347,7 @@ export function Pendencies({ me, onOpenCompany }: { me: User; onOpenCompany: (id
   const [filter, setFilter] = useState<"open" | "late" | "soon" | "resolved" | "">("open");
   const [q, setQ] = useState("");
   const [resolve, setResolve] = useState<Pendency | null>(null);
+  const [view, setView] = useState<"list" | "feedback">("list");
   const [text, setText] = useState("");
   const [err, setErr] = useState("");
   const load = () => api.pendencies().then(setRows).catch((e) => setErr(e.message));
@@ -329,11 +368,15 @@ export function Pendencies({ me, onOpenCompany }: { me: User; onOpenCompany: (id
       </div>
       <section style={{ ...card, background: c.card, border: `1px solid ${c.line}`, overflowX: "auto" }}>
         <div style={{ display: "flex", gap: 10, padding: 14, alignItems: "center" }}>
+          <div style={segWrap} role="tablist">
+            <button role="tab" aria-selected={view === "list"} style={segItem(view === "list")} onClick={() => setView("list")}>Pendências</button>
+            <button role="tab" aria-selected={view === "feedback"} style={segItem(view === "feedback")} onClick={() => setView("feedback")}>Feedback do backoffice</button>
+          </div>
           <input aria-label="Pesquisar pendências" style={{ ...input, flex: 1 }} placeholder="Pesquisar por NIF, empresa ou detalhe" value={q} onChange={(e) => setQ(e.target.value)} />
-          <button style={btn} onClick={() => setFilter("")}>Ver todas</button>
-          <span style={{ fontSize: 13, color: c.muted }}>{shown.length} resultados</span>
+          {view === "list" && <button style={btn} onClick={() => setFilter("")}>Ver todas</button>}
+          {view === "list" && <span style={{ fontSize: 13, color: c.muted }}>{shown.length} resultados</span>}
         </div>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+        {view === "feedback" ? <BackofficeFeedbackList scope="pendencies" q={q} onOpenCompany={onOpenCompany} /> : <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
           <thead><tr><th style={th}>Empresa</th><th style={th}>Linha bloqueada</th><th style={th}>Tipo de pendência</th><th style={th}>Detalhe</th><th style={th}>Prazo</th><th style={th}>Estado</th><th style={th}>Comercial</th><th style={th} /></tr></thead>
           <tbody>
             {shown.map((p) => (
@@ -350,7 +393,7 @@ export function Pendencies({ me, onOpenCompany }: { me: User; onOpenCompany: (id
             ))}
             {!shown.length && <tr><td style={{ ...td, color: c.muted, textAlign: "center", padding: 28 }} colSpan={8}>{rows ? "Sem pendências." : "A carregar…"}</td></tr>}
           </tbody>
-        </table>
+        </table>}
       </section>
       <span style={{ fontSize: 12, color: c.faint }}>As pendências abrem-se em Vendas e ativações, na linha bloqueada. Prazos em dias úteis (Configurações).</span>
       {resolve && (

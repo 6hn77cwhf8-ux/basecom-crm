@@ -156,3 +156,26 @@ export function planNosProcess(p: NosProcess, lines: PlanLine[]): PlanStep[] {
   }
   return steps;
 }
+
+/**
+ * 15/12/2026 (Leonardo): agendamento da instalação que a NOS escreve no comentário, por exemplo
+ * «… Rua X, 07/12 13h-18h …». Lê as datas com janela horária (dd/mm[/aaaa] HHh-HHh) e devolve a mais recente
+ * que ainda não passou (hoje conta). Sem ano, é o ano de hoje — ou o seguinte se a data ficasse mais de 60 dias para trás.
+ */
+export function nosInstallSlot(text: string, today: string): { date: string; from: string; to: string } | null {
+  const re = /(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?,?\s*(?:das\s*)?(\d{1,2})(?:h|:)(\d{2})?\s*(?:-|–|às|as|a)\s*(\d{1,2})(?:h|:)(\d{2})?/gi;
+  const y0 = Number(today.slice(0, 4));
+  let best: { date: string; from: string; to: string } | null = null;
+  for (const m of text.matchAll(re)) {
+    const d = Number(m[1]), mo = Number(m[2]), h1 = Number(m[4]), h2 = Number(m[6]);
+    if (d < 1 || d > 31 || mo < 1 || mo > 12 || h1 > 23 || h2 > 23 || h2 <= h1) continue;
+    const pad = (n: number) => String(n).padStart(2, "0");
+    let y = m[3] ? Number(m[3].length === 2 ? `20${m[3]}` : m[3]) : y0;
+    let date = `${y}-${pad(mo)}-${pad(d)}`;
+    if (!m[3] && Date.parse(date) < Date.parse(today) - 60 * 86_400_000) { y++; date = `${y}-${pad(mo)}-${pad(d)}`; }
+    if (date < today) continue;
+    const slot = { date, from: `${pad(h1)}:${m[5] ?? "00"}`, to: `${pad(h2)}:${m[7] ?? "00"}` };
+    if (!best || slot.date > best.date || (slot.date === best.date && slot.from > best.from)) best = slot;
+  }
+  return best;
+}

@@ -329,3 +329,23 @@ export async function pendencyDeadlineAlerts(db: Db, now = new Date()) {
   }
   return sent;
 }
+
+/**
+ * Feedback do backoffice (15/12/2026): o que a importação dos processos NOS trouxe — comentários, pendências e estados.
+ * scope «sales»: linhas Vendidas e Em ativação; «pendencies»: linhas com pendências; lineId: só essa linha.
+ * Cada pessoa vê o das vendas que pode ver.
+ */
+export async function listBackofficeFeedback(db: Db, user: PublicUser, f: { scope?: "sales" | "pendencies"; lineId?: string; companyId?: string } = {}) {
+  const visible = await visibleUserIds(db, user);
+  const r = await db.execute(sql`select b.id, b.kind, b.text, b.process, b.at, b.line_id as "lineId", l.kind as "lineKind", l.product_name as "productName", l.option, l.quantity, l.state,
+      c.id as "companyId", c.name as company, c.nif, u.name as owner
+    from backoffice_feedback b left join sale_lines l on l.id = b.line_id left join sales s on s.id = l.sale_id join companies c on c.id = b.company_id left join users u on u.id = s.owner_id
+    where true
+      ${f.scope === "sales" ? sql`and l.state in ('sold', 'activating')` : sql``}
+      ${f.scope === "pendencies" ? sql`and exists (select 1 from pendencies p where p.line_id = l.id)` : sql``}
+      ${f.lineId ? sql`and b.line_id = ${f.lineId}::uuid` : sql``}
+      ${f.companyId ? sql`and b.company_id = ${f.companyId}::uuid` : sql``}
+      ${visible ? sql`and s.owner_id in (${sql.join(visible.map((w) => sql`${w}::uuid`), sql`, `)})` : sql``}
+    order by b.at desc limit 500`);
+  return r.rows;
+}

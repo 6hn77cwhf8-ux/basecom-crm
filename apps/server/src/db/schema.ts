@@ -558,6 +558,21 @@ export const saleLineEvents = pgTable("sale_line_events", {
 }, (t) => [index("sale_line_events_line_idx").on(t.lineId)]);
 
 /** Pendências (Catálogos, secção 5): bloqueiam a passagem da linha a Ativa até serem resolvidas. */
+/**
+ * 15/12/2026 (Leonardo): feedback do backoffice da NOS (importação de processos) — sai do histórico da empresa e
+ * mostra-se numa aba nas Vendas e nas Pendências. kind: state | pendency_open | pendency_resolved | comment.
+ */
+export const backofficeFeedback = pgTable("backoffice_feedback", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  lineId: uuid("line_id").references(() => saleLines.id, { onDelete: "cascade" }),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  process: text("process"),
+  kind: text("kind").notNull(),
+  text: text("text").notNull(),
+  userId: uuid("user_id").references(() => users.id),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("backoffice_feedback_line_idx").on(t.lineId), index("backoffice_feedback_company_idx").on(t.companyId)]);
+
 export const pendencies = pgTable("pendencies", {
   id: uuid("id").primaryKey().defaultRandom(),
   lineId: uuid("line_id").notNull().references(() => saleLines.id, { onDelete: "cascade" }),
