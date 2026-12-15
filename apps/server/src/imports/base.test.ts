@@ -297,4 +297,15 @@ describe.skipIf(!url)("importação da base de empresas", () => {
     const rows = await db.select().from(companies).where(inArray(companies.nif, [m(1), m(2), m(3)]));
     expect(Object.fromEntries(rows.map((r) => [r.nif, r.accountType]))).toEqual({ [m(1)]: "client", [m(2)]: "prospect", [m(3)]: "client" });
   });
+  it("15 dez: o portal é a verdade — cliente com comercial e portal PROSPECT entra como prospect, sem carteira", async () => {
+    const m = nif(`6${tag.slice(-6)}7`);
+    const wb = new ExcelJS.Workbook();
+    const nc = wb.addWorksheet("NC"); nc.addRow(["NIF da Empresa", "Nome da Empresa", "Tipo de Conta", "Comercial Responsável", "Estado no Portal"]);
+    nc.addRow([m, "Saiu da NOS Lda", "Cliente", seller, "PROSPECT"]);
+    const up = await uploadBase(db, adminId, "portal.xlsx", Buffer.from(await wb.xlsx.writeBuffer()));
+    batches.push(up.id);
+    await previewBase(db, adminId, up.id, { sheets: { NC: "import" }, mapping: DEFAULT_MAPPING, limit: null });
+    await commitBase(db, adminId, up.id);
+    expect((await db.select().from(companies).where(eq(companies.nif, m)))[0]).toMatchObject({ accountType: "prospect", ownerId: null });
+  });
 });

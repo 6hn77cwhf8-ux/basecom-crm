@@ -244,20 +244,17 @@ class Ctx {
     if (!name) return { error: "Sem nome da empresa", result: "rejected" };
     const tipo = s(get("accountType")).toLowerCase();
     let accountType: "client" | "prospect" | null = tipo.startsWith("cliente") ? "client" : tipo.startsWith("prospe") ? "prospect" : null;
-    // 15/12/2026 (Leonardo): NC é a carteira — todas as empresas da folha NC são clientes NOS.
-    // Um cliente pode não estar na NC, por isso a folha NN não diz nada: aí vale o «Tipo de Conta» ou o «Estado no Portal».
-    const inNc = sheet.trim().toUpperCase() === "NC";
-    const portalType = s(get("portalStatus")).toUpperCase();
-    if (!accountType) accountType = inNc ? "client" : portalType === "CLIENTE" ? "client" : portalType === "PROSPECT" ? "prospect" : null;
-    if (!accountType) return { error: `Tipo de conta desconhecido: «${s(get("accountType"))}»`, result: "review" };
-
-    // Quando a folha e o «Estado no Portal» não cruzam, vale o portal NOS (informação mais recente — decisão do Administrador, Teste 1).
-    // Exceção: um cliente com comercial responsável conhecido não perde a carteira por isto; fica como cliente.
+    // 15/12/2026 (Leonardo): o «Estado no Portal» da NOS é a verdade — CLIENTE é cliente, PROSPECT é prospect, sempre
+    // (deixa de haver a exceção do cliente com comercial responsável). Sem portal, vale o «Tipo de Conta»;
+    // sem nenhum dos dois, a folha NC (carteira) é cliente. A folha NN não diz nada: um cliente pode não estar na NC.
     const ownerRaw = s(get("owner"));
     const portal = s(get("portalStatus")).toUpperCase();
+    const fromPortal: "client" | "prospect" | null = portal === "CLIENTE" ? "client" : portal === "PROSPECT" ? "prospect" : null;
     let portalNote: string | null = null;
-    if (portal === "CLIENTE" && accountType === "prospect") { accountType = "client"; portalNote = "Tipo de conta da folha (Prospeto) corrigido para Cliente pelo estado no portal NOS."; }
-    else if (portal === "PROSPECT" && accountType === "client" && !this.salesByName.has(ownerRaw.toLowerCase())) { accountType = "prospect"; portalNote = "Tipo de conta da folha (Cliente) corrigido para Prospeto pelo estado no portal NOS."; }
+    if (fromPortal && accountType && fromPortal !== accountType)
+      portalNote = `Tipo de conta da folha (${accountType === "client" ? "Cliente" : "Prospeto"}) corrigido para ${fromPortal === "client" ? "Cliente" : "Prospeto"} pelo estado no portal NOS.`;
+    accountType = fromPortal ?? accountType ?? (sheet.trim().toUpperCase() === "NC" ? "client" : null);
+    if (!accountType) return { error: `Tipo de conta desconhecido: «${s(get("accountType"))}»`, result: "review" };
 
     // Carteira: todas as NN entram sem carteira; nos clientes decide a coluna Comercial Responsável.
     let ownerId: string | null = null;
