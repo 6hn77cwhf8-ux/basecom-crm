@@ -1,6 +1,6 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import { dropCampaignTagsOnSale } from "../companies/tags.js";
-import { cycleForDate, NSNR, proposalValue, recentLoyalty, saleTypesError, nosRevenue, OPPORTUNITY_STAGES, proposalPoints, type SaleTypes, nextContactFor, nextWorkingMoment, operatorRefusalNote, opportunityAlert, refusalFloor, type OpportunityRules, type Reason } from "@basecom/shared";
+import { cycleForDate, NSNR, proposalValue, recentLoyalty, saleTypesError, nosRevenue, OPPORTUNITY_STAGES, planProposalPoints, type SaleTypes, nextContactFor, nextWorkingMoment, operatorRefusalNote, opportunityAlert, refusalFloor, type OpportunityRules, type Reason } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { auditLog, campaignEntries, companies, companyNotes, opportunities, tasks, walletChanges } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
@@ -194,7 +194,9 @@ export async function docsReminders(db: Db, userId: string, now = new Date()) {
 export async function openProposalPoints(db: Db, userId: string) {
   const r = await db.execute(sql`select o.sale_types as "saleTypes", c.wallet_kind as "walletKind" from opportunities o join companies c on c.id = o.company_id
     where o.owner_id = ${userId}::uuid and o.stage not in ('won', 'lost') and o.sale_types is not null`);
-  return (r.rows as { saleTypes: SaleTypes; walletKind: "NC" | "FC" }[]).reduce((a, x) => a + proposalPoints(x.saleTypes, x.walletKind), 0);
+  const { commissionPlans } = await import("../commissions/service.js");
+  const plan = (await commissionPlans(db)).planOf(userId);
+  return (r.rows as { saleTypes: SaleTypes; walletKind: "NC" | "FC" }[]).reduce((a, x) => a + planProposalPoints(x.saleTypes, x.walletKind, plan), 0);
 }
 
 /**
@@ -208,6 +210,8 @@ export async function pipelineStats(db: Db, user: PublicUser) {
   const cycle = cycleForDate(new Date());
   const metric: "eur" | "points" = user.role === "admin" ? "eur" : "points";
   const mult = metric === "eur" ? await getSetting(db, "nosRevenue") : null;
+  // 15/12/2026: pontos pelo plano de cada pessoa (Gestor Comercial: plano do vendedor de rua).
+  const { planOf } = await (await import("../commissions/service.js")).commissionPlans(db);
   const r = await db.execute(sql`select o.stage, case when o.stage = 'won' then coalesce(o.sold_types, o.sale_types) else o.sale_types end as "saleTypes", c.wallet_kind as "walletKind", o.closed_at as "closedAt", o.last_activity_at as "lastActivityAt",
       o.owner_id as "ownerId", u.name as owner, u.photo, t.name as team
     from opportunities o join companies c on c.id = o.company_id join users u on u.id = o.owner_id
@@ -222,7 +226,7 @@ export async function pipelineStats(db: Db, user: PublicUser) {
   const byTeam = new Map<string, Agg & { name: string }>();
   const now = new Date();
   for (const x of r.rows as Row[]) {
-    const value = !x.saleTypes ? 0 : metric === "eur" ? nosRevenue(x.saleTypes, x.walletKind, mult!) : proposalPoints(x.saleTypes, x.walletKind);
+    const value = !x.saleTypes ? 0 : metric === "eur" ? nosRevenue(x.saleTypes, x.walletKind, mult!) : planProposalPoints(x.saleTypes, x.walletKind, planOf(x.ownerId));
     const u = byUser.get(x.ownerId) ?? { ...empty(), id: x.ownerId, name: x.owner, photo: x.photo, team: x.team };
     byUser.set(x.ownerId, u);
     const teamName = x.team ?? "Sem equipa";

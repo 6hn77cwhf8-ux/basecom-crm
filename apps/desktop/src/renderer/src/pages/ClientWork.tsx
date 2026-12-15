@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { orderPhones, formatPhone, DEFAULT_PROPOSAL_CHANNELS, FOLLOW_UPS, type FollowUp, proposalPoints, RGU_SERVICES, saleTypesError, SALE_KINDS, type SaleKind } from "@basecom/shared";
+import { orderPhones, formatPhone, DEFAULT_PROPOSAL_CHANNELS, FOLLOW_UPS, type FollowUp, DEFAULT_COMMISSION_PLAN, DEFAULT_FIELD_COMMISSION_PLAN, planProposalPoints, RGU_SERVICES, saleTypesError, SALE_KINDS, type SaleKind } from "@basecom/shared";
 import { api, WORK_EVENT, type ClientWork, type DaySummary, type SearchHit, type User, type WorkKind } from "../api";
 import { btn, btnDark, c, card, CopyButton, dialOnComputer, ErrorText, Field, input, nameCase } from "../ui";
 import { DatePicker } from "./DatePicker";
@@ -199,11 +199,13 @@ export function ClientBanner({ hidden, onOpenCompany }: { hidden: boolean; onOpe
 
 /** Tipos de venda (até 2: FID + XSell ou FID + Upsell; NN sozinho) com o valor de cada um (€/mês). */
 export type TypesDraft = Partial<Record<SaleKind, string>>;
+/** 15 dez: o Gestor Comercial vê os pontos pelo plano do vendedor de rua (marcado pela App ao entrar). */
+export const pointsPlan = { field: false };
 export const typesToNumbers = (t: TypesDraft) => Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Number(String(v).replace(",", ".")) || 0])) as Partial<Record<SaleKind, number>>;
 export function SaleTypesPicker({ types, setTypes, walletKind = "NC", weighted }: { types: TypesDraft; setTypes: (f: (t: TypesDraft) => TypesDraft) => void; walletKind?: "NC" | "FC"; weighted?: boolean }) {
   const nums = typesToNumbers(types);
   const err = saleTypesError(nums);
-  const points = err ? 0 : proposalPoints(nums, walletKind);
+  const points = err ? 0 : planProposalPoints(nums, walletKind, pointsPlan.field ? DEFAULT_FIELD_COMMISSION_PLAN : DEFAULT_COMMISSION_PLAN);
   return (
     <div role="group" aria-label="Tipo de venda" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       <span style={{ fontSize: 13, fontWeight: 600 }}>{weighted ? "Tipo de venda e valor ponderado (o que conta para os pontos; FID já proporcional)" : "Tipo de venda e valor"} · até 2 (FID + XSell ou FID + Upsell) · obrigatório</span>

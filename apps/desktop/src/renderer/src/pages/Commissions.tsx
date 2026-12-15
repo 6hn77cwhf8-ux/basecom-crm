@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, type CommissionPerson, type CommissionsReport, type User , type CommissionDiscount } from "../api";
-import { c, card, Chip, ErrorText, fmtDate, fmtEur, fmtInt, input, Kpi, PageHeader, td, th } from "../ui";
+import { api, type CommissionPerson, type CommissionPlan, type CommissionsReport, type User , type CommissionDiscount } from "../api";
+import { c, card, Chip, ErrorText, fmtDate, fmtEur, fmtInt, input, Kpi, PageHeader, segItem, segWrap, td, th } from "../ui";
 
 const KINDS = ["NN", "XSell", "FID", "Upsell"] as const;
 const KIND_LABEL: Record<(typeof KINDS)[number], string> = { NN: "Novo Negócio", XSell: "Cross-sell", FID: "Fidelização", Upsell: "Upsell" };
@@ -12,7 +12,7 @@ const STATUS: Record<string, [string, "warn" | "brand" | "ok", string]> = {
 };
 
 /** Barra dos escalões: onde a pessoa está e quanto falta para o próximo. */
-function TierBar({ p, plan }: { p: CommissionPerson; plan: CommissionsReport["plan"] }) {
+function TierBar({ p, plan }: { p: CommissionPerson; plan: CommissionPlan }) {
   // Escala por troços iguais (0 → Nível 1 → … → topo → além), para os valores não se sobreporem.
   const marks = [0, ...plan.tiers.map(([t]) => t)];
   const top = marks[marks.length - 1]!;
@@ -38,14 +38,14 @@ function TierBar({ p, plan }: { p: CommissionPerson; plan: CommissionsReport["pl
       </div>
       <div style={{ fontSize: 14 }}>
         {next ? <>Faltam <b>{pts(next[0] - p.points)} pontos</b> para o Nível {plan.tiers.indexOf(next) + 1} ({fmtEur(next[1])}).</>
-          : <>Acima do topo: cada ponto extra vale {fmtEur(plan.perPointAbove)}.</>}
+          : plan.perPointAbove > 0 ? <>Acima do topo: cada ponto extra vale {fmtEur(plan.perPointAbove)}.</> : <>Chegou ao último escalão: é o máximo do plano.</>}
       </div>
     </div>
   );
 }
 
 /** 12 dez: «Confirmada» (só Ativas) ao lado da «Previsão» (com as vendas ainda por ativar). */
-function ForecastCard({ p, plan }: { p: CommissionPerson; plan: CommissionsReport["plan"] }) {
+function ForecastCard({ p, plan }: { p: CommissionPerson; plan: CommissionPlan }) {
   const f = p.forecast!;
   return (
     <section style={{ ...card, background: c.card, border: `1px solid ${c.line}`, padding: 20, display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.6fr)", gap: 24, alignItems: "start" }}>
@@ -69,10 +69,73 @@ function ForecastCard({ p, plan }: { p: CommissionPerson; plan: CommissionsRepor
   );
 }
 
-function Detail({ p, plan, discounts = [] }: { p: CommissionPerson; plan: CommissionsReport["plan"]; discounts?: CommissionDiscount[] }) {
+const raaLabel = (plan: CommissionPlan) => {
+  const k = plan.raaKinds ?? ["NN", "XSell"];
+  return k.length === 1 && k[0] === "NN" ? "Novo Negócio" : `RAA (${k.map((x) => (x === "XSell" ? "Cross-sell" : x)).join(" + ")})`;
+};
+
+/** 15 dez: aba «Plano» — o plano comissional explicado, com os valores das Configurações. */
+function PlanView({ plan, title, who }: { plan: CommissionPlan; title: string; who: string }) {
+  const kinds = plan.raaKinds ?? ["NN", "XSell"];
+  const kindsTxt = kinds.map((k) => KIND_LABEL[k]).join(" + ");
+  const top = plan.tiers[plan.tiers.length - 1]!;
+  const ex = 100 * plan.pointsPerEuro.NN;
+  const rules: [string, string][] = [
+    ...(plan.zeroBelow ? [[`Mínimo para receber`, `Sem ${fmtEur(plan.zeroBelow)} de ${kindsTxt} no ciclo, não há comissão.`] as [string, string]] : []),
+    [plan.zeroBelow ? "Comissão inteira" : "RAA mínima", `Abaixo de ${fmtEur(plan.raaMin)} de ${kindsTxt}, recebe ${plan.penaltyPct} % da comissão; a partir daí, recebe a comissão inteira.`],
+    ["Máximo", plan.perPointAbove > 0 ? `Acima de ${fmtInt(top[0])} pontos, cada ponto extra vale ${fmtEur(plan.perPointAbove)}.` : `${fmtEur(top[1])} por ciclo (${fmtInt(top[0])} pontos ou mais).`],
+    ["Fora de carteira (FC)", `Conta ${Math.round(plan.fcFactor * 100)} % no valor, nos pontos e no mínimo.`],
+    ["Campeão de NIFs", `+${plan.championPct} % para quem tiver mais NIFs no ciclo (mínimo ${plan.championMinNifs}; empate: mais ${kindsTxt}).`],
+    ["Base de cálculo", "Vendas concluídas (ativadas), sem IVA. Conta no ciclo da data de ativação."],
+    ["Pagamento", "60 dias depois do fecho do ciclo (N+60). Ciclos de 4 semanas, 13 por ano."],
+    ["Cancelamentos", "Um cancelamento (chargeback) recalcula o ciclo da venda; a diferença é descontada no pagamento seguinte."],
+  ];
+  return (
+    <section style={{ ...card, background: c.card, border: `1px solid ${c.line}`, padding: 20, display: "flex", flexDirection: "column", gap: 18, minWidth: 0 }}>
+      <div><b style={{ fontSize: 17 }}>{title}</b><div style={{ fontSize: 13, color: c.muted }}>{who}</div></div>
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 24 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <span style={{ fontSize: 13, fontWeight: 700, color: c.muted }}>Pontos por cada € de mensalidade</span>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+            <tbody>
+              {(["NN", "XSell", "Upsell", "FID"] as const).map((k) => (
+                <tr key={k}><td style={td}>{KIND_LABEL[k]}</td><td style={{ ...td, textAlign: "right", fontWeight: 800 }}>{String(plan.pointsPerEuro[k]).replace(".", ",")}</td></tr>
+              ))}
+            </tbody>
+          </table>
+          <span style={{ fontSize: 12, color: c.muted }}>Exemplo: um cliente novo de 100 €/mês vale {fmtInt(ex)} pontos.</span>
+        </div>
+        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <span style={{ fontSize: 13, fontWeight: 700, color: c.muted }}>Escalões por ciclo</span>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+            <thead><tr><th style={th}>Nível</th><th style={{ ...th, textAlign: "right" }}>Pontos</th><th style={{ ...th, textAlign: "right" }}>Comissão</th></tr></thead>
+            <tbody>
+              {plan.tiers.map(([t, v], i) => (
+                <tr key={t}><td style={td}>Nível {i + 1}</td><td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{fmtInt(t)}{i === plan.tiers.length - 1 && plan.perPointAbove === 0 ? " ou mais" : ""}</td><td style={{ ...td, textAlign: "right", fontWeight: 800, fontVariantNumeric: "tabular-nums" }}>{fmtEur(v)}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        <span style={{ fontSize: 13, fontWeight: 700, color: c.muted }}>Regras</span>
+        {rules.map(([l, t]) => (
+          <div key={l} style={{ display: "flex", gap: 16, padding: "10px 0", borderBottom: `1px solid ${c.line}`, fontSize: 14 }}>
+            <b style={{ width: 190, flexShrink: 0 }}>{l}</b><span>{t}</span>
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+function Detail({ p, plan, discounts = [] }: { p: CommissionPerson; plan: CommissionPlan; discounts?: CommissionDiscount[] }) {
+  const zero = p.raa < (plan.zeroBelow ?? 0);
   const steps: [string, string, string?][] = [
-    [`Escalão${p.level ? ` · Nível ${p.level}` : " · sem nível"}`, fmtEur(p.base), p.points > plan.tiers[plan.tiers.length - 1]![0] ? `inclui ${pts(p.points - plan.tiers[plan.tiers.length - 1]![0])} pontos × ${fmtEur(plan.perPointAbove)}` : undefined],
-    [`RAA (NN + Cross-sell) ${fmtEur(p.raa)}`, p.penalized ? `× ${plan.penaltyPct} %` : "cumpre", p.penalized ? `abaixo do mínimo de ${fmtEur(plan.raaMin)}` : `mínimo ${fmtEur(plan.raaMin)}`],
+    [`Escalão${p.level ? ` · Nível ${p.level}` : " · sem nível"}`, fmtEur(p.base), plan.perPointAbove > 0 && p.points > plan.tiers[plan.tiers.length - 1]![0] ? `inclui ${pts(p.points - plan.tiers[plan.tiers.length - 1]![0])} pontos × ${fmtEur(plan.perPointAbove)}` : undefined],
+    zero
+      ? [`${raaLabel(plan)} ${fmtEur(p.raa)}`, "sem comissão", `abaixo do mínimo de ${fmtEur(plan.zeroBelow ?? 0)} para receber`]
+      : [`${raaLabel(plan)} ${fmtEur(p.raa)}`, p.penalized ? `× ${plan.penaltyPct} %` : "cumpre", p.penalized ? `abaixo de ${fmtEur(plan.raaMin)}: recebe ${plan.penaltyPct} %` : `mínimo ${fmtEur(plan.raaMin)}`],
     [`Campeão de NIFs · ${p.nifs} NIFs`, p.champion ? `+ ${fmtEur(p.bonus)}` : "—", p.champion ? `+${plan.championPct} % sobre o valor depois da RAA` : `precisa de pelo menos ${plan.championMinNifs} NIFs e de ser o primeiro (empate: mais RAA, depois mais NN)`],
   ];
   return (
@@ -81,6 +144,7 @@ function Detail({ p, plan, discounts = [] }: { p: CommissionPerson; plan: Commis
         <div style={{ display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" }}>
           <b style={{ fontSize: 17 }}>{p.name}</b>
           {p.champion && <Chip tone="ok">Campeão de NIFs</Chip>}
+          {p.field && <Chip tone="brand">Plano do vendedor de rua</Chip>}
         </div>
         <TierBar p={p} plan={plan} />
         <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
@@ -105,7 +169,7 @@ function Detail({ p, plan, discounts = [] }: { p: CommissionPerson; plan: Commis
           <div key={i} style={{ display: "flex", gap: 12, padding: "12px 0", borderBottom: `1px solid ${c.line}` }}>
             <span style={{ width: 24, height: 24, borderRadius: 999, background: c.fill, display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 800, flexShrink: 0 }}>{i + 1}</span>
             <div style={{ flex: 1 }}><div style={{ fontWeight: 600 }}>{l}</div>{h && <div style={{ fontSize: 12, color: c.muted }}>{h}</div>}</div>
-            <b style={{ whiteSpace: "nowrap", color: i === 1 && p.penalized ? c.danger : c.ink }}>{v}</b>
+            <b style={{ whiteSpace: "nowrap", color: i === 1 && (p.penalized || zero) ? c.danger : c.ink }}>{v}</b>
           </div>
         ))}
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", paddingTop: 14 }}>
@@ -140,6 +204,7 @@ export function Commissions({ me }: { me: User }) {
   const [data, setData] = useState<(CommissionsReport & { cycles: string[] }) | null>(null);
   const [sel, setSel] = useState<string | null>(null);
   const [err, setErr] = useState("");
+  const [tab, setTab] = useState<"results" | "plan">("results");
   useEffect(() => {
     api.commissions(cycle || undefined).then((d) => { setData(d); setErr(""); }).catch((e: Error) => setErr(e.message));
   }, [cycle]);
@@ -149,12 +214,27 @@ export function Commissions({ me }: { me: User }) {
   const current = data.people.find((p) => p.userId === sel) ?? data.people[0];
   const total = data.people.reduce((a, p) => a + p.total, 0);
   const champ = data.people.find((p) => p.champion);
+  const planOf = (p: CommissionPerson) => (p.field ? data.fieldPlan : data.plan);
+  const tabs = (
+    <div style={segWrap} role="tablist">
+      <button role="tab" aria-selected={tab === "results"} style={segItem(tab === "results")} onClick={() => setTab("results")}>Resultados</button>
+      <button role="tab" aria-selected={tab === "plan"} style={segItem(tab === "plan")} onClick={() => setTab("plan")}>Plano</button>
+    </div>
+  );
+  if (tab === "plan") return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+      <PageHeader eyebrow="Como se calcula a comissão" title="Comissões" actions={tabs} />
+      {data.myPlan !== "field" && <PlanView plan={data.plan} title="Plano dos comerciais" who="Comerciais de telefone (Power Dialer)" />}
+      {data.myPlan !== "phone" && <PlanView plan={data.fieldPlan} title="Plano do vendedor de rua" who="Gestores Comerciais" />}
+      {me.role === "admin" && <span style={{ fontSize: 12, color: c.muted }}>Os valores vêm das Configurações (planos de comissões).</span>}
+    </div>
+  );
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-      <PageHeader eyebrow="Pontos, escalão e comissão por ciclo" title="Comissões" actions={
+      <PageHeader eyebrow="Pontos, escalão e comissão por ciclo" title="Comissões" actions={<div style={{ display: "flex", gap: 10, alignItems: "center" }}>{tabs}
         <select aria-label="Ciclo" style={input} value={data.cycle} onChange={(e) => setCycle(e.target.value)}>
           {data.cycles.map((x) => <option key={x} value={x}>{x}</option>)}
-        </select>
+        </select></div>
       } />
       <ErrorText>{err}</ErrorText>
       <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14, flexWrap: "wrap" }}>
@@ -164,7 +244,7 @@ export function Commissions({ me }: { me: User }) {
       {!single && (
         <div style={{ display: "flex", gap: 12 }}>
           <Kpi label="Comissões do ciclo" value={fmtEur(total)} hint={`${data.people.filter((p) => p.total > 0).length} de ${data.people.length} com comissão`} />
-          <Kpi label="Abaixo da RAA" value={data.people.filter((p) => p.penalized && p.lines > 0).length} hint="pagos a 50 %" />
+          <Kpi label="Abaixo do mínimo" value={data.people.filter((p) => p.penalized && p.lines > 0).length} hint="pagos a 50 % ou sem comissão" />
           <Kpi label="Campeão de NIFs" value={champ ? champ.name.split(" ")[0] : "—"} hint={champ ? `${champ.nifs} NIFs · +${fmtEur(champ.bonus)}` : data.champion === "other" ? "de outra equipa" : `ninguém com ${data.plan.championMinNifs} NIFs`} />
           {data.showRevenue && <Kpi label="Receita NOS (só gerência)" value={fmtEur(data.people.reduce((a, p) => a + (p.nosRevenue ?? 0), 0))} hint="valor concluído × multiplicador" />}
         </div>
@@ -197,8 +277,8 @@ export function Commissions({ me }: { me: User }) {
           </table>
         </section>
       )}
-      {current?.forecast && <ForecastCard p={current} plan={data.plan} />}
-      {current && <Detail p={current} plan={data.plan} discounts={(data.discounts ?? []).filter((d) => d.userId === current.userId)} />}
+      {current?.forecast && <ForecastCard p={current} plan={planOf(current)} />}
+      {current && <Detail p={current} plan={planOf(current)} discounts={(data.discounts ?? []).filter((d) => d.userId === current.userId)} />}
       {!current && <section style={{ ...card, padding: 24, color: c.muted }}>Sem comerciais para mostrar.</section>}
       <span style={{ fontSize: 12, color: c.muted }}>
         Conta o valor concluído das linhas Ativas com data de ativação neste ciclo{me.role === "sales" ? "" : " (os descontos de chargeback entram com os ficheiros RUN/CB da NOS, na comissão seguinte a receber)"}.

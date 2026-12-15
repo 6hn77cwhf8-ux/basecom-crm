@@ -25,6 +25,19 @@ export function cycleStatus(label: string, now = new Date()) {
 }
 
 /**
+ * Planos de comissões em vigor (15/12/2026): comerciais de telefone usam «commissions»; os Gestores Comerciais
+ * (comercial de rua) usam «commissionsField». Devolve também o mapa pessoa → plano para cycleCommissions.
+ */
+export async function commissionPlans(db: Db) {
+  const plan = await getSetting(db, "commissions");
+  const fieldPlan = await getSetting(db, "commissionsField");
+  const r = await db.execute(sql`select id from users where role = 'sales' and field_sales`);
+  const fieldIds = new Set((r.rows as { id: string }[]).map((x) => x.id));
+  const plans = Object.fromEntries([...fieldIds].map((id) => [id, fieldPlan]));
+  return { plan, fieldPlan, fieldIds, plans, planOf: (id: string) => (fieldIds.has(id) ? fieldPlan : plan) };
+}
+
+/**
  * Comissões de um ciclo (linhas Ativas com ativação nesse ciclo).
  * O campeão de NIFs é apurado entre todos os comerciais; cada pessoa só vê o que lhe cabe
  * (comercial: a sua; Chefe de Equipa: a equipa; Administrador: todos). A receita NOS só vai para a gerência.
@@ -32,7 +45,7 @@ export function cycleStatus(label: string, now = new Date()) {
 export async function commissionsReport(db: Db, user: PublicUser, label?: string, now = new Date()) {
   const cycle = label ?? cycleForDate(now).label;
   const info = cycleStatus(cycle, now);
-  const plan = await getSetting(db, "commissions");
+  const { plan, fieldPlan, fieldIds, plans, planOf } = await commissionPlans(db);
   const r = await db.execute(sql`select l.kind, l.value, s.wallet_kind as wallet, c.nif, s.owner_id as "ownerId", u.name, u.active
     from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id join users u on u.id = s.owner_id
     where l.state = 'active' and l.cycle = ${info.cycle} and u.active`);
@@ -45,7 +58,7 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
   }
   // As ex-comerciais não estão na equipa do CRM (decisão de 07/12/2026): só contam pessoas ativas.
   const eligible = Object.fromEntries([...people].map(([id, p]) => [id, p.lines]));
-  const { champion, result } = cycleCommissions(eligible, plan);
+  const { champion, result } = cycleCommissions(eligible, plan, undefined, plans);
   const visible = await visibleUserIds(db, user);
   const admin = user.role === "admin";
   const mult = admin ? await getSetting(db, "nosRevenue") : null;
@@ -53,7 +66,7 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
     const res = result[id];
     const v = res?.value ?? { NN: 0, XSell: 0, FID: 0, Upsell: 0 };
     return {
-      userId: id, name: p.name, active: p.active, lines: p.lines.length,
+      userId: id, name: p.name, active: p.active, lines: p.lines.length, field: fieldIds.has(id),
       ...(res ?? { points: 0, level: 0, base: 0, raa: 0, penalized: false, afterPenalty: 0, nifs: 0, champion: false, bonus: 0, total: 0 }),
       value: v,
       ...(admin ? { nosRevenue: p.lines.reduce((a, l) => a + nosRevenue({ [l.kind]: l.value }, l.wallet, mult!), 0) } : {}),
@@ -63,7 +76,7 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
   const users = await db.execute(sql`select id, name from users where active and role in ('sales', 'team_lead')`);
   for (const u of users.rows as { id: string; name: string }[]) {
     if (list.some((x) => x.userId === u.id) || (visible && !visible.includes(u.id))) continue;
-    list.push({ userId: u.id, name: u.name, active: true, lines: 0, points: 0, level: 0, base: 0, raa: 0, penalized: false, afterPenalty: 0, nifs: 0, champion: false, bonus: 0, total: 0, value: { NN: 0, XSell: 0, FID: 0, Upsell: 0 }, ...(admin ? { nosRevenue: 0 } : {}) });
+    list.push({ userId: u.id, name: u.name, active: true, lines: 0, field: fieldIds.has(u.id), points: 0, level: 0, base: 0, raa: 0, penalized: false, afterPenalty: 0, nifs: 0, champion: false, bonus: 0, total: 0, value: { NN: 0, XSell: 0, FID: 0, Upsell: 0 }, ...(admin ? { nosRevenue: 0 } : {}) });
   }
   // Conta-corrente (10/12/2026): descontos de chargeback que entram no pagamento deste ciclo.
   const { adjustmentsFor } = await import("./chargebacks.js");
@@ -85,10 +98,10 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
     for (const x of pend.rows as { kind: SaleKind; value: string; wallet: "NC" | "FC"; nif: string | null; ownerId: string }[]) {
       all.set(x.ownerId, [...(all.get(x.ownerId) ?? []), { kind: x.kind, value: Number(x.value), wallet: x.wallet, nif: x.nif ?? undefined }]);
       const pb = pendingBy.get(x.ownerId) ?? { n: 0, value: 0 };
-      pb.n++; pb.value += Number(x.value) * (x.wallet === "FC" ? plan.fcFactor : 1);
+      pb.n++; pb.value += Number(x.value) * (x.wallet === "FC" ? planOf(x.ownerId).fcFactor : 1);
       pendingBy.set(x.ownerId, pb);
     }
-    const f = cycleCommissions(Object.fromEntries(all), plan);
+    const f = cycleCommissions(Object.fromEntries(all), plan, undefined, plans);
     for (const p of list as (typeof list[number] & { forecast?: unknown })[]) {
       const r = f.result[p.userId];
       const pb = pendingBy.get(p.userId) ?? { n: 0, value: 0 };
@@ -97,7 +110,9 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
     forecast = { champion: f.champion && (!visible || visible.includes(f.champion)) ? f.champion : f.champion ? "other" : null };
   }
   const championVisible = champion && (!visible || visible.includes(champion)) ? champion : champion ? "other" : null;
-  return { ...info, plan, champion: championVisible, people: list, discounts, showRevenue: admin, forecast };
+  // O comercial de telefone vê o seu plano; o Gestor Comercial o do vendedor de rua; chefes e Administrador os dois.
+  const mine = user.role === "sales" ? (fieldIds.has(user.id) ? "field" : "phone") : null;
+  return { ...info, plan, fieldPlan, myPlan: mine, champion: championVisible, people: list, discounts, showRevenue: admin, forecast };
 }
 
 /** Os ciclos para escolher no ecrã: do atual para trás (13). */

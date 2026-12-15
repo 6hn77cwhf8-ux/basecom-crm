@@ -18,6 +18,7 @@ import { Opportunities } from "./pages/Opportunities";
 import { Carteira } from "./pages/Carteira";
 import { Resumo } from "./pages/Resumo";
 import { Commissions } from "./pages/Commissions";
+import { pointsPlan } from "./pages/ClientWork";
 import { LeadLoaderHome } from "./pages/LeadLoaderHome";
 import { applyTheme } from "./theme";
 import { OpenTasksPrompt } from "./OpenTasksPrompt";
@@ -89,6 +90,7 @@ export function App() {
   if (checking) return null;
   // 20 nov: o Administrador começa no Pipeline (não usa o Ligar); os outros no Ligar.
   if (!user) return <Login onDone={(u) => { setUser(u); if (u.theme) applyTheme(u.theme); setPage(u.role === "admin" || u.fieldSales ? "oportunidades" : "novos"); }} />;
+  pointsPlan.field = !!user.fieldSales;
   if (user.mustChangePassword) return <ChangePassword onLogout={logout} onDone={() => setUser({ ...user, mustChangePassword: false })} />;
 
   if (user.role === "lead_loader") return <LeadLoaderHome user={user} onLogout={logout} />;

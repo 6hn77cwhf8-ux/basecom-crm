@@ -23,6 +23,10 @@ export interface CommissionPlan {
   fcFactor: number;
   championPct: number;
   championMinNifs: number;
+  /** Tipos que contam para o mínimo (RAA). Por omissão NN + XSell (comerciais de telefone); vendedor de rua: só NN. */
+  raaKinds?: SaleKind[];
+  /** Abaixo deste valor (dos tipos da RAA) não há comissão nenhuma (vendedor de rua: 300 €). 0 = não se aplica. */
+  zeroBelow?: number;
 }
 
 export const DEFAULT_COMMISSION_PLAN: CommissionPlan = {
@@ -34,6 +38,25 @@ export const DEFAULT_COMMISSION_PLAN: CommissionPlan = {
   fcFactor: 0.5,
   championPct: 10,
   championMinNifs: 15,
+};
+
+/**
+ * Plano do vendedor de rua / Gestor Comercial (PDF «O seu plano comissional · vendedor de rua», enviado pelo Leonardo a
+ * 15/12/2026): NN 6 · Cross-sell 4 · Upsell 2 · Fidelizada 1 pontos por €; escalões 2.500 → 200 € … 6.000 ou mais → 2.200 €
+ * (máximo por ciclo); só NN conta para o mínimo: sem 300 € de NN não há comissão, abaixo de 400 € recebe 50 %.
+ * Decisões do Leonardo (15/12/2026): FC conta 50 %; o Campeão de NIFs aplica-se; vale para todos os Gestores Comerciais.
+ */
+export const DEFAULT_FIELD_COMMISSION_PLAN: CommissionPlan = {
+  pointsPerEuro: { NN: 6, XSell: 4, Upsell: 2, FID: 1 },
+  tiers: [[2500, 200], [3000, 350], [3500, 550], [4000, 750], [4500, 1000], [5000, 1400], [5500, 1800], [6000, 2200]],
+  perPointAbove: 0,
+  raaMin: 400,
+  penaltyPct: 50,
+  fcFactor: 0.5,
+  championPct: 10,
+  championMinNifs: 15,
+  raaKinds: ["NN"],
+  zeroBelow: 300,
 };
 
 /** Uma linha concluída (estado Ativa) no ciclo: valor concluído €/mês, carteira e NIF da empresa. */
@@ -87,9 +110,10 @@ export function cycleCommission(lines: CommissionLine[], plan: CommissionPlan = 
   for (const k of SALE_KINDS) value[k] = r2(value[k]);
   const points = r2(SALE_KINDS.reduce((a, k) => a + value[k] * plan.pointsPerEuro[k], 0));
   const { level, amount: base } = tierCommission(points, plan);
-  const raa = r2(value.NN + value.XSell);
+  const raa = r2((plan.raaKinds ?? ["NN", "XSell"]).reduce((a, k) => a + value[k], 0));
   const penalized = raa < plan.raaMin;
-  const afterPenalty = r2(penalized ? (base * plan.penaltyPct) / 100 : base);
+  const zero = raa < (plan.zeroBelow ?? 0);
+  const afterPenalty = zero ? 0 : r2(penalized ? (base * plan.penaltyPct) / 100 : base);
   const isChampion = champion && afterPenalty > 0;
   const bonus = isChampion ? r2((afterPenalty * plan.championPct) / 100) : 0;
   return { value, points, level, base, raa, penalized, afterPenalty, nifs: nifSet.size, champion: isChampion, bonus, total: r2(afterPenalty + bonus) };
@@ -110,11 +134,13 @@ export function nifChampion(people: { id: string; nifs: number; raa: number; nn?
 }
 
 /** Comissões de todos os comerciais de um ciclo, com o campeão de NIFs já aplicado. */
-export function cycleCommissions(byPerson: Record<string, CommissionLine[]>, plan: CommissionPlan = DEFAULT_COMMISSION_PLAN, keepChampion?: string | null) {
-  const first = Object.fromEntries(Object.entries(byPerson).map(([id, ls]) => [id, cycleCommission(ls, plan)]));
+export function cycleCommissions(byPerson: Record<string, CommissionLine[]>, plan: CommissionPlan = DEFAULT_COMMISSION_PLAN, keepChampion?: string | null, plans: Record<string, CommissionPlan> = {}) {
+  // 15/12/2026: cada pessoa pode ter o seu plano (Gestores Comerciais: plano do vendedor de rua); o Campeão é um só para todos.
+  const planOf = (id: string) => plans[id] ?? plan;
+  const first = Object.fromEntries(Object.entries(byPerson).map(([id, ls]) => [id, cycleCommission(ls, planOf(id))]));
   const champ = keepChampion !== undefined ? keepChampion : nifChampion(Object.entries(first).map(([id, r]) => ({ id, nifs: r.nifs, raa: r.raa, nn: r.value.NN, afterPenalty: r.afterPenalty })), plan);
   const result: Record<string, CommissionResult> = {};
-  for (const [id, ls] of Object.entries(byPerson)) result[id] = cycleCommission(ls, plan, id === champ);
+  for (const [id, ls] of Object.entries(byPerson)) result[id] = cycleCommission(ls, planOf(id), id === champ);
   return { champion: champ, result };
 }
 
@@ -144,4 +170,17 @@ export function chargebackDiscount(input: { cycleTotal: number; cyclePoints: num
 /** Pontos de um valor (€/mês) de um tipo, com a carteira FC a metade. */
 export function linePoints(kind: SaleKind, value: number, wallet: "NC" | "FC", plan: CommissionPlan = DEFAULT_COMMISSION_PLAN) {
   return r2(value * (wallet === "FC" ? plan.fcFactor : 1) * plan.pointsPerEuro[kind]);
+}
+
+/** Pontos previstos de uma proposta com um plano (FC a metade). */
+export function planProposalPoints(t: Partial<Record<SaleKind, number>>, walletKind: "NC" | "FC", plan: CommissionPlan = DEFAULT_COMMISSION_PLAN) {
+  let p = 0;
+  for (const k of SALE_KINDS) if (t[k]) p += (t[k] as number) * plan.pointsPerEuro[k];
+  return Math.round(p * (walletKind === "FC" ? plan.fcFactor : 1));
+}
+
+/** Próximo escalão de um plano acima de um total de pontos (null se já passou o último). */
+export function planNextTier(points: number, plan: CommissionPlan = DEFAULT_COMMISSION_PLAN): { points: number; bonus: number } | null {
+  const t = plan.tiers.find(([p]) => p > points);
+  return t ? { points: t[0], bonus: t[1] } : null;
 }

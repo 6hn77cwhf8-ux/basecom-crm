@@ -12,7 +12,7 @@ describe.skipIf(!url)("Comissões por ciclo", () => {
   const { db, pool } = createDb(url ?? "postgres://x@localhost/x");
   const tag = String(Date.now()).slice(-6);
   type U = typeof users.$inferSelect;
-  let ana: U, bia: U, adm: U;
+  let ana: U, bia: U, adm: U, gil: U;
   const ids: string[] = [];
   let n = 0;
   async function line(owner: U, kind: string, value: number, wallet = "NC", state = "active") {
@@ -25,13 +25,15 @@ describe.skipIf(!url)("Comissões por ciclo", () => {
   beforeAll(async () => {
     const mk = (nm: string, role: "sales" | "admin") => db.insert(users).values({ name: `${nm} ${tag}`, email: `${nm}-c${tag}@basecom.pt`, role, passwordHash: "x", mustChangePassword: false }).returning().then((r) => r[0]!);
     ana = await mk("ana", "sales"); bia = await mk("bia", "sales"); adm = await mk("adm", "admin");
+    gil = await db.insert(users).values({ name: `gil ${tag}`, email: `gil-c${tag}@basecom.pt`, role: "sales", fieldSales: true, passwordHash: "x", mustChangePassword: false }).returning().then((r) => r[0]!);
+    await line(gil, "NN", 450); await line(gil, "XSell", 100);
     // Perfil «Top» do plano para a Ana; a Bia fica abaixo da RAA.
     await line(ana, "NN", 600); await line(ana, "XSell", 400); await line(ana, "FID", 1300); await line(ana, "Upsell", 50);
     await line(bia, "NN", 80); await line(bia, "XSell", 160); await line(bia, "FID", 2400);
   });
   afterAll(async () => {
     await db.delete(companies).where(inArray(companies.id, ids));
-    await db.delete(users).where(inArray(users.id, [ana.id, bia.id, adm.id]));
+    await db.delete(users).where(inArray(users.id, [ana.id, bia.id, adm.id, gil.id]));
     await pool.end();
   });
 
@@ -57,6 +59,15 @@ describe.skipIf(!url)("Comissões por ciclo", () => {
     expect(b).toMatchObject({ points: 3360, penalized: true, total: 200 });
     // 3360 + 200 × 6 = 4560 pontos → escalão de 4.500 (1.150 €); RAA 440 € já não penaliza.
     expect(b.forecast).toMatchObject({ pendingLines: 1, pendingValue: 200, points: 4560, penalized: false, total: 1150 });
+  });
+
+  it("15 dez: o Gestor Comercial usa o plano do vendedor de rua", async () => {
+    const all = await commissionsReport(db, toPublic(adm), CYCLE);
+    // NN 450 × 6 + XSell 100 × 4 = 3.100 pontos → escalão de 3.000 (350 €); 450 € de NN ≥ 400 € → inteira.
+    expect(all.people.find((p) => p.userId === gil.id)).toMatchObject({ field: true, points: 3100, penalized: false, total: 350 });
+    expect(all.fieldPlan.tiers.at(-1)).toEqual([6000, 2200]);
+    expect((await commissionsReport(db, toPublic(gil), CYCLE)).myPlan).toBe("field");
+    expect((await commissionsReport(db, toPublic(ana), CYCLE)).myPlan).toBe("phone");
   });
 
   it("estado: estimado, provisório até N+60, apurado", () => {

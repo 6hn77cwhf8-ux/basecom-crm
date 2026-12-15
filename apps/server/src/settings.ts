@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { DEFAULT_ATTEMPT_RULES, DEFAULT_OPERATORS, DEFAULT_OPPORTUNITY_RULES, DEFAULT_OUTCOMES, DEFAULT_REASONS, DEFAULT_TASK_TYPES, DEFAULT_MESSAGE_TEMPLATES, DEFAULT_PROPOSAL_CHANNELS, DEFAULT_SIGNATURE, DEFAULT_NOS_MULTIPLIERS, DEFAULT_CAMPAIGN_TAGS, DEFAULT_TAG_MIN_COMPANIES, DEFAULT_PRODUCTS, DEFAULT_HOLIDAYS, DEFAULT_SALE_REASONS, DEFAULT_PENDENCY_TYPES, DEFAULT_EXTERIORS, DEFAULT_SALE_VALUE_RULES, DEFAULT_COMMISSION_PLAN, DEFAULT_MEETING_STATUSES } from "@basecom/shared";
+import { DEFAULT_ATTEMPT_RULES, DEFAULT_OPERATORS, DEFAULT_OPPORTUNITY_RULES, DEFAULT_OUTCOMES, DEFAULT_REASONS, DEFAULT_TASK_TYPES, DEFAULT_MESSAGE_TEMPLATES, DEFAULT_PROPOSAL_CHANNELS, DEFAULT_SIGNATURE, DEFAULT_NOS_MULTIPLIERS, DEFAULT_CAMPAIGN_TAGS, DEFAULT_TAG_MIN_COMPANIES, DEFAULT_PRODUCTS, DEFAULT_HOLIDAYS, DEFAULT_SALE_REASONS, DEFAULT_PENDENCY_TYPES, DEFAULT_EXTERIORS, DEFAULT_SALE_VALUE_RULES, DEFAULT_COMMISSION_PLAN, DEFAULT_FIELD_COMMISSION_PLAN, DEFAULT_MEETING_STATUSES } from "@basecom/shared";
 import type { Db } from "./db/client.js";
 import { auditLog, settings } from "./db/schema.js";
 import { AuthError } from "./auth/errors.js";
@@ -9,6 +9,20 @@ import { AuthError } from "./auth/errors.js";
  * Configurações e valores iniciais. Os limites do Power Dialer foram aprovados (Fase 02);
  * as regras de entrada são propostas, editáveis pelo Administrador.
  */
+const commissionPlanSchema = z.object({
+  pointsPerEuro: z.object({ NN: z.number().min(0).max(100), XSell: z.number().min(0).max(100), FID: z.number().min(0).max(100), Upsell: z.number().min(0).max(100) }),
+  tiers: z.array(z.tuple([z.number().int().min(1).max(1_000_000), z.number().min(0).max(100_000)])).min(1).max(10)
+    .refine((t) => t.every((x, i) => i === 0 || (x[0] > t[i - 1]![0] && x[1] >= t[i - 1]![1])), "Os escalões têm de subir em pontos e em valor."),
+  perPointAbove: z.number().min(0).max(10),
+  raaMin: z.number().min(0).max(100_000),
+  penaltyPct: z.number().min(0).max(100),
+  fcFactor: z.number().min(0).max(1),
+  championPct: z.number().min(0).max(100),
+  championMinNifs: z.number().int().min(1).max(1000),
+  raaKinds: z.array(z.enum(["NN", "XSell", "FID", "Upsell"])).min(1).max(4).optional(),
+  zeroBelow: z.number().min(0).max(100_000).optional(),
+});
+
 export const SETTINGS = {
   auth: {
     schema: z.object({
@@ -132,20 +146,9 @@ export const SETTINGS = {
     defaults: DEFAULT_HOLIDAYS,
   },
   /** Plano de comissões dos comerciais (documento de faturação, secção 2; aprovado a 9–10 nov 2026). */
-  commissions: {
-    schema: z.object({
-      pointsPerEuro: z.object({ NN: z.number().min(0).max(100), XSell: z.number().min(0).max(100), FID: z.number().min(0).max(100), Upsell: z.number().min(0).max(100) }),
-      tiers: z.array(z.tuple([z.number().int().min(1).max(1_000_000), z.number().min(0).max(100_000)])).min(1).max(10)
-        .refine((t) => t.every((x, i) => i === 0 || (x[0] > t[i - 1]![0] && x[1] >= t[i - 1]![1])), "Os escalões têm de subir em pontos e em valor."),
-      perPointAbove: z.number().min(0).max(10),
-      raaMin: z.number().min(0).max(100_000),
-      penaltyPct: z.number().min(0).max(100),
-      fcFactor: z.number().min(0).max(1),
-      championPct: z.number().min(0).max(100),
-      championMinNifs: z.number().int().min(1).max(1000),
-    }),
-    defaults: DEFAULT_COMMISSION_PLAN,
-  },
+  commissions: { schema: commissionPlanSchema, defaults: DEFAULT_COMMISSION_PLAN },
+  /** 15/12/2026: plano do vendedor de rua, para todos os Gestores Comerciais (PDF «O seu plano comissional»). */
+  commissionsField: { schema: commissionPlanSchema, defaults: DEFAULT_FIELD_COMMISSION_PLAN },
   nosRevenue: {
     schema: z.object({ NN: z.number().min(0).max(50), XSell: z.number().min(0).max(50), FID: z.number().min(0).max(50), Upsell: z.number().min(0).max(50) }),
     defaults: DEFAULT_NOS_MULTIPLIERS,

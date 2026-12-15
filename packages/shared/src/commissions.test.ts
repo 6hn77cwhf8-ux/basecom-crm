@@ -103,3 +103,37 @@ describe("chargeback: parte do NIF na comissão (10/12/2026)", () => {
     expect(linePoints("XSell", 50, "FC")).toBe(75);
   });
 });
+
+describe("plano do vendedor de rua (PDF 15/12/2026)", async () => {
+  const { DEFAULT_FIELD_COMMISSION_PLAN: F, planProposalPoints, planNextTier } = await import("./commissions.js");
+  const line = (kind: CommissionLine["kind"], value: number): CommissionLine => ({ kind, value, nif: "500000000", wallet: "NC" } as CommissionLine);
+  it("cliente novo a 100 €/mês vale 600 pontos", () => {
+    expect(planProposalPoints({ NN: 100 }, "NC", F)).toBe(600);
+    expect(planProposalPoints({ XSell: 100, Upsell: 100, FID: 100 }, "NC", F)).toBe(700);
+  });
+  it("NN 450 € → 2.700 pts → 200 € inteiros", () => {
+    const r = cycleCommission([line("NN", 450)], F);
+    expect(r.points).toBe(2700);
+    expect(r.afterPenalty).toBe(200);
+  });
+  it("NN 350 + XSell 200 → 2.900 pts → 50 % de 200 € = 100 €", () => {
+    const r = cycleCommission([line("NN", 350), line("XSell", 200)], F);
+    expect(r.points).toBe(2900);
+    expect(r.afterPenalty).toBe(100);
+  });
+  it("NN 250 + XSell 600 → menos de 300 € de NN → 0 €", () => {
+    const r = cycleCommission([line("NN", 250), line("XSell", 600)], F);
+    expect(r.points).toBe(3900);
+    expect(r.afterPenalty).toBe(0);
+  });
+  it("NN 1.200 → máximo 2.200 €", () => {
+    expect(cycleCommission([line("NN", 1200)], F).afterPenalty).toBe(2200);
+    expect(planNextTier(5900, F)).toEqual({ points: 6000, bonus: 2200 });
+    expect(planNextTier(6000, F)).toBeNull();
+  });
+  it("cada pessoa com o seu plano", () => {
+    const r = cycleCommissions({ gc: [line("NN", 450)], tel: [line("NN", 450)] }, undefined, null, { gc: F });
+    expect(r.result.gc.afterPenalty).toBe(200);
+    expect(r.result.tel.afterPenalty).toBe(0);
+  });
+});

@@ -2,15 +2,14 @@ import { and, eq, sql } from "drizzle-orm";
 import { chargebackDiscount, cycleCommissions, cycleForDate, cycleFromIndex, linePoints, type CbLine, type CommissionLine, type SaleKind } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { commissionAdjustments } from "../db/schema.js";
-import { getSetting } from "../settings.js";
-import { cycleIndex, cycleStatus } from "./service.js";
+import { commissionPlans, cycleIndex, cycleStatus } from "./service.js";
 
 /** Ao comercial, o chargeback conta a 100 % durante 12 meses a contar da venda (regras de comissões). */
 const MAX_MONTHS = 12;
 
 /** Comissão (total) e pontos de cada comercial num ciclo, com o campeão de NIFs apurado entre todos. */
 export async function cycleResults(db: Db, cycle: string) {
-  const plan = await getSetting(db, "commissions");
+  const { plan, plans, planOf } = await commissionPlans(db);
   const r = await db.execute(sql`select l.kind, l.value, s.wallet_kind as wallet, c.nif, s.owner_id as "ownerId"
     from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id join users u on u.id = s.owner_id
     where l.state = 'active' and l.cycle = ${cycle} and u.active`);
@@ -18,7 +17,7 @@ export async function cycleResults(db: Db, cycle: string) {
   for (const x of r.rows as { kind: SaleKind; value: string; wallet: "NC" | "FC"; nif: string | null; ownerId: string }[]) {
     (by[x.ownerId] ??= []).push({ kind: x.kind, value: Number(x.value), wallet: x.wallet, nif: x.nif ?? undefined });
   }
-  return { plan, ...cycleCommissions(by, plan) };
+  return { plan, planOf, ...cycleCommissions(by, plan, undefined, plans) };
 }
 
 /** A comissão seguinte a receber: o primeiro ciclo cujo pagamento (N+60) ainda não passou. */
@@ -49,7 +48,8 @@ export async function chargebackAdjustment(db: Db, cbLineId: string, cb: CbLine,
     { id: string; value: string; wallet: "NC" | "FC"; ownerId: string; role: string; active: boolean; name: string }[];
   const line = lines.find((l) => l.active && (l.role === "sales" || l.role === "team_lead"));
   if (!line) return { skipped: lines.length ? "venda de quem não recebe comissão" : "venda não encontrada no CRM" };
-  const { plan, result } = await cycleResults(db, cb.originCycle);
+  const { planOf, result } = await cycleResults(db, cb.originCycle);
+  const plan = planOf(line.ownerId);
   const res = result[line.ownerId];
   if (!res || res.total <= 0) return { skipped: "sem comissão nesse ciclo" };
   const full = linePoints(cb.kind, Number(line.value), line.wallet, plan);
