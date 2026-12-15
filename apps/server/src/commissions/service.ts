@@ -110,8 +110,9 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
     forecast = { champion: f.champion && (!visible || visible.includes(f.champion)) ? f.champion : f.champion ? "other" : null };
   }
   const championVisible = champion && (!visible || visible.includes(champion)) ? champion : champion ? "other" : null;
-  // O comercial de telefone vê o seu plano; o Gestor Comercial o do vendedor de rua; chefes e Administrador os dois.
-  const mine = user.role === "sales" ? (fieldIds.has(user.id) ? "field" : "phone") : null;
+  // 15/12/2026 (Leonardo): o plano só aparece no login de cada um — comercial e Chefe de Equipa o de telefone,
+  // Gestor Comercial o do vendedor de rua; o Administrador não tem plano.
+  const mine = user.role === "sales" || user.role === "team_lead" ? (fieldIds.has(user.id) ? "field" : "phone") : null;
   return { ...info, plan, fieldPlan, myPlan: mine, champion: championVisible, people: list, discounts, showRevenue: admin, forecast };
 }
 

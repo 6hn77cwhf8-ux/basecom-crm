@@ -68,6 +68,7 @@ describe.skipIf(!url)("Comissões por ciclo", () => {
     expect(all.fieldPlan.tiers.at(-1)).toEqual([6000, 2200]);
     expect((await commissionsReport(db, toPublic(gil), CYCLE)).myPlan).toBe("field");
     expect((await commissionsReport(db, toPublic(ana), CYCLE)).myPlan).toBe("phone");
+    expect(all.myPlan).toBeNull(); // o Administrador não vê plano
   });
 
   it("estado: estimado, provisório até N+60, apurado", () => {

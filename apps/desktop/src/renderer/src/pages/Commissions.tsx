@@ -215,18 +215,17 @@ export function Commissions({ me }: { me: User }) {
   const total = data.people.reduce((a, p) => a + p.total, 0);
   const champ = data.people.find((p) => p.champion);
   const planOf = (p: CommissionPerson) => (p.field ? data.fieldPlan : data.plan);
-  const tabs = (
+  const tabs = data.myPlan && (
     <div style={segWrap} role="tablist">
       <button role="tab" aria-selected={tab === "results"} style={segItem(tab === "results")} onClick={() => setTab("results")}>Resultados</button>
       <button role="tab" aria-selected={tab === "plan"} style={segItem(tab === "plan")} onClick={() => setTab("plan")}>Plano</button>
     </div>
   );
-  if (tab === "plan") return (
+  if (tab === "plan" && data.myPlan) return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <PageHeader eyebrow="Como se calcula a comissão" title="Comissões" actions={tabs} />
-      {data.myPlan !== "field" && <PlanView plan={data.plan} title="Plano dos comerciais" who="Comerciais de telefone (Power Dialer)" />}
-      {data.myPlan !== "phone" && <PlanView plan={data.fieldPlan} title="Plano do vendedor de rua" who="Gestores Comerciais" />}
-      {me.role === "admin" && <span style={{ fontSize: 12, color: c.muted }}>Os valores vêm das Configurações (planos de comissões).</span>}
+      {data.myPlan === "field" ? <PlanView plan={data.fieldPlan} title="O seu plano comissional" who="Vendedor de rua" />
+        : <PlanView plan={data.plan} title="O seu plano comissional" who="Comercial" />}
     </div>
   );
   return (
