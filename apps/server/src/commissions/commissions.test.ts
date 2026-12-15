@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { inArray, sql } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { createDb } from "../db/client.js";
 import { companies, opportunities, saleLines, sales, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
@@ -25,7 +25,7 @@ describe.skipIf(!url)("Comissões por ciclo", () => {
   beforeAll(async () => {
     const mk = (nm: string, role: "sales" | "admin") => db.insert(users).values({ name: `${nm} ${tag}`, email: `${nm}-c${tag}@basecom.pt`, role, passwordHash: "x", mustChangePassword: false }).returning().then((r) => r[0]!);
     ana = await mk("ana", "sales"); bia = await mk("bia", "sales"); adm = await mk("adm", "admin");
-    gil = await db.insert(users).values({ name: `gil ${tag}`, email: `gil-c${tag}@basecom.pt`, role: "sales", fieldSales: true, passwordHash: "x", mustChangePassword: false }).returning().then((r) => r[0]!);
+    gil = await db.insert(users).values({ name: `gil ${tag}`, email: `gil-c${tag}@basecom.pt`, role: "sales", passwordHash: "x", mustChangePassword: false }).returning().then((r) => r[0]!);
     await line(gil, "NN", 450); await line(gil, "XSell", 100);
     // Perfil «Top» do plano para a Ana; a Bia fica abaixo da RAA.
     await line(ana, "NN", 600); await line(ana, "XSell", 400); await line(ana, "FID", 1300); await line(ana, "Upsell", 50);
@@ -62,6 +62,9 @@ describe.skipIf(!url)("Comissões por ciclo", () => {
   });
 
   it("15 dez: o Gestor Comercial usa o plano do vendedor de rua", async () => {
+    // Só Gestor Comercial durante este teste: outro Gestor Comercial ativo muda a sugestão de reunião nos testes do Power Dialer.
+    await db.update(users).set({ fieldSales: true }).where(eq(users.id, gil.id));
+    try {
     const all = await commissionsReport(db, toPublic(adm), CYCLE);
     // NN 450 × 6 + XSell 100 × 4 = 3.100 pontos → escalão de 3.000 (350 €); 450 € de NN ≥ 400 € → inteira.
     expect(all.people.find((p) => p.userId === gil.id)).toMatchObject({ field: true, points: 3100, penalized: false, total: 350 });
@@ -69,6 +72,7 @@ describe.skipIf(!url)("Comissões por ciclo", () => {
     expect((await commissionsReport(db, toPublic(gil), CYCLE)).myPlan).toBe("field");
     expect((await commissionsReport(db, toPublic(ana), CYCLE)).myPlan).toBe("phone");
     expect(all.myPlan).toBeNull(); // o Administrador não vê plano
+    } finally { await db.update(users).set({ fieldSales: false }).where(eq(users.id, gil.id)); }
   });
 
   it("estado: estimado, provisório até N+60, apurado", () => {
