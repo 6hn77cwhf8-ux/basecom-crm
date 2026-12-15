@@ -379,7 +379,7 @@ export const api = {
   wallet: (q: { ownerId?: string; tasks?: string; q?: string }) => call<{ companies: WalletRow[] }>(`/wallet${qs(q)}`).then((r) => r.companies),
   callFromWallet: (id: string) => call<{ callId: string; phone: { id: string; value: string; type: string | null } }>(`/wallet/${id}/call`, { method: "POST", body: "{}" }),
   agendaPeople: () => call<{ people: { id: string; name: string; role: string; photo: string | null }[] }>("/agenda/people").then((r) => r.people),
-  createTask: (b: { companyId: string; type: string; dueAt: string; description?: string; assignedTo?: string }) => call("/agenda/tasks", { method: "POST", body: JSON.stringify(b) }),
+  createTask: (b: { companyId: string; type: string; dueAt: string; description?: string; assignedTo?: string; opportunityId?: string }) => call("/agenda/tasks", { method: "POST", body: JSON.stringify(b) }),
   rescheduleTask: (id: string, dueAt: string, reason: string) => call(`/agenda/tasks/${id}/reschedule`, { method: "POST", body: JSON.stringify({ dueAt, reason }) }),
   closeTask: (id: string, status: "done" | "cancelled", note?: string) => call(`/agenda/tasks/${id}/close`, { method: "POST", body: JSON.stringify({ status, note }) }),
   callFromTask: (id: string) => call<{ callId: string; phone: { id: string; value: string; type: string | null } | null }>(`/agenda/tasks/${id}/call`, { method: "POST", body: "{}" }),

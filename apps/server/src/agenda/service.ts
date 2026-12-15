@@ -4,7 +4,7 @@ import { missedCount } from "../phone/service.js";
 import { phonesToDial } from "../companies/phones.js";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
-import { auditLog, campaignEntries, campaigns, companies, companyContacts, companyNotes, meetings, tasks, users } from "../db/schema.js";
+import { auditLog, campaignEntries, campaigns, companies, companyContacts, companyNotes, meetings, opportunities, tasks, users } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
 import { startCall } from "../dialer/service.js";
@@ -41,13 +41,17 @@ async function loadTask(db: Db, user: PublicUser, id: string) {
   return t;
 }
 
-export async function createTask(db: Db, user: PublicUser, input: { companyId: string; type: string; dueAt: string; description?: string; assignedTo?: string }) {
+export async function createTask(db: Db, user: PublicUser, input: { companyId: string; type: string; dueAt: string; description?: string; assignedTo?: string; opportunityId?: string }) {
   const cat = await getSetting(db, "catalogs");
   if (!(cat.taskTypes as string[]).includes(input.type)) throw new AuthError(400, "Tipo de tarefa desconhecido.");
   const assignedTo = input.assignedTo && user.role !== "sales" && (await canSee(db, user, input.assignedTo)) ? input.assignedTo : user.id;
   const co = await db.query.companies.findFirst({ where: eq(companies.id, input.companyId) });
   if (!co) throw new AuthError(404, "Empresa não encontrada.");
-  const [t] = await db.insert(tasks).values({ companyId: co.id, type: input.type, assignedTo, dueAt: new Date(input.dueAt), description: input.description?.trim() || null, origin: "manual", createdBy: user.id }).returning();
+  if (Number.isNaN(new Date(input.dueAt).getTime())) throw new AuthError(400, "Indique a data e a hora.");
+  // 15/12/2026: «Follow-up» a partir da oportunidade — a tarefa fica ligada a ela (conta como «Próxima tarefa»).
+  const opp = input.opportunityId ? await db.query.opportunities.findFirst({ where: eq(opportunities.id, input.opportunityId) }) : undefined;
+  if (input.opportunityId && opp?.companyId !== co.id) throw new AuthError(400, "Oportunidade de outra empresa.");
+  const [t] = await db.insert(tasks).values({ companyId: co.id, type: input.type, assignedTo, dueAt: new Date(input.dueAt), description: input.description?.trim() || null, origin: opp ? "opportunity" : "manual", opportunityId: opp?.id ?? null, createdBy: user.id }).returning();
   await db.insert(companyNotes).values({ companyId: co.id, kind: "note", userId: user.id, text: `Tarefa criada: ${input.type} para ${fmt(new Date(input.dueAt))}${input.description?.trim() ? ` · ${input.description.trim()}` : ""}` });
   return t!;
 }

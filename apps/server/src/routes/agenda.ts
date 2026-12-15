@@ -17,7 +17,7 @@ export async function agendaRoutes(app: FastifyInstance, opts: { db: Db }) {
   app.get("/me/badges", any, async (req) => menuBadges(db, req.user!));
   app.get("/agenda/people", any, async (req) => ({ people: req.user!.role === "sales" ? [] : await agendaPeople(db, req.user!) }));
   app.post("/agenda/tasks", any, async (req) => {
-    const b = z.object({ companyId: z.string().uuid(), type: z.string().min(1).max(60), dueAt: instant, description: z.string().max(1000).optional(), assignedTo: z.string().uuid().optional() }).parse(req.body);
+    const b = z.object({ companyId: z.string().uuid(), type: z.string().min(1).max(60), dueAt: instant, description: z.string().max(1000).optional(), assignedTo: z.string().uuid().optional(), opportunityId: z.string().uuid().optional() }).parse(req.body);
     return createTask(db, req.user!, b);
   });
   app.post("/agenda/tasks/:id/reschedule", any, async (req) => {

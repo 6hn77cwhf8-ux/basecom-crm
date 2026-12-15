@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, inArray, sql } from "drizzle-orm";
 import { createDb } from "../db/client.js";
-import { calls, companies, companyContacts, companyNotes, users } from "../db/schema.js";
+import { calls, companies, companyContacts, companyNotes, opportunities, tasks, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { callFromTask, closeTask, createTask, listAgenda, myDay, rescheduleTask } from "./service.js";
 
@@ -36,6 +36,21 @@ describe.skipIf(!url)("Agenda", () => {
     expect((await listAgenda(db, toPublic(ana))).map((x) => x.id)).toContain(t.id);
     expect((await listAgenda(db, toPublic(bia))).map((x) => x.id)).not.toContain(t.id);
     expect((await listAgenda(db, toPublic(admin), { userId: ana.id })).find((x) => x.id === t.id)).toMatchObject({ phone: `91${tag}1`, company: `Agenda ${tag}` });
+  });
+
+  it("15/12/2026 — Follow-up da oportunidade: a tarefa fica ligada a ela", async () => {
+    const due = new Date(Date.now() + 86400_000).toISOString();
+    const [o] = await db.insert(opportunities).values({ companyId: coId, ownerId: ana.id, stage: "proposal", nosOp: "7000001" }).returning();
+    try {
+      const t = await createTask(db, toPublic(ana), { companyId: coId, type: "Ligar", dueAt: due, description: "Confirmar proposta", opportunityId: o!.id });
+      expect(t).toMatchObject({ opportunityId: o!.id, origin: "opportunity", assignedTo: ana.id });
+      const [other] = await db.insert(companies).values({ nif: `6${tag}99`, name: `Outra ${tag}`, nameKey: `outra ${tag}`, accountType: "prospect" }).returning();
+      await expect(createTask(db, toPublic(ana), { companyId: other!.id, type: "Ligar", dueAt: due, opportunityId: o!.id })).rejects.toThrow(/outra empresa/);
+      await db.delete(companies).where(eq(companies.id, other!.id));
+    } finally {
+      await db.delete(tasks).where(eq(tasks.opportunityId, o!.id));
+      await db.delete(opportunities).where(eq(opportunities.id, o!.id));
+    }
   });
 
   it("reagendar exige justificação e fica no histórico; ligar da Agenda cria a chamada; concluir fecha", async () => {

@@ -6,6 +6,7 @@ import { api, type Catalogs, type FieldMeeting, type FieldSalesList, type Meetin
 import { Modal } from "./Wallet";
 import { OpField, SaleTypesPicker, typesToNumbers, type TypesDraft } from "./ClientWork";
 import { Lose, Win } from "./Opportunities";
+import { FollowUpDialog } from "./FollowUp";
 import { btn, btnDark, c, ErrorText, Field, input, nameCase, PageHeader, segItem, segWrap } from "../ui";
 import { DatePicker } from "./DatePicker";
 
@@ -105,7 +106,7 @@ const OUTCOME = { proposal: { label: "Proposta", color: "#2563EB" }, won: { labe
  * chamada: Proposta, Ganha, Perdida, Reagendar»). As reuniões ficam aqui; as tarefas na Agenda.
  */
 function MeetingCard({ row, onClose, onEdit, onChanged, onOpenCompany }: { row: MeetingRow; onClose: () => void; onEdit: () => void; onChanged: () => void; onOpenCompany: (id: string) => void }) {
-  const [step, setStep] = useState<null | "proposal" | "won" | "lost" | "reschedule">(null);
+  const [step, setStep] = useState<null | "proposal" | "won" | "lost" | "reschedule" | "follow">(null);
   const [opp, setOpp] = useState<Opportunity | null>(null);
   const [cat, setCat] = useState<Catalogs | null>(null);
   const [err, setErr] = useState("");
@@ -123,6 +124,7 @@ function MeetingCard({ row, onClose, onEdit, onChanged, onOpenCompany }: { row: 
   if (step === "lost" && opp && cat) return <Lose o={opp} reasons={cat.catalogs.reasons.filter((r) => r.active)} nn={opp.nn} title={`Perdida · ${nameCase(row.companyName)}`} onClose={() => setStep(null)} onDone={onChanged}
     submit={(r, cm, x, l) => api.meetingLose(row.id, r, cm, x, l)} />;
   if (step === "proposal") return <ProposalDialog row={row} onClose={() => setStep(null)} onDone={onChanged} />;
+  if (step === "follow") return <FollowUpDialog companyId={row.companyId} company={nameCase(row.companyName)} opportunityId={opp?.id || undefined} onClose={() => setStep(null)} onDone={onChanged} />;
   if (step === "reschedule") return <RescheduleDialog row={row} onClose={() => setStep(null)} onDone={onChanged} />;
   return (
     <Modal title={nameCase(row.companyName)} onClose={onClose} width={620}>
@@ -145,11 +147,12 @@ function MeetingCard({ row, onClose, onEdit, onChanged, onOpenCompany }: { row: 
         {!cancelled && !closed && (
           <div>
             <div style={{ fontSize: 12, fontWeight: 700, color: c.muted, textTransform: "uppercase", letterSpacing: 0.4, marginBottom: 6 }}>Seguimento da reunião</div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0,1fr))", gap: 8 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(5, minmax(0,1fr))", gap: 8 }}>
               <button style={{ ...btn, height: 44, fontWeight: 700 }} onClick={() => setStep("proposal")}>Proposta</button>
               <button style={{ ...btn, height: 44, fontWeight: 700, color: c.ok }} onClick={() => go("won")}>Ganha</button>
               <button style={{ ...btn, height: 44, fontWeight: 700, color: c.danger }} onClick={() => go("lost")}>Perdida</button>
               <button style={{ ...btn, height: 44, fontWeight: 700 }} onClick={() => setStep("reschedule")}>Reagendar</button>
+              <button style={{ ...btn, height: 44, fontWeight: 700 }} onClick={() => { setErr(""); api.meetingOpportunity(row.id).then((o) => { setOpp(o); setStep("follow"); }).catch((e) => setErr(e.message)); }}>Follow-up</button>
             </div>
           </div>
         )}
@@ -169,6 +172,13 @@ function ProposalDialog({ row, onClose, onDone }: { row: MeetingRow; onClose: ()
   const [op, setOp] = useState("");
   const [types, setTypes] = useState<TypesDraft>({} as TypesDraft);
   const [note, setNote] = useState("");
+  // 15/12/2026: se a empresa já tem oportunidade com OP e valores, a proposta vem preenchida (pode corrigir-se).
+  useEffect(() => {
+    api.meetingOpportunity(row.id).then((o) => {
+      if (o.nosOp) setOp((x) => x || o.nosOp!);
+      if (o.saleTypes) setTypes((t) => (Object.keys(t).length ? t : Object.fromEntries(Object.entries(o.saleTypes!).map(([k, v]) => [k, Number(v).toFixed(2).replace(".", ",")])) as TypesDraft));
+    }).catch(() => undefined);
+  }, [row.id]);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
   const nums = typesToNumbers(types);
