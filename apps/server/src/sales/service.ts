@@ -200,8 +200,10 @@ export async function changeLineState(db: Db, user: PublicUser, lineId: string, 
 
 /**
  * 12/12/2026 (decisão do Leonardo): o Administrador apaga uma linha registada por erro, em qualquer estado, com motivo.
- * A comissão do ciclo recalcula sozinha. Se a venda ficar sem linhas, desaparece e a oportunidade (Ganha) volta a
- * «Registar venda»; se a carteira foi conquistada só com esta venda, a empresa volta a ficar sem carteira.
+ * A comissão do ciclo recalcula sozinha. Se a venda ficar sem linhas, desaparece; se a carteira foi conquistada só com
+ * esta venda, a empresa volta a ficar sem carteira.
+ * 15/12/2026 (o Leonardo: apagar a venda toda = «a venda não existiu», sempre): a oportunidade Ganha também é anulada —
+ * não volta a «Por registar» e deixa de contar como Ganha. Fica a nota no histórico da empresa e na auditoria.
  */
 export async function deleteSaleLine(db: Db, user: PublicUser, lineId: string, reason: string) {
   if (user.role !== "admin") throw new AuthError(403, "Só o Administrador apaga linhas de venda.");
@@ -211,8 +213,11 @@ export async function deleteSaleLine(db: Db, user: PublicUser, lineId: string, r
   return db.transaction(async (tx) => {
     await tx.delete(saleLines).where(eq(saleLines.id, lineId));
     const left = await tx.select({ id: saleLines.id }).from(saleLines).where(eq(saleLines.saleId, sale.id));
-    if (!left.length) await tx.delete(sales).where(eq(sales.id, sale.id));
-    await tx.insert(companyNotes).values({ companyId: sale.companyId, kind: "note", userId: user.id, text: `Linha de venda apagada: ${desc} · Motivo: ${reason.trim()}${left.length ? "" : " · a venda ficou sem linhas"}` });
+    if (!left.length) {
+      await tx.delete(sales).where(eq(sales.id, sale.id));
+      await tx.delete(opportunities).where(and(eq(opportunities.id, sale.opportunityId), eq(opportunities.stage, "won")));
+    }
+    await tx.insert(companyNotes).values({ companyId: sale.companyId, kind: "note", userId: user.id, text: `Linha de venda apagada: ${desc} · Motivo: ${reason.trim()}${left.length ? "" : `${sale.nosOp ? ` · OP ${sale.nosOp}` : ""} · a venda não existiu: a oportunidade ganha foi anulada`}` });
     await tx.insert(auditLog).values({ userId: user.id, action: "linha_apagada", entity: "company", entityId: sale.companyId, details: `${desc} · ${reason.trim()}` });
     await revertConquestIfNothingActivated(tx as unknown as Db, user.id, sale.companyId, sale.ownerId);
     return { ok: true, saleDeleted: !left.length };

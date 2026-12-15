@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, inArray, sql } from "drizzle-orm";
 import { createDb } from "../db/client.js";
-import { companies, companyNotes, notifications, pendencies, saleLines, users } from "../db/schema.js";
+import { companies, companyNotes, notifications, opportunities, pendencies, saleLines, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createOpportunity, winOpportunity } from "../opportunities/service.js";
 import { changeLineState, deleteSaleLine, registerFromWin, setSaleServices, listPendencies, saleForOpportunity, listSaleLines, openPendency, openPendencyCount, pendencyDeadlineAlerts, registerSale, resolvePendency } from "./service.js";
@@ -104,7 +104,9 @@ describe.skipIf(!url)("Vendas (Arranque B)", () => {
     expect(await deleteSaleLine(db, toPublic(adm), lines[0]!.id, "Registada em duplicado")).toMatchObject({ saleDeleted: false }); // até uma Ativa
     expect((await db.query.companies.findFirst({ where: eq(companies.id, companyId) }))!.ownerId).toBe(ana.id); // ainda há uma linha viva
     expect(await deleteSaleLine(db, toPublic(adm), lines[1]!.id, "Cliente errado")).toMatchObject({ saleDeleted: true });
-    expect(await saleForOpportunity(db, toPublic(ana), oppId)).toBeNull();
+    // 15/12/2026: venda toda apagada = «não existiu» — a oportunidade ganha é anulada e não volta a «Por registar».
+    expect(await db.select().from(opportunities).where(eq(opportunities.id, oppId))).toEqual([]);
+    expect((await listSaleLines(db, toPublic(adm))).toRegister.some((x) => (x as { id: string }).id === oppId)).toBe(false);
     expect((await db.query.companies.findFirst({ where: eq(companies.id, companyId) }))!.ownerId).toBeNull();
     const notes = await db.select().from(companyNotes).where(eq(companyNotes.companyId, companyId));
     expect(notes.some((x) => x.text.startsWith("Linha de venda apagada") && x.text.includes("Motivo: Registada em duplicado"))).toBe(true);
