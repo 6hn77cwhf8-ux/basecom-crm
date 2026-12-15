@@ -244,9 +244,11 @@ class Ctx {
     if (!name) return { error: "Sem nome da empresa", result: "rejected" };
     const tipo = s(get("accountType")).toLowerCase();
     let accountType: "client" | "prospect" | null = tipo.startsWith("cliente") ? "client" : tipo.startsWith("prospe") ? "prospect" : null;
-    // 15/12/2026 (Leonardo): na base atualizada todos os clientes vêm na folha NC e todos os prospects na NN.
-    // Sem «Tipo de Conta» (ou com um texto que não se percebe), vale a folha.
-    if (!accountType) { const sn = sheet.trim().toUpperCase(); accountType = sn === "NC" ? "client" : sn === "NN" ? "prospect" : null; }
+    // 15/12/2026 (Leonardo): NC é a carteira — todas as empresas da folha NC são clientes NOS.
+    // Um cliente pode não estar na NC, por isso a folha NN não diz nada: aí vale o «Tipo de Conta» ou o «Estado no Portal».
+    const inNc = sheet.trim().toUpperCase() === "NC";
+    const portalType = s(get("portalStatus")).toUpperCase();
+    if (!accountType) accountType = inNc ? "client" : portalType === "CLIENTE" ? "client" : portalType === "PROSPECT" ? "prospect" : null;
     if (!accountType) return { error: `Tipo de conta desconhecido: «${s(get("accountType"))}»`, result: "review" };
 
     // Quando a folha e o «Estado no Portal» não cruzam, vale o portal NOS (informação mais recente — decisão do Administrador, Teste 1).

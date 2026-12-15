@@ -284,16 +284,17 @@ describe.skipIf(!url)("importação da base de empresas", () => {
       await db.delete(campaigns).where(eq(campaigns.id, k.id));
     }
   });
-  it("15 dez: sem «Tipo de Conta», a folha decide — NC = cliente, NN = prospect", async () => {
+  it("15 dez: NC é carteira — sem «Tipo de Conta», a NC é cliente; na NN decide o Estado no Portal", async () => {
     const m = (k: number) => nif(`6${tag.slice(-6)}${k}`);
     const wb = new ExcelJS.Workbook();
-    const nc = wb.addWorksheet("NC"); nc.addRow(["NIF da Empresa", "Nome da Empresa", "Contacto 1"]); nc.addRow([m(1), "Cliente Folha Lda", "913900001"]);
-    const nn = wb.addWorksheet("NN"); nn.addRow(["NIF da Empresa", "Nome da Empresa", "Contacto 1"]); nn.addRow([m(2), "Prospect Folha Lda", "913900002"]);
+    const nc = wb.addWorksheet("NC"); nc.addRow(["NIF da Empresa", "Nome da Empresa", "Contacto 1", "Estado no Portal"]); nc.addRow([m(1), "Cliente Folha Lda", "913900001", ""]);
+    const nn = wb.addWorksheet("NN"); nn.addRow(["NIF da Empresa", "Nome da Empresa", "Contacto 1", "Estado no Portal"]);
+    nn.addRow([m(2), "Prospect Folha Lda", "913900002", "PROSPECT"]); nn.addRow([m(3), "Cliente Fora NC Lda", "913900003", "CLIENTE"]);
     const up = await uploadBase(db, adminId, "folhas.xlsx", Buffer.from(await wb.xlsx.writeBuffer()));
     batches.push(up.id);
     await previewBase(db, adminId, up.id, { sheets: { NC: "import", NN: "import" }, mapping: DEFAULT_MAPPING, limit: null });
     await commitBase(db, adminId, up.id);
-    const rows = await db.select().from(companies).where(inArray(companies.nif, [m(1), m(2)]));
-    expect(Object.fromEntries(rows.map((r) => [r.nif, r.accountType]))).toEqual({ [m(1)]: "client", [m(2)]: "prospect" });
+    const rows = await db.select().from(companies).where(inArray(companies.nif, [m(1), m(2), m(3)]));
+    expect(Object.fromEntries(rows.map((r) => [r.nif, r.accountType]))).toEqual({ [m(1)]: "client", [m(2)]: "prospect", [m(3)]: "client" });
   });
 });
