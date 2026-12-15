@@ -53,8 +53,9 @@ export function Resumo({ me, onOpenCompany, onNavigate }: { me: User; onOpenComp
       )}
       {!d ? <span style={{ color: c.muted }}>A carregar…</span> : (
         <>
-          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.6fr) minmax(0, 1fr)", gap: 18 }}>
-            {(() => {
+          {/* 15/12/2026 (o Leonardo): o painel do Administrador não mostra objetivo nem comissão. */}
+          <div style={{ display: "grid", gridTemplateColumns: me.role === "admin" ? "1fr" : "minmax(0, 1.6fr) minmax(0, 1fr)", gap: 18 }}>
+            {me.role !== "admin" && (() => {
               const p = d.points, goal = p.next?.points ?? Math.max(1, p.confirmed + p.forecast);
               const R = 70, L = 2 * Math.PI * R, f1 = Math.min(1, p.confirmed / goal), f2 = Math.min(1 - f1, p.forecast / goal);
               return (
