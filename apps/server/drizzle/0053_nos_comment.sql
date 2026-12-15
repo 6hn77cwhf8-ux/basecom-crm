@@ -1,0 +1,1 @@
+ALTER TABLE "sale_lines" ADD COLUMN "nos_comment" text;

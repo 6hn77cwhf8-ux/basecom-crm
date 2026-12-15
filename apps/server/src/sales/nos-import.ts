@@ -27,7 +27,7 @@ const pt = (d: string) => d.split("-").reverse().join("/");
  * senão, as linhas por ativar da empresa (pelo NIF), do mesmo tipo e ainda sem processo.
  */
 async function linesFor(db: Db, p: NosProcess) {
-  const cols = { id: saleLines.id, state: saleLines.state, kind: saleLines.kind, productName: saleLines.productName, option: saleLines.option, quantity: saleLines.quantity, nosProcess: saleLines.nosProcess, companyId: sales.companyId, ownerId: sales.ownerId };
+  const cols = { id: saleLines.id, state: saleLines.state, nosComment: saleLines.nosComment, kind: saleLines.kind, productName: saleLines.productName, option: saleLines.option, quantity: saleLines.quantity, nosProcess: saleLines.nosProcess, companyId: sales.companyId, ownerId: sales.ownerId };
   const linked = await db.select(cols).from(saleLines).innerJoin(sales, eq(sales.id, saleLines.saleId)).where(eq(saleLines.nosProcess, p.process));
   if (linked.length || !p.kind || !p.nif) return linked;
   return db.select(cols).from(saleLines).innerJoin(sales, eq(sales.id, saleLines.saleId)).innerJoin(companies, eq(companies.id, sales.companyId))
@@ -74,12 +74,21 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
       return "";
     };
     for (const s of steps) (s.do === "warn" ? rep.warnings.push(`${lineText(byId.get(s.lineId)!)}: ${s.message}`) : rep.changes.push(describe(s)));
+    // 15/12/2026 (Leonardo): os comentários novos da NOS entram sempre, mesmo sem mudança de estado.
+    const comment = [p.substate, p.notes].filter(Boolean).join(" · ").slice(0, 1000);
+    const newComment = comment ? lines.filter((l) => (l.nosComment ?? "") !== comment) : [];
+    if (newComment.length) rep.changes.push(`Comentário novo da NOS: ${comment}`);
     if (!apply) continue;
 
     await db.transaction(async (tx) => {
       const now = new Date();
       // Liga as linhas ao processo (as importações seguintes já as encontram pelo número).
       await tx.update(saleLines).set({ nosProcess: p.process }).where(and(inArray(saleLines.id, lines.map((l) => l.id)), isNull(saleLines.nosProcess)));
+      if (newComment.length) {
+        await tx.update(saleLines).set({ nosComment: comment }).where(inArray(saleLines.id, newComment.map((l) => l.id)));
+        for (const companyId of new Set(newComment.map((l) => l.companyId)))
+          await tx.insert(companyNotes).values({ companyId, kind: "note", userId: user.id, text: `Comentário da NOS · processo ${p.process} (${p.stateText}): ${comment}` });
+      }
       const state = new Map(lines.map((l) => [l.id, l.state]));
       for (const s of steps) {
         if (s.do === "state") {

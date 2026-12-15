@@ -81,6 +81,15 @@ describe.skipIf(!url)("Importação de processos NOS", () => {
     await importNosProcesses(db, toPublic(adm), file2, true);
     expect(await lineOf(a)).toMatchObject({ state: "active", activatedOn: "2026-12-05" });
     expect((await pendsOf((await lineOf(a)).id))[0]!.status).toBe("resolved");
+
+    // 15 dez: comentário novo sem mudança de estado também entra (nota na ficha); repetir não duplica.
+    const file3 = await xlsx([[a, "A", "Ana", "Concluído", "Novo NIF", P("1"), "4PRO", "", "05/12/2026 09:00", "cliente pediu 2.ª via da fatura"]]);
+    const prev3 = await importNosProcesses(db, toPublic(adm), file3, false);
+    expect(prev3.processes[0]!.changes).toEqual(["Comentário novo da NOS: cliente pediu 2.ª via da fatura"]);
+    await importNosProcesses(db, toPublic(adm), file3, true);
+    const notes = (await db.execute(sql`select n.text from company_notes n join companies c on c.id = n.company_id where c.nif = ${a} and n.text like 'Comentário da NOS%'`)).rows as { text: string }[];
+    expect(notes.map((x) => x.text)).toContain(`Comentário da NOS · processo ${P("1")} (Concluído): cliente pediu 2.ª via da fatura`);
+    expect((await importNosProcesses(db, toPublic(adm), file3, false)).summary.changes).toBe(0);
   });
 
   it("outro ficheiro: recusa e diz as colunas que faltam", async () => {
