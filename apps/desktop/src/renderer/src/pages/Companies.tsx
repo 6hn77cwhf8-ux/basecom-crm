@@ -36,9 +36,11 @@ export function Companies({ me, onOpen, onImport, preset }: { me: User; onOpen: 
   // Pesquisa com uma pequena pausa enquanto se escreve.
   useEffect(() => { const t = setTimeout(() => { setF((o) => ({ ...o, q })); setPage(0); }, 250); return () => clearTimeout(t); }, [q]);
   useEffect(() => {
-    // 14/12/2026: «Novos clientes» e «Clientes atuais» mostram só empresas com carteira — a do próprio (comercial), da
-    // equipa (Chefe) ou todas (Administrador); «Empresas» mostra a base sem as carteiras dos colegas.
-    api.companies({ ...f, ...(preset && (!f.owner || f.owner === "none") ? { owner: "any" } : {}), offset: page * PAGE, limit: PAGE }).then(setData).catch((e) => setError(e.message));
+    // 14/12/2026: «Clientes atuais» mostra só empresas com carteira — a do próprio (comercial), da equipa (Chefe) ou todas
+    // (Administrador); «Empresas» mostra a base sem as carteiras dos colegas.
+    // 15/12/2026 (o Leonardo): «Novos clientes» mostra os prospects todos sem carteira (e os da própria carteira).
+    const walletOnly = preset?.accountType === "client";
+    api.companies({ ...f, ...(walletOnly && (!f.owner || f.owner === "none") ? { owner: "any" } : {}), offset: page * PAGE, limit: PAGE }).then(setData).catch((e) => setError(e.message));
   }, [f, page, reload]);
   const togglePick = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const pageIds = data?.rows.map((r) => r.id) ?? [];
