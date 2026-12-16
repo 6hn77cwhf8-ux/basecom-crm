@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { eq, inArray, sql } from "drizzle-orm";
 import { createDb } from "../db/client.js";
-import { companies, opportunities, saleLines, sales, users } from "../db/schema.js";
+import { commissionSnapshots, companies, opportunities, saleLines, sales, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { commissionsReport, cycleStatus } from "./service.js";
 
@@ -32,6 +32,7 @@ describe.skipIf(!url)("Comissões por ciclo", () => {
     await line(bia, "NN", 80); await line(bia, "XSell", 160); await line(bia, "FID", 2400);
   });
   afterAll(async () => {
+    await db.delete(commissionSnapshots).where(eq(commissionSnapshots.cycle, CYCLE));
     await db.delete(companies).where(inArray(companies.id, ids));
     await db.delete(users).where(inArray(users.id, [ana.id, bia.id, adm.id, gil.id]));
     await pool.end();
@@ -88,5 +89,21 @@ describe.skipIf(!url)("Comissões por ciclo", () => {
     expect(cycleStatus("C13/2026", new Date("2026-12-07T12:00:00Z"))).toMatchObject({ status: "estimated", start: "2026-12-07", end: "2027-01-03", payOn: "2027-03-04" });
     expect(cycleStatus("C12/2026", new Date("2026-12-07T12:00:00Z")).status).toBe("provisional");
     expect(cycleStatus("C01/2026", new Date("2026-12-07T12:00:00Z")).status).toBe("final");
+  });
+  it("16 dez: o ciclo apurado (depois de N+60) congela — linhas novas ou alteradas depois já não mudam a comissão", async () => {
+    const later = new Date(new Date(cycleStatus(CYCLE).payOn).getTime() + 5 * 86400_000);
+    const first = await commissionsReport(db, toPublic(adm), CYCLE, later);
+    expect(first.status).toBe("final");
+    expect(first.frozenAt).toBeTruthy();
+    const before = first.people.find((p) => p.userId === bia.id)!;
+    await line(bia, "NN", 900); // ativação tardia, já depois de apurado
+    const again = await commissionsReport(db, toPublic(adm), CYCLE, later);
+    expect(again.people.find((p) => p.userId === bia.id)).toMatchObject({ points: before.points, total: before.total });
+    // Antes de apurado (provisório) a mesma consulta ainda contaria a linha nova.
+    await db.delete(commissionSnapshots).where(eq(commissionSnapshots.cycle, CYCLE));
+    const prov = await commissionsReport(db, toPublic(adm), CYCLE, new Date(new Date(cycleStatus(CYCLE).payOn).getTime() - 5 * 86400_000));
+    expect(prov.status).toBe("provisional");
+    expect(prov.frozenAt).toBeNull();
+    expect(prov.people.find((p) => p.userId === bia.id)!.points).toBeGreaterThan(before.points);
   });
 });

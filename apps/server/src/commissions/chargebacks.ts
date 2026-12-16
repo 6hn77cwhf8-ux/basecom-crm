@@ -2,21 +2,15 @@ import { and, eq, sql } from "drizzle-orm";
 import { chargebackDiscount, cycleCommissions, cycleForDate, cycleFromIndex, linePoints, type CbLine, type CommissionLine, type SaleKind } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { commissionAdjustments } from "../db/schema.js";
-import { commissionPlans, cycleIndex, cycleStatus } from "./service.js";
+import { cycleIndex, cycleInput, cycleStatus } from "./service.js";
 
 /** Ao comercial, o chargeback conta a 100 % durante 12 meses a contar da venda (regras de comissões). */
 const MAX_MONTHS = 12;
 
 /** Comissão (total) e pontos de cada comercial num ciclo, com o campeão de NIFs apurado entre todos. */
-export async function cycleResults(db: Db, cycle: string) {
-  const { plan, plans, planOf } = await commissionPlans(db);
-  const r = await db.execute(sql`select l.kind, l.value, s.wallet_kind as wallet, c.nif, s.owner_id as "ownerId"
-    from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id join users u on u.id = s.owner_id
-    where l.state = 'active' and l.cycle = ${cycle} and u.active and u.role in ('sales', 'team_lead')`);
-  const by: Record<string, CommissionLine[]> = {};
-  for (const x of r.rows as { kind: SaleKind; value: string; wallet: "NC" | "FC"; nif: string | null; ownerId: string }[]) {
-    (by[x.ownerId] ??= []).push({ kind: x.kind, value: Number(x.value), wallet: x.wallet, nif: x.nif ?? undefined });
-  }
+export async function cycleResults(db: Db, cycle: string, now = new Date()) {
+  const { people, plan, plans, planOf } = await cycleInput(db, cycle, now);
+  const by = Object.fromEntries([...people].map(([id, p]) => [id, p.lines]));
   return { plan, planOf, ...cycleCommissions(by, plan, undefined, plans) };
 }
 

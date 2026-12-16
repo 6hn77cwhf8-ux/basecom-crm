@@ -1,5 +1,6 @@
-import { sql } from "drizzle-orm";
-import { cycleCommissions, cycleForDate, cycleFromIndex, CYCLES_PER_YEAR, nosRevenue, type CommissionLine, type SaleKind } from "@basecom/shared";
+import { eq, sql } from "drizzle-orm";
+import { commissionSnapshots } from "../db/schema.js";
+import { cycleCommissions, cycleForDate, cycleFromIndex, CYCLES_PER_YEAR, nosRevenue, type CommissionLine, type CommissionPlan, type SaleKind } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
@@ -37,7 +38,50 @@ export async function commissionPlans(db: Db) {
   return { plan, fieldPlan, fieldIds, plans, planOf: (id: string) => (fieldIds.has(id) ? fieldPlan : plan) };
 }
 
+/** 16/12/2026: só congelam os ciclos pagos (N+60) a partir desta data. */
+const FREEZE_FROM_PAY_DATE = "2026-12-17";
+
+type People = Map<string, { name: string; active: boolean; lines: CommissionLine[] }>;
+
 /**
+ * O que conta para as comissões de um ciclo: linhas Ativas com ativação nesse ciclo, de comerciais e Chefes de Equipa ativos.
+ * 16/12/2026: quando o ciclo passa a «apurado» (depois do pagamento N+60), fica congelado — guarda-se a fotografia
+ * (linhas e planos) e, a partir daí, usa-se sempre essa, mesmo que as linhas mudem depois (chargebacks entram como acerto).
+ */
+export async function cycleInput(db: Db, cycle: string, now = new Date()) {
+  const [snap] = await db.select().from(commissionSnapshots).where(eq(commissionSnapshots.cycle, cycle));
+  if (snap) {
+    const fieldIds = new Set(snap.fieldIds);
+    const plan = snap.plan as CommissionPlan, fieldPlan = snap.fieldPlan as CommissionPlan;
+    const people: People = new Map(Object.entries(snap.people as Record<string, { name: string; lines: CommissionLine[] }>).map(([id, p]) => [id, { name: p.name, active: true, lines: p.lines }]));
+    const plans = Object.fromEntries([...fieldIds].map((id) => [id, fieldPlan]));
+    return { people, plan, fieldPlan, fieldIds, plans, planOf: (id: string) => (fieldIds.has(id) ? fieldPlan : plan), frozenAt: snap.frozenAt };
+  }
+  const { plan, fieldPlan, fieldIds, plans, planOf } = await commissionPlans(db);
+  const r = await db.execute(sql`select l.kind, l.value, s.wallet_kind as wallet, c.nif, s.owner_id as "ownerId", u.name, u.active
+    from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id join users u on u.id = s.owner_id
+    where l.state = 'active' and l.cycle = ${cycle} and u.active and u.role in ('sales', 'team_lead')`);
+  const people: People = new Map();
+  for (const x of r.rows as { kind: SaleKind; value: string; wallet: "NC" | "FC"; nif: string | null; ownerId: string; name: string; active: boolean }[]) {
+    const p = people.get(x.ownerId) ?? { name: x.name, active: x.active, lines: [] };
+    p.lines.push({ kind: x.kind, value: Number(x.value), wallet: x.wallet, nif: x.nif ?? undefined });
+    people.set(x.ownerId, p);
+  }
+  let frozenAt: Date | null = null;
+  // Os ciclos pagos antes desta regra continuam a recalcular (ainda chegam ficheiros RUN históricos).
+  const st = cycleStatus(cycle, now);
+  if (st.status === "final" && st.payOn >= FREEZE_FROM_PAY_DATE) {
+    frozenAt = now;
+    await db.insert(commissionSnapshots).values({
+      cycle, frozenAt, plan, fieldPlan, fieldIds: [...fieldIds],
+      people: Object.fromEntries([...people].map(([id, p]) => [id, { name: p.name, lines: p.lines }])),
+    }).onConflictDoNothing();
+  }
+  return { people, plan, fieldPlan, fieldIds, plans, planOf, frozenAt };
+}
+
+/**
+ * Comissões de um ciclo (linhas Ativas com ativação nesse ciclo)./**
  * Comissões de um ciclo (linhas Ativas com ativação nesse ciclo).
  * O campeão de NIFs é apurado entre todos os comerciais; cada pessoa só vê o que lhe cabe
  * (comercial: a sua; Chefe de Equipa: a equipa; Administrador: todos). A receita NOS só vai para a gerência.
@@ -45,17 +89,7 @@ export async function commissionPlans(db: Db) {
 export async function commissionsReport(db: Db, user: PublicUser, label?: string, now = new Date()) {
   const cycle = label ?? cycleForDate(now).label;
   const info = cycleStatus(cycle, now);
-  const { plan, fieldPlan, fieldIds, plans, planOf } = await commissionPlans(db);
-  const r = await db.execute(sql`select l.kind, l.value, s.wallet_kind as wallet, c.nif, s.owner_id as "ownerId", u.name, u.active
-    from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id join users u on u.id = s.owner_id
-    where l.state = 'active' and l.cycle = ${info.cycle} and u.active and u.role in ('sales', 'team_lead')`);
-  const rows = r.rows as { kind: SaleKind; value: string; wallet: "NC" | "FC"; nif: string | null; ownerId: string; name: string; active: boolean }[];
-  const people = new Map<string, { name: string; active: boolean; lines: CommissionLine[] }>();
-  for (const x of rows) {
-    const p = people.get(x.ownerId) ?? { name: x.name, active: x.active, lines: [] };
-    p.lines.push({ kind: x.kind, value: Number(x.value), wallet: x.wallet, nif: x.nif ?? undefined });
-    people.set(x.ownerId, p);
-  }
+  const { people, plan, fieldPlan, fieldIds, plans, planOf, frozenAt } = await cycleInput(db, info.cycle, now);
   // As ex-comerciais não estão na equipa do CRM (decisão de 07/12/2026): só contam pessoas ativas.
   // 16/12/2026 (Leonardo): o Administrador mete negócios para a empresa e não recebe comissão — as vendas dele não entram
   // (nem na lista, nem no campeão de NIFs); só comerciais e Chefes de Equipa.
@@ -121,7 +155,7 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
   // 15/12/2026 (Leonardo): o plano só aparece no login de cada um — comercial e Chefe de Equipa o de telefone,
   // Gestor Comercial o do vendedor de rua; o Administrador não tem plano.
   const mine = user.role === "sales" || user.role === "team_lead" ? (fieldIds.has(user.id) ? "field" : "phone") : null;
-  return { ...info, plan, fieldPlan, myPlan: mine, champion: championVisible, people: list, discounts, showRevenue: admin, forecast };
+  return { ...info, frozenAt, plan, fieldPlan, myPlan: mine, champion: championVisible, people: list, discounts, showRevenue: admin, forecast };
 }
 
 /** Os ciclos para escolher no ecrã: do atual para trás (13). */

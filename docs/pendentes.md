@@ -277,7 +277,7 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - Cálculo e ecrã «Comissões» feitos, com os exemplos aprovados como testes.
 - Decidido: as ex-comerciais não estão na equipa do CRM, por isso não aparecem nas comissões (só contam pessoas ativas).
 - Decidido: no Campeão de NIFs, com os mesmos NIFs e a mesma RAA, ganha quem tiver mais NN.
-- Falta: ecrã em Configurações para o plano; NN 8,5× (escalão de volume); congelar o ciclo apurado; conta-corrente com acertos de chargeback (precisa dos ficheiros RUN/CB da NOS).
+- Falta: ecrã em Configurações para o plano; NN 8,5× (escalão de volume); ~~congelar o ciclo apurado~~ (feito 16/12: congela sozinho quando passa a «apurado», só para ciclos pagos a partir de 17/12/2026); conta-corrente com acertos de chargeback (precisa dos ficheiros RUN/CB da NOS).
 
 ## Perfil «Carregador de leads» (07/12/2026)
 

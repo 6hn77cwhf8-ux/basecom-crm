@@ -245,7 +245,7 @@ export function Commissions({ me }: { me: User }) {
       <ErrorText>{err}</ErrorText>
       <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 14, flexWrap: "wrap" }}>
         <Chip tone={stTone}>{stLabel}</Chip>
-        <span style={{ color: c.muted }}>{data.cycle}: {fmtDate(data.start)} a {fmtDate(data.end)} · {stHint} · pagamento a {fmtDate(data.payOn)} (N+60)</span>
+        <span style={{ color: c.muted }}>{data.cycle}: {fmtDate(data.start)} a {fmtDate(data.end)} · {data.frozenAt ? `congelada a ${fmtDate(data.frozenAt.slice(0, 10))} (o que mudar depois entra como acerto)` : stHint} · pagamento a {fmtDate(data.payOn)} (N+60)</span>
       </div>
       {!single && (
         <div style={{ display: "flex", gap: 12 }}>

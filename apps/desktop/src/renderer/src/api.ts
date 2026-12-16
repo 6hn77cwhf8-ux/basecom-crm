@@ -69,7 +69,7 @@ export type CommissionPerson = {
 };
 export type CommissionDiscount = { id: string; userId: string; nif: string; company: string | null; kind: string | null; type: string | null; originCycle: string; cycleTotal: number; cyclePoints: number; lostPoints: number; amount: number };
 export type CommissionsReport = {
-  cycle: string; start: string; end: string; payOn: string; status: "estimated" | "provisional" | "final"; champion: string | null; showRevenue: boolean; people: CommissionPerson[]; discounts?: CommissionDiscount[]; forecast?: { champion: string | null } | null;
+  cycle: string; start: string; end: string; payOn: string; status: "estimated" | "provisional" | "final"; frozenAt?: string | null; champion: string | null; showRevenue: boolean; people: CommissionPerson[]; discounts?: CommissionDiscount[]; forecast?: { champion: string | null } | null;
   plan: CommissionPlan; fieldPlan: CommissionPlan; myPlan: "phone" | "field" | null;
 };
 /** 15 dez: feedback do backoffice da NOS (importação de processos). */

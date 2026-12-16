@@ -702,6 +702,20 @@ export const nosCbLines = pgTable("nos_cb_lines", {
 }, (t) => [index("nos_cb_lines_origin_idx").on(t.nif, t.originCycle), index("nos_cb_lines_import_idx").on(t.importId)]);
 
 /**
+ * Ciclo apurado congelado (16/12/2026): quando o ciclo passa a «apurado» (depois do pagamento N+60) guardam-se as linhas
+ * que contaram e os planos desse momento. A comissão desse ciclo deixa de mudar; o que vier depois entra como acerto (chargeback).
+ */
+export const commissionSnapshots = pgTable("commission_snapshots", {
+  cycle: text("cycle").primaryKey(),
+  frozenAt: timestamp("frozen_at", { withTimezone: true }).notNull().defaultNow(),
+  /** { ownerId: { name, lines: CommissionLine[] } } */
+  people: jsonb("people").notNull(),
+  plan: jsonb("plan").notNull(),
+  fieldPlan: jsonb("field_plan").notNull(),
+  fieldIds: jsonb("field_ids").$type<string[]>().notNull(),
+});
+
+/**
  * Conta-corrente das comissões (10/12/2026): descontos de chargeback ao comercial.
  * Desconto = comissão do ciclo original × pontos perdidos ÷ pontos do ciclo; entra na comissão seguinte a receber (payCycle).
  */
