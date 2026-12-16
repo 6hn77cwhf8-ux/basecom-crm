@@ -113,7 +113,7 @@ export async function listSaleLines(db: Db, user: PublicUser, f: ListFilter = {}
   const q = f.q?.trim();
   const r = await db.execute(sql`select l.id, l.kind, l.product_name as "productName", l.option, l.quantity, l.monthly, l.previous_monthly as "previousMonthly",
       l.contract_months as "contractMonths", l.months_left as "monthsLeft", l.value, l.state, l.state_reason as "stateReason", l.activated_on as "activatedOn", l.cycle,
-      l.submitted_at as "submittedAt", l.created_at as "createdAt", s.id as "saleId", s.wallet_kind as "walletKind", s.nos_op as "nosOp", s.owner_id as "ownerId", s.services, l.product_id as "productId", u.name as owner,
+      l.submitted_at as "submittedAt", l.created_at as "createdAt", l.nos_process as "nosProcess", l.nos_site as "nosSite", l.nos_sites as "nosSites", s.id as "saleId", s.wallet_kind as "walletKind", s.nos_op as "nosOp", s.owner_id as "ownerId", s.services, l.product_id as "productId", u.name as owner,
       c.id as "companyId", c.name as company, c.nif,
       (select count(*)::int from pendencies p where p.line_id = l.id and p.status = 'open') as "openPendencies"
     from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id join users u on u.id = s.owner_id

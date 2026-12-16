@@ -12,10 +12,10 @@ import { importNosProcesses } from "./nos-import.js";
 const url = process.env.DATABASE_URL;
 const H = ["NIF Cliente", "Nome Cliente", "Comercial", "Estado Processo", "Tipo Movimento", "Nº Processo", "Tarifário", "Subestado", "Concluído em", "Observações"];
 
-async function xlsx(rows: unknown[][]) {
+async function xlsx(rows: unknown[][], head = H) {
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet("Sheet1");
-  ws.addRow(H);
+  ws.addRow(head);
   rows.forEach((r) => ws.addRow(r));
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
@@ -49,6 +49,35 @@ describe.skipIf(!url)("Importação de processos NOS", () => {
     await db.execute(sql`delete from audit_log where user_id in ${[ana.id, adm.id]}`);
     await db.delete(users).where(inArray(users.id, [ana.id, adm.id]));
     await pool.end();
+  });
+
+  it("16 dez: processo com 2 moradas — a linha divide-se em partes iguais e cada morada ativa no seu ciclo", async () => {
+    const a = await soldLine();
+    const P = `P${tag}M`;
+    const HM = [...H, "Estado Negócio"];
+    const linesOf = async () => (await db.execute(sql`select l.state, l.monthly::float as monthly, l.value::float as value, l.cycle, l.activated_on::text as "activatedOn", l.nos_site as site, l.nos_sites as sites, l.nos_process as process
+      from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id where c.nif = ${a} order by l.nos_site`)).rows as { state: string; monthly: number; value: number; cycle: string | null; activatedOn: string | null; site: number; sites: number; process: string }[];
+    const value = (await linesOf())[0]!.value;
+    const f1 = await xlsx([
+      [a, "A", "Ana", "Em Curso", "Novo NIF", P, "4PRO", "", "04/12/2026 10:00", "morada 1", "concluido"],
+      [a, "A", "Ana", "Em Curso", "Novo NIF", P, "4PRO", "Em Agendamento", null, "morada 2", "em_curso"],
+    ], HM);
+    const prev = await importNosProcesses(db, toPublic(adm), f1, false);
+    expect(prev.processes[0]!.changes.join(" | ")).toMatch(/dividida em 2 moradas/);
+    expect((await linesOf())).toHaveLength(1); // a pré-visualização não grava
+    await importNosProcesses(db, toPublic(adm), f1, true);
+    const ls = await linesOf();
+    expect(ls.map((l) => [l.site, l.sites, l.state, l.monthly, l.cycle, l.process])).toEqual([[1, 2, "active", 50, "C12/2026", P], [2, 2, "activating", 50, null, P]]);
+    expect(ls[0]!.value + ls[1]!.value).toBeCloseTo(value, 2);
+    // Mesma importação outra vez: nada muda.
+    expect((await importNosProcesses(db, toPublic(adm), f1, false)).summary.changes).toBe(0);
+    // A 2.ª morada conclui no ciclo seguinte: essa parte conta no C13.
+    const f2 = await xlsx([
+      [a, "A", "Ana", "Concluído", "Novo NIF", P, "4PRO", "", "04/12/2026 10:00", "morada 1", "concluido"],
+      [a, "A", "Ana", "Concluído", "Novo NIF", P, "4PRO", "", "10/12/2026 15:00", "morada 2", "concluido"],
+    ], HM);
+    await importNosProcesses(db, toPublic(adm), f2, true);
+    expect((await linesOf()).map((l) => [l.site, l.state, l.activatedOn, l.cycle])).toEqual([[1, "active", "2026-12-04", "C12/2026"], [2, "active", "2026-12-10", "C13/2026"]]);
   });
 
   it("pré-visualiza sem mexer; grava; Pendente abre pendência que fecha quando conclui; Cancelado não cancela", async () => {

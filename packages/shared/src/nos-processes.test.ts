@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nosDate, parseNosProcesses, planNosProcess, type NosProcess, type PlanLine } from "./nos-processes.js";
+import { nosDate, nosSiteProcess, parseNosProcesses, planNosProcess, splitEqually, type NosProcess, type PlanLine } from "./nos-processes.js";
 
 // Dados inventados, com as mesmas colunas do export da NOS.
 const H = ["NIF Cliente", "Nome Cliente", "Comercial", "Estado Processo", "Tipo Movimento", "Nº Processo", "Tarifário", "Subestado", "Concluído em", "Observações"];
@@ -15,6 +15,28 @@ describe("leitura do ficheiro de processos", () => {
     expect(processes).toHaveLength(2);
     expect(processes[0]).toMatchObject({ process: "P100", state: "concluded", kind: "NN", concludedOn: "2026-06-18", tariffs: ["4PRO", "PASSE DESPORTO"] });
     expect(processes[1]).toMatchObject({ state: "pending", kind: "Upsell", concludedOn: null });
+  });
+  it("16 dez: processo com 2 moradas (portal «0/2»): uma morada por linha, cada uma com o seu estado e conclusão", () => {
+    const H3 = [...H, "Estado Negócio"];
+    const { processes } = parseNosProcesses(H3, [
+      ["509999999", "Empresa Exemplo", "Ana Teste", "Em Curso", "Up Selling", "P300", "4PRO", "", "03/12/2026 10:00", "morada A", "concluido"],
+      ["509999999", "Empresa Exemplo", "Ana Teste", "Em Curso", "Up Selling", "P300", "4PRO", "Em Agendamento", null, "morada B", "em_curso"],
+    ]);
+    expect(processes).toHaveLength(1);
+    expect(processes[0]!.sites).toEqual([
+      { state: "concluded", stateText: "concluido", concludedOn: "2026-12-03", substate: "", notes: "morada A", tariff: "4PRO" },
+      { state: "in_progress", stateText: "em_curso", concludedOn: null, substate: "Em Agendamento", notes: "morada B", tariff: "4PRO" },
+    ]);
+    const s2 = nosSiteProcess(processes[0]!, processes[0]!.sites[1]!);
+    expect(s2).toMatchObject({ process: "P300", kind: "Upsell", state: "in_progress", concludedOn: null, substate: "Em Agendamento" });
+    // Sem a coluna «Estado Negócio» não há moradas.
+    expect(parseNosProcesses(H, [["509999999", "E", "A", "Concluído", "Novo NIF", "P1", "4PRO", "", null, ""]]).processes[0]!.sites).toEqual([]);
+    expect(parseNosProcesses(H3, [["5", "E", "A", "Concluído", "Novo NIF", "P1", "4PRO", "", null, "", "anulado"]]).processes[0]!.sites[0]!.state).toBe("cancelled");
+  });
+  it("16 dez: o valor divide-se em partes iguais pelas moradas (o cêntimo que sobra vai para a última)", () => {
+    expect(splitEqually(100, 2)).toEqual([50, 50]);
+    expect(splitEqually(50.55, 2)).toEqual([25.27, 25.28]);
+    expect(splitEqually(10, 3)).toEqual([3.33, 3.33, 3.34]);
   });
   it("outro ficheiro: diz as colunas que faltam", () => {
     expect(parseNosProcesses(["NIF", "Nome"], []).missing).toContain("Nº Processo");

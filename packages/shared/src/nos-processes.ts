@@ -17,7 +17,7 @@ export interface NosProcessRules {
 }
 
 export const DEFAULT_NOS_PROCESS_RULES: NosProcessRules = {
-  states: { "Concluído": "concluded", "Em Curso": "in_progress", "Pendente": "pending", "Cancelado": "cancelled" },
+  states: { "Concluído": "concluded", "Em Curso": "in_progress", "Pendente": "pending", "Cancelado": "cancelled", "Anulado": "cancelled" },
   kinds: { "Novo NIF": "NN", "Cross Selling": "XSell", "Up Selling": "Upsell", "Fidelizada": "FID" },
 };
 
@@ -36,6 +36,23 @@ export const NOS_PROCESS_ALIASES: Partial<Record<keyof typeof NOS_PROCESS_COLUMN
   notes: ["Observações (negócio)"], createdOn: ["Criado em"], processNotes: ["Notas (processo)"],
 };
 
+/**
+ * 16/12/2026 (Leonardo): um processo com várias moradas (no portal «0/2») vem numa linha por morada (negócio),
+ * cada uma com o seu «Estado Negócio» e «Concluído em». O valor da venda divide-se em partes iguais pelas moradas
+ * e cada parte conta no ciclo em que a sua morada é concluída (por vezes sai partido em ciclos).
+ */
+export const NOS_SITE_STATE_COLUMN = "Estado Negócio";
+
+/** Uma morada (negócio) de um processo. */
+export interface NosSite {
+  state: NosProcessState | null;
+  stateText: string;
+  concludedOn: string | null;
+  substate: string;
+  notes: string;
+  tariff: string;
+}
+
 export interface NosProcess {
   process: string;
   nif: string;
@@ -51,9 +68,11 @@ export interface NosProcess {
   /** AAAA-MM-DD, a partir de «Concluído em». */
   concludedOn: string | null;
   tariffs: string[];
+  /** Moradas (uma por linha do ficheiro), só quando o ficheiro traz «Estado Negócio». */
+  sites: NosSite[];
 }
 
-const norm = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").trim().toLowerCase();
+const norm = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/_/g, " ").trim().toLowerCase();
 const text = (v: unknown) => (v == null ? "" : v instanceof Date ? v.toISOString() : String(v)).trim();
 
 /** «18/06/2026 12:47», «18-06-2026» ou data do Excel → «2026-06-18». */
@@ -75,13 +94,23 @@ export function parseNosProcesses(headers: string[], rows: unknown[][], rules: N
   const get = (r: unknown[], k: keyof typeof cols) => (idx[k] >= 0 ? text(r[idx[k]]) : "");
   const stateOf = (t: string) => Object.entries(rules.states).find(([k]) => norm(k) === norm(t))?.[1] ?? null;
   const kindOf = (t: string) => Object.entries(rules.kinds).find(([k]) => norm(k) === norm(t))?.[1] ?? null;
+  const siteIdx = headers.findIndex((x) => norm(x) === norm(NOS_SITE_STATE_COLUMN));
+  const site = (r: unknown[]): NosSite => {
+    const stateText = text(r[siteIdx]);
+    return { state: stateOf(stateText), stateText, concludedOn: idx.concludedAt >= 0 ? nosDate(r[idx.concludedAt]) : null,
+      substate: get(r, "substate"), notes: [get(r, "notes"), get(r, "processNotes")].filter(Boolean).join(" · "), tariff: get(r, "tariff") };
+  };
   const byProcess = new Map<string, NosProcess>();
   for (const r of rows) {
     const process = get(r, "process");
     if (!process) continue;
     const tariff = get(r, "tariff");
     const found = byProcess.get(process);
-    if (found) { if (tariff && !found.tariffs.includes(tariff)) found.tariffs.push(tariff); continue; }
+    if (found) {
+      if (tariff && !found.tariffs.includes(tariff)) found.tariffs.push(tariff);
+      if (siteIdx >= 0) found.sites.push(site(r));
+      continue;
+    }
     const stateText = get(r, "state");
     const kindText = get(r, "kind");
     byProcess.set(process, {
@@ -90,9 +119,22 @@ export function parseNosProcesses(headers: string[], rows: unknown[][], rules: N
       substate: get(r, "substate"), notes: [get(r, "notes"), get(r, "processNotes")].filter(Boolean).join(" · "),
       concludedOn: idx.concludedAt >= 0 ? nosDate(r[idx.concludedAt]) : null,
       tariffs: tariff ? [tariff] : [],
+      sites: siteIdx >= 0 ? [site(r)] : [],
     });
   }
   return { processes: [...byProcess.values()], missing };
+}
+
+/** O processo visto só por uma morada (estado, conclusão e comentário dessa morada). */
+export function nosSiteProcess(p: NosProcess, s: NosSite): NosProcess {
+  return { ...p, state: s.state, stateText: s.stateText, concludedOn: s.concludedOn, substate: s.substate || p.substate, notes: s.notes || p.notes, sites: [] };
+}
+
+/** Divide um valor em n partes iguais ao cêntimo; o resto (cêntimos) vai para a última. */
+export function splitEqually(total: number, n: number): number[] {
+  const cents = Math.round(total * 100);
+  const part = Math.floor(cents / n);
+  return Array.from({ length: n }, (_, i) => (i === n - 1 ? cents - part * (n - 1) : part) / 100);
 }
 
 /** Uma linha de venda do CRM ligada ao processo, com as pendências abertas. */

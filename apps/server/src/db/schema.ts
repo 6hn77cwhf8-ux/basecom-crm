@@ -541,6 +541,9 @@ export const saleLines = pgTable("sale_lines", {
   nosProcess: text("nos_process"),
   /** 15/12/2026: último comentário da NOS (subestado + observações) já registado na ficha. */
   nosComment: text("nos_comment"),
+  /** 16/12/2026: processo com várias moradas — esta linha é a morada nosSite de nosSites (valor dividido em partes iguais). */
+  nosSite: integer("nos_site"),
+  nosSites: integer("nos_sites"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("sale_lines_sale_idx").on(t.saleId), index("sale_lines_state_idx").on(t.state), index("sale_lines_nos_process_idx").on(t.nosProcess)]);

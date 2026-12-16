@@ -1,5 +1,5 @@
 import { and, eq, inArray, isNull } from "drizzle-orm";
-import { atLisbon, cycleForDate, DEFAULT_PENDENCY_TYPES, nosInstallSlot, LINE_STATE_LABEL, lisbonDay, parseNosProcesses, pendencyDueDate, planNosProcess, type LineState, type NosProcess, type PlanLine, type PlanStep } from "@basecom/shared";
+import { atLisbon, cycleForDate, DEFAULT_PENDENCY_TYPES, nosInstallSlot, nosSiteProcess, splitEqually, LINE_STATE_LABEL, lisbonDay, parseNosProcesses, pendencyDueDate, planNosProcess, type LineState, type NosProcess, type PlanLine, type PlanStep } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { auditLog, backofficeFeedback, companies, pendencies, tasks, saleLineEvents, saleLines, sales } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
@@ -27,7 +27,7 @@ const pt = (d: string) => d.split("-").reverse().join("/");
  * senão, as linhas por ativar da empresa (pelo NIF), do mesmo tipo e ainda sem processo.
  */
 async function linesFor(db: Db, p: NosProcess) {
-  const cols = { id: saleLines.id, state: saleLines.state, nosComment: saleLines.nosComment, kind: saleLines.kind, productName: saleLines.productName, option: saleLines.option, quantity: saleLines.quantity, nosProcess: saleLines.nosProcess, companyId: sales.companyId, ownerId: sales.ownerId };
+  const cols = { id: saleLines.id, state: saleLines.state, nosComment: saleLines.nosComment, nosSite: saleLines.nosSite, nosSites: saleLines.nosSites, kind: saleLines.kind, productName: saleLines.productName, option: saleLines.option, quantity: saleLines.quantity, nosProcess: saleLines.nosProcess, companyId: sales.companyId, ownerId: sales.ownerId };
   const linked = await db.select(cols).from(saleLines).innerJoin(sales, eq(sales.id, saleLines.saleId)).where(eq(saleLines.nosProcess, p.process));
   if (linked.length || !p.kind || !p.nif) return linked;
   return db.select(cols).from(saleLines).innerJoin(sales, eq(sales.id, saleLines.saleId)).innerJoin(companies, eq(companies.id, sales.companyId))
@@ -58,13 +58,41 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
     if (!lines.length) { rep.status = "ignored"; continue; }
     const open = await db.select({ id: pendencies.id, lineId: pendencies.lineId, typeId: pendencies.typeId, detail: pendencies.detail }).from(pendencies)
       .where(and(inArray(pendencies.lineId, lines.map((l) => l.id)), eq(pendencies.status, "open")));
-    const plan: PlanLine[] = lines.map((l) => ({
-      id: l.id, state: l.state as LineState,
-      openNos: open.filter((o) => o.lineId === l.id && o.typeId.startsWith("nos_")),
-      openOther: open.filter((o) => o.lineId === l.id && !o.typeId.startsWith("nos_")).length,
-    }));
-    const steps = planNosProcess(p, plan);
-    const byId = new Map(lines.map((l) => [l.id, l]));
+    const planOf = (id: string, state: string): PlanLine => ({
+      id, state: state as LineState,
+      openNos: open.filter((o) => o.lineId === id && o.typeId.startsWith("nos_")),
+      openOther: open.filter((o) => o.lineId === id && !o.typeId.startsWith("nos_")).length,
+    });
+    type L = (typeof lines)[number];
+    const byId = new Map<string, L>(lines.map((l) => [l.id, l]));
+    // 16/12/2026 (Leonardo): processo com várias moradas — uma linha do CRM por morada, valor em partes iguais,
+    // cada parte ativa na data da sua morada. No ecrã continua a ser uma linha, com o contador (0/2, 1/2, 2/2).
+    let units: { lineId: string; proc: NosProcess }[] = lines.map((l) => ({ lineId: l.id, proc: p }));
+    let split: { line: L; n: number } | null = null;
+    let assign: { lineId: string; site: number; n: number }[] = [];
+    const n = p.sites.length;
+    if (n > 1) {
+      const site = (i: number) => nosSiteProcess(p, p.sites[i]!);
+      const mark = (l: L, i: number): L => ({ ...l, productName: `${l.productName} (morada ${i + 1}/${n})` });
+      const done = lines.filter((l) => l.nosSites === n && l.nosSite && l.nosSite <= n);
+      if (done.length) {
+        units = done.map((l) => ({ lineId: l.id, proc: site(l.nosSite! - 1) }));
+        for (const l of done) byId.set(l.id, mark(l, l.nosSite! - 1));
+      } else if (lines.length === 1 && (lines[0]!.state === "sold" || lines[0]!.state === "activating")) {
+        const l = lines[0]!;
+        split = { line: l, n };
+        units = p.sites.map((_, i) => ({ lineId: i === 0 ? l.id : `${l.id}#${i + 1}`, proc: site(i) }));
+        for (let i = 0; i < n; i++) byId.set(i === 0 ? l.id : `${l.id}#${i + 1}`, { ...mark(l, i), id: i === 0 ? l.id : `${l.id}#${i + 1}` });
+        rep.changes.push(`${lineText(l)} (${l.kind}): dividida em ${n} moradas, com o valor em partes iguais`);
+      } else if (lines.length === n && lines.every((l) => !l.nosSite)) {
+        assign = lines.map((l, i) => ({ lineId: l.id, site: i + 1, n }));
+        units = lines.map((l, i) => ({ lineId: l.id, proc: site(i) }));
+        lines.forEach((l, i) => byId.set(l.id, mark(l, i)));
+      } else {
+        rep.warnings.push(`O processo tem ${n} moradas, mas as linhas do CRM não se dividem sozinhas: veja à mão.`);
+      }
+    }
+    const steps = units.flatMap((u) => planNosProcess(u.proc, [planOf(u.lineId, byId.get(u.lineId)!.state)]));
     const pendLine = new Map(open.map((o) => [o.id, byId.get(o.lineId)!]));
     const describe = (s: PlanStep) => {
       if (s.do === "state") { const l = byId.get(s.lineId)!; return `${lineText(l)} (${l.kind}): → ${LINE_STATE_LABEL[s.to]}${s.activatedOn ? ` a ${pt(s.activatedOn)}` : ""}`; }
@@ -92,6 +120,25 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
       const now = new Date();
       // Liga as linhas ao processo (as importações seguintes já as encontram pelo número).
       await tx.update(saleLines).set({ nosProcess: p.process }).where(and(inArray(saleLines.id, lines.map((l) => l.id)), isNull(saleLines.nosProcess)));
+      // Moradas: divide a linha (valor em partes iguais) ou marca a morada de cada linha.
+      const idMap = new Map<string, string>();
+      if (split) {
+        const [full] = await tx.select().from(saleLines).where(eq(saleLines.id, split.line.id));
+        const parts = (v: string | null) => (v == null ? null : splitEqually(Number(v), split!.n).map(String));
+        const monthly = parts(full!.monthly)!, value = parts(full!.value)!, prev = parts(full!.previousMonthly);
+        await tx.update(saleLines).set({ monthly: monthly[0]!, value: value[0]!, previousMonthly: prev?.[0] ?? null, nosSite: 1, nosSites: split.n, updatedAt: now }).where(eq(saleLines.id, full!.id));
+        const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = full!;
+        for (let i = 2; i <= split.n; i++) {
+          const [nl] = await tx.insert(saleLines).values({ ...rest, nosProcess: p.process, nosComment: comment || rest.nosComment, monthly: monthly[i - 1]!, value: value[i - 1]!, previousMonthly: prev?.[i - 1] ?? null, nosSite: i, nosSites: split.n }).returning({ id: saleLines.id });
+          idMap.set(`${full!.id}#${i}`, nl!.id);
+        }
+        for (const id of [full!.id, ...idMap.values()]) {
+          await tx.insert(saleLineEvents).values({ lineId: id, fromState: full!.state, toState: full!.state, note: `Processo ${p.process} com ${split.n} moradas: linha dividida, valor em partes iguais`, userId: user.id });
+          await tx.insert(backofficeFeedback).values({ lineId: id, companyId: split.line.companyId, process: p.process, kind: "comment", userId: user.id, text: `Processo com ${split.n} moradas: cada morada ativa na sua data (valor em partes iguais).` });
+        }
+      }
+      for (const a of assign) await tx.update(saleLines).set({ nosSite: a.site, nosSites: a.n }).where(eq(saleLines.id, a.lineId));
+      const rid = (id: string) => idMap.get(id) ?? id;
       if (newComment.length) {
         await tx.update(saleLines).set({ nosComment: comment }).where(inArray(saleLines.id, newComment.map((l) => l.id)));
         for (const l of newComment)
@@ -102,7 +149,7 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
         else await tx.insert(tasks).values({ companyId: slotLine!.companyId, type: "Instalação NOS", assignedTo: slotLine!.ownerId, dueAt: slotAt!, description: slotText, origin: "nos_install", createdBy: user.id });
         await tx.insert(backofficeFeedback).values({ lineId: slotLine!.id, companyId: slotLine!.companyId, process: p.process, kind: "comment", userId: user.id, text: `${oldSlot ? "Instalação reagendada" : "Instalação agendada"} na Agenda: ${slotText.split(" · ")[0]!.replace("Instalação NOS ", "")}` });
       }
-      const state = new Map(lines.map((l) => [l.id, l.state]));
+      const state = new Map([...byId.values()].map((l) => [l.id, l.state]));
       for (const s of steps) {
         if (s.do === "state") {
           const l = byId.get(s.lineId)!;
@@ -112,15 +159,15 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
             state: s.to, updatedAt: now,
             ...(s.to === "activating" ? { submittedAt: now } : {}),
             ...(s.to === "active" ? { activatedOn: s.activatedOn!, cycle: cycleForDate(new Date(`${s.activatedOn}T12:00:00Z`)).label } : {}),
-          }).where(eq(saleLines.id, l.id));
+          }).where(eq(saleLines.id, rid(l.id)));
           state.set(l.id, s.to);
-          await tx.insert(saleLineEvents).values({ lineId: l.id, fromState: from, toState: s.to, note: `Importação NOS · processo ${p.process}`, userId: user.id });
-          await tx.insert(backofficeFeedback).values({ lineId: l.id, companyId: l.companyId, process: p.process, kind: "state", userId: user.id, text: `${LINE_STATE_LABEL[from as LineState]} → ${LINE_STATE_LABEL[s.to]}${s.activatedOn ? ` a ${pt(s.activatedOn)}` : ""}` });
+          await tx.insert(saleLineEvents).values({ lineId: rid(l.id), fromState: from, toState: s.to, note: `Importação NOS · processo ${p.process}`, userId: user.id });
+          await tx.insert(backofficeFeedback).values({ lineId: rid(l.id), companyId: l.companyId, process: p.process, kind: "state", userId: user.id, text: `${LINE_STATE_LABEL[from as LineState]} → ${LINE_STATE_LABEL[s.to]}${s.activatedOn ? ` a ${pt(s.activatedOn)}` : ""}` });
         } else if (s.do === "openPendency") {
           const l = byId.get(s.lineId)!;
           const type = cfg.pendencyTypes.find((t) => t.id === s.typeId) ?? DEFAULT_PENDENCY_TYPES.find((t) => t.id === s.typeId)!;
-          await tx.insert(pendencies).values({ lineId: l.id, companyId: l.companyId, ownerId: l.ownerId, typeId: type.id, typeLabel: type.label, detail: s.detail, openedOn: today, dueOn: pendencyDueDate(type, today, cfg.exteriors, undefined, holidays), createdBy: user.id });
-          await tx.insert(backofficeFeedback).values({ lineId: l.id, companyId: l.companyId, process: p.process, kind: "pendency_open", userId: user.id, text: `Pendência aberta: ${type.label} · ${s.detail}` });
+          await tx.insert(pendencies).values({ lineId: rid(l.id), companyId: l.companyId, ownerId: l.ownerId, typeId: type.id, typeLabel: type.label, detail: s.detail, openedOn: today, dueOn: pendencyDueDate(type, today, cfg.exteriors, undefined, holidays), createdBy: user.id });
+          await tx.insert(backofficeFeedback).values({ lineId: rid(l.id), companyId: l.companyId, process: p.process, kind: "pendency_open", userId: user.id, text: `Pendência aberta: ${type.label} · ${s.detail}` });
         } else if (s.do === "updatePendency") {
           await tx.update(pendencies).set({ detail: s.detail }).where(eq(pendencies.id, s.pendencyId));
         } else if (s.do === "resolvePendency") {

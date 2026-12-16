@@ -270,14 +270,22 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
               const sum = (f: (x: SaleLineRow) => string) => ls.reduce((a, x) => a + Number(f(x)), 0);
               const states = [...new Set(ls.map((x) => x.state))];
               const pend = ls.reduce((a, x) => a + x.openPendencies, 0);
+              // 16/12/2026: processos com várias moradas — uma linha no ecrã com o contador (como no portal da NOS).
+              const procs = [...new Set(ls.filter((x) => (x.nosSites ?? 0) > 1).map((x) => x.nosProcess!))];
+              const sites = procs.map((pr) => { const all2 = all.filter((x) => x.nosProcess === pr && (x.nosSites ?? 0) > 1); return { n: all2[0]!.nosSites!, done: all2.filter((x) => x.state === "active").length }; });
+              const kinds = [...new Map(ls.map((x) => [`${x.kind}${x.walletKind}`, x])).values()];
+              const cycles = [...new Map(ls.filter((x) => x.cycle).map((x) => [`${x.cycle}${x.activatedOn}`, x])).values()];
               return (
               <tr key={key}>
                 <td style={{ ...td, minWidth: 190 }}><button style={{ ...btnLink, color: c.ink, fontWeight: 700, textAlign: "left" }} onClick={() => onOpenCompany(l.companyId)}>{nameCase(l.company)}</button><div style={{ fontSize: 12, color: c.muted }}>{l.nif}{l.nosOp ? ` · OP ${l.nosOp}` : ""}</div></td>
-                <td style={{ ...td, minWidth: 170 }}>{lineLabel(l)}<div style={{ fontSize: 12, color: c.muted }}>{l.contractMonths} meses{ls.map((x) => (x.previousMonthly ? ` · ${joined ? `${x.kind} ` : ""}antes ${fmtEur(x.previousMonthly)}` : "")).join("")}{ls.map((x) => (x.monthsLeft != null ? ` · faltavam ${x.monthsLeft} meses` : "")).join("")}{many && !joined ? " · linha separada" : ""}</div></td>
-                <td style={td}><span style={{ display: "inline-flex", gap: 4, flexWrap: "wrap" }}>{ls.map((x) => <Chip key={x.id}>{x.kind}{x.walletKind === "FC" ? " · FC" : ""}</Chip>)}</span></td>
+                <td style={{ ...td, minWidth: 170 }}>{lineLabel(l)}<div style={{ fontSize: 12, color: c.muted }}>{l.contractMonths} meses{ls.map((x) => (x.previousMonthly ? ` · ${joined ? `${x.kind} ` : ""}antes ${fmtEur(x.previousMonthly)}` : "")).join("")}{ls.map((x) => (x.monthsLeft != null ? ` · faltavam ${x.monthsLeft} meses` : "")).join("")}{many && !joined ? ((l.nosSites ?? 0) > 1 ? ` · morada ${l.nosSite}/${l.nosSites}` : " · linha separada") : ""}</div>
+                  {joined && sites.map((st, i) => <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }} title="Moradas concluídas na NOS">
+                    <span style={{ width: 70, height: 6, borderRadius: 3, background: c.selected, overflow: "hidden" }}><span style={{ display: "block", height: 6, width: `${(st.done / st.n) * 100}%`, background: c.ok }} /></span>
+                    <b style={{ fontSize: 12 }}>{st.done}/{st.n}</b><span style={{ fontSize: 12, color: c.muted }}>moradas</span></div>)}</td>
+                <td style={td}><span style={{ display: "inline-flex", gap: 4, flexWrap: "wrap" }}>{kinds.map((x) => <Chip key={x.id}>{x.kind}{x.walletKind === "FC" ? " · FC" : ""}</Chip>)}</span></td>
                 <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{fmtEur(sum((x) => x.monthly))}{joined && <div style={{ fontSize: 12, color: c.muted }}>{ls.map((x) => fmtEur(x.monthly)).join(" + ")}</div>}</td>
                 <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 700, whiteSpace: "nowrap" }}>{fmtEur(sum((x) => x.value))}</td>
-                <td style={td}>{states.map((st) => <div key={st}><Chip tone={STATE_TONE[st]}>{STATE_LABEL[st]}{states.length > 1 ? ` · ${ls.filter((x) => x.state === st).map((x) => x.kind).join(", ")}` : ""}</Chip></div>)}{pend > 0 && <div style={{ fontSize: 12, color: c.warn, fontWeight: 700 }}>{pend} pendência{pend > 1 ? "s" : ""}</div>}{[...new Set(ls.map((x) => x.stateReason).filter(Boolean))].map((r) => <div key={r} style={{ fontSize: 12, color: c.muted }}>{r}</div>)}{l.cycle && <div style={{ fontSize: 12, color: c.muted, whiteSpace: "nowrap" }}>{l.cycle} · {fmtDate(l.activatedOn!)}</div>}</td>
+                <td style={td}>{states.map((st) => <div key={st}><Chip tone={STATE_TONE[st]}>{STATE_LABEL[st]}{states.length > 1 ? ` · ${ls.filter((x) => x.state === st).map((x) => ((x.nosSites ?? 0) > 1 ? `${x.kind} morada ${x.nosSite}` : x.kind)).join(", ")}` : ""}</Chip></div>)}{pend > 0 && <div style={{ fontSize: 12, color: c.warn, fontWeight: 700 }}>{pend} pendência{pend > 1 ? "s" : ""}</div>}{[...new Set(ls.map((x) => x.stateReason).filter(Boolean))].map((r) => <div key={r} style={{ fontSize: 12, color: c.muted }}>{r}</div>)}{cycles.map((x) => <div key={x.id} style={{ fontSize: 12, color: c.muted, whiteSpace: "nowrap" }}>{x.cycle} · {fmtDate(x.activatedOn!)}</div>)}</td>
                 <td style={{ ...td, whiteSpace: "nowrap" }}>{l.owner}</td>
                 <td style={{ ...td, whiteSpace: "nowrap", textAlign: "right", paddingRight: 18 }}><RowActions items={actions(ls, joined, many)} /></td>
               </tr>

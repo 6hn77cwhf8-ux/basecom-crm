@@ -56,8 +56,9 @@ describe.skipIf(!url)("Carregador de leads · Carregar Excel", () => {
     const wb = new ExcelJS.Workbook();
     const ws = wb.addWorksheet("NN"); ws.addRow(HEAD);
     ws.addRow([n(1), "Nome Novo Que Não Entra", "Prospeto", 50, "912000001", "", "Sr. A"]);
-    ws.addRow([n(2), "Lead Nova Um", "Prospeto", 80, "912000002", "", "Sr. B"]);
-    ws.addRow([n(3), "Lead Nova Dois", "Cliente", 90, "912000003", seller, "Sra. C"]);
+    // Sem telefone no ficheiro: assim não entram no Ligar dos outros testes que correm ao mesmo tempo (ver abaixo).
+    ws.addRow([n(2), "Lead Nova Um", "Prospeto", 80, "", "", "Sr. B"]);
+    ws.addRow([n(3), "Lead Nova Dois", "Cliente", 90, "", seller, "Sra. C"]);
     ws.addRow(["", "Sem NIF", "Prospeto", 10, "912000004", "", ""]);
     const data = Buffer.from(await wb.xlsx.writeBuffer());
     const r = await app.inject({ method: "POST", url: "/imports/leads", headers: { ...auth, "content-type": "application/octet-stream", "x-file-name": "leads.xlsx" }, payload: data });
@@ -72,17 +73,19 @@ describe.skipIf(!url)("Carregador de leads · Carregar Excel", () => {
     expect(by[n(3)]!.ownerId).toBeNull();
     expect(sellerId).toBeTruthy();
     // 16/12/2026: entram logo no Ligar, na fila prioritária «Leads novos» (a existente não).
-    const q = await db.execute(sql`select c.nif, e.status from campaign_entries e join campaigns k on k.id = e.campaign_id join companies c on c.id = e.company_id
-      where k.filters->>'system' = 'leads' and c.nif in (${n(1)}, ${n(2)}, ${n(3)})`);
-    // Sai já da fila para não interferir com os testes do Ligar que correm em paralelo.
-    await db.execute(sql`update campaign_entries set status = 'removed' where company_id in (select id from companies where nif in (${n(2)}, ${n(3)}))`);
-    expect((q.rows as { nif: string; status: string }[]).map((x) => `${x.nif}:${x.status}`).sort()).toEqual([`${n(2)}:pending`, `${n(3)}:pending`]);
-    // Cada empresa entra uma só vez: voltar a correr não duplica.
+    // Verificado numa transação que se desfaz no fim: os testes do Ligar, que correm ao mesmo tempo, nunca as veem.
     const { enqueueLeads } = await import("../dialer/service.js");
-    await enqueueLeads(db);
-    const again = await db.execute(sql`select count(*)::int as k from campaign_entries e join companies c on c.id = e.company_id join campaigns k on k.id = e.campaign_id
-      where k.filters->>'system' = 'leads' and c.nif in (${n(2)}, ${n(3)})`);
-    expect((again.rows[0] as { k: number }).k).toBe(2);
+    await db.transaction(async (tx) => {
+      const t = tx as unknown as typeof db;
+      await t.execute(sql`insert into company_contacts (company_id, kind, value) select id, 'phone', '91200000' || right(nif, 1) from companies where nif in (${n(2)}, ${n(3)})`);
+      expect(await enqueueLeads(t)).toBeGreaterThanOrEqual(2);
+      const q = await t.execute(sql`select c.nif, e.status from campaign_entries e join campaigns k on k.id = e.campaign_id join companies c on c.id = e.company_id
+        where k.filters->>'system' = 'leads' and c.nif in (${n(1)}, ${n(2)}, ${n(3)})`);
+      expect((q.rows as { nif: string; status: string }[]).map((x) => `${x.nif}:${x.status}`).sort()).toEqual([`${n(2)}:pending`, `${n(3)}:pending`]);
+      // Cada empresa entra uma só vez: voltar a correr não duplica.
+      expect(await enqueueLeads(t)).toBe(0);
+      tx.rollback();
+    }).catch((e) => { if (!/rollback/i.test(String(e?.message ?? e))) throw e; });
     // O resto da importação continua só para o Administrador.
     expect((await app.inject({ method: "GET", url: "/imports", headers: auth })).statusCode).toBe(403);
   });
