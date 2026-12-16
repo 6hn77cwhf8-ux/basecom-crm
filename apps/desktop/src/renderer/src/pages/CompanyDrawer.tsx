@@ -1,7 +1,7 @@
-import { OpField, opValid } from "./ClientWork";
+import { OpField, opValid, SaleTypesPicker, typesToNumbers, type TypesDraft } from "./ClientWork";
 import { CompanySales } from "./Sales";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { formatPhone, orderPhones } from "@basecom/shared";
+import { formatPhone, orderPhones, saleTypesError } from "@basecom/shared";
 import { api, type CompanyDetail, type Contact, type User } from "../api";
 import { btn, btnDark, btnLink, c, card, Chip, ContactAction, CopyButton, ErrorText, euroTyping, parseEuroText, fmtDate, foundedAgo, fmtDateTime, fmtEur, input, nameCase, RowMenu, sectionLabel, segItem, segWrap } from "../ui";
 import { StatusChips } from "./Companies";
@@ -138,7 +138,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
             {dialog === "lead" && <SubmitToLead companyId={co.id} owner={co.owner} onClose={() => setDialog(null)} onDone={load} />}
             {dialog === "meeting" && <FieldMeetingDialog companyId={co.id} company={nameCase(co.name)} phone={main ? formatPhone(main.value) : undefined} onClose={() => setDialog(null)} onDone={load} />}
             {dialog === "message" && <MessageDialog companyId={co.id} me={me} onClose={() => setDialog(null)} onSent={load} />}
-            {dialog === "opp" && <NewOpportunity companyId={co.id} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setTab("oportunidades"); setOppsKey((k) => k + 1); load(); }} />}
+            {dialog === "opp" && <NewOpportunity companyId={co.id} walletKind={co.accountType === "client" && co.walletKind === "FC" ? "FC" : "NC"} onClose={() => setDialog(null)} onDone={() => { setDialog(null); setTab("oportunidades"); setOppsKey((k) => k + 1); load(); }} />}
             {dialog === "transfer" && <TransferDialog companyIds={[co.id]} label={co.name} onClose={() => setDialog(null)} onDone={after} />}
             {dialog === "kind" && <ReasonDialog title={`Mudar a carteira para ${co.walletKind === "NC" ? "FC" : "NC"}`} confirm="Confirmar"
               text={co.walletKind === "NC" ? "Em FC, a empresa conta 50 % em tudo (pontos, valor concluído). Só por alteração manual." : "Volta a contar 100 %."}
@@ -449,8 +449,12 @@ function CompanyOpps({ id, onNew }: { id: string; onNew: () => void }) {
   );
 }
 
-function NewOpportunity({ companyId, onClose, onDone }: { companyId: string; onClose: () => void; onDone: () => void }) {
+function NewOpportunity({ companyId, walletKind, onClose, onDone }: { companyId: string; walletKind: "NC" | "FC"; onClose: () => void; onDone: () => void }) {
   const [stage, setStage] = useState("interest");
+  // 16/12/2026 (Leonardo): o valor é obrigatório (tipo de venda e €/mês, como na Proposta).
+  const [types, setTypes] = useState<TypesDraft>({});
+  const saleTypes = typesToNumbers(types);
+  const typesErr = saleTypesError(saleTypes);
   const [services, setServices] = useState("");
   const [op, setOp] = useState("");
   const [err, setErr] = useState("");
@@ -460,11 +464,13 @@ function NewOpportunity({ companyId, onClose, onDone }: { companyId: string; onC
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{stages.map(([id, l]) => <button key={id} onClick={() => setStage(id!)} style={{ ...btn, height: 32, fontSize: 13, background: stage === id ? c.ink : c.card, color: stage === id ? c.onInk : c.ink }}>{l}</button>)}</div>
         <OpField value={op} onChange={setOp} />
+        <SaleTypesPicker types={types} setTypes={setTypes} walletKind={walletKind} />
+        {typesErr && <span style={{ fontSize: 12, color: c.muted }}>Obrigatório: {typesErr}</span>}
         <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600 }}>Serviços<input style={input} value={services} onChange={(e) => setServices(e.target.value)} placeholder="Ex.: 4 linhas móveis + internet fixa" /></label>
         <ErrorText>{err}</ErrorText>
         <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
           <button style={btn} onClick={onClose}>Voltar</button>
-          <button style={btnDark} disabled={!opValid(op)} onClick={() => api.createOpportunity({ companyId, stage, services: services || undefined, nosOp: op.trim() }).then(onDone).catch((e) => setErr(e.message))}>Criar</button>
+          <button style={btnDark} disabled={!opValid(op) || !!typesErr} title={typesErr ?? undefined} onClick={() => api.createOpportunity({ companyId, stage, services: services || undefined, nosOp: op.trim(), saleTypes }).then(onDone).catch((e) => setErr(e.message))}>Criar</button>
         </div>
       </div>
     </Modal>

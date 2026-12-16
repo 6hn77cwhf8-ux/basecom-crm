@@ -20,10 +20,13 @@ export async function opportunityRoutes(app: FastifyInstance, opts: { db: Db }) 
   });
   app.get("/companies/:id/opportunities", any, async (req) => { await assertCanOpenCompany(db, req.user!, id.parse(req.params).id); return { opportunities: await companyOpportunities(db, id.parse(req.params).id) }; });
   app.post("/opportunities", any, async (req) => {
-    const b = z.object({ companyId: z.string().uuid(), stage: z.string().optional(), services: z.string().max(500).optional(), nosOp: z.string().max(20).optional() }).parse(req.body);
+    const b = z.object({ companyId: z.string().uuid(), stage: z.string().optional(), services: z.string().max(500).optional(), nosOp: z.string().max(20).optional(),
+      saleTypes: z.object({ NN: z.number(), XSell: z.number(), FID: z.number(), Upsell: z.number() }).partial().optional() }).parse(req.body);
     await assertCanOpenCompany(db, req.user!, b.companyId);
     // 14/12/2026: criada à mão na ficha, pede sempre a OP (7 algarismos).
     if (!/^\d{7}$/.test(b.nosOp?.trim() ?? "")) throw new AuthError(400, "Indique a OP (7 algarismos), como no programa da NOS.");
+    // 16/12/2026 (Leonardo): e também o valor — tipo de venda e €/mês, como na Proposta.
+    if (!b.saleTypes) throw new AuthError(400, "Indique o tipo de venda e o valor (€/mês).");
     return createOpportunity(db, req.user!, b);
   });
   app.post("/opportunities/:id/stage", any, async (req) => {

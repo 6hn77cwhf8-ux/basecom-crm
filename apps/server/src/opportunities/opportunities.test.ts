@@ -26,6 +26,27 @@ describe.skipIf(!url)("Oportunidades", () => {
     await pool.end();
   });
 
+  it("16 dez: Nova oportunidade na ficha pede a OP e o valor (tipo de venda e €/mês)", async () => {
+    const { buildApp } = await import("../app.js");
+    const { newToken } = await import("../auth/crypto.js");
+    const { sessions } = await import("../db/schema.js");
+    const app = buildApp({ db, encryptionKey: Buffer.alloc(32, 7).toString("base64") });
+    const { token, hash } = newToken();
+    await db.insert(sessions).values({ tokenHash: hash, userId: ana.id, expiresAt: new Date(Date.now() + 3_600_000) });
+    const c = await co(7);
+    const post = (payload: object) => app.inject({ method: "POST", url: "/opportunities", headers: { authorization: `Bearer ${token}` }, payload: { companyId: c, nosOp: "1234567", ...payload } });
+    const noValue = await post({});
+    expect(noValue.statusCode).toBe(400);
+    expect(noValue.json().error ?? noValue.body).toMatch(/valor/);
+    expect((await post({ saleTypes: { NN: 0 } })).statusCode).toBe(400);
+    const ok = await post({ saleTypes: { FID: 40, XSell: 25.5 } });
+    expect(ok.statusCode).toBe(200);
+    const [o] = await db.select().from(opportunities).where(eq(opportunities.companyId, c));
+    expect(o!.saleTypes).toEqual({ FID: 40, XSell: 25.5 });
+    expect(Number(o!.proposedValue)).toBeGreaterThan(0);
+    await db.delete(sessions).where(eq(sessions.tokenHash, hash));
+  });
+
   it("regra dos sete dias: alerta ao 5.º dia, atrasada ao 7.º; uma atividade recomeça a contagem", async () => {
     const c = await co(1);
     const o = await createOpportunity(db, toPublic(ana), { companyId: c, services: "4P" });

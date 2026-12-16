@@ -357,7 +357,7 @@ export const api = {
   myDay: () => call<MyDay>("/me/day"),
   opportunities: (q: { ownerId?: string; closed?: boolean } = {}) => call<{ opportunities: Opportunity[] }>(`/opportunities${qs({ ownerId: q.ownerId, closed: q.closed ? "1" : undefined })}`).then((r) => r.opportunities),
   companyOpportunities: (id: string) => call<{ opportunities: { id: string; stage: string; stageLabel: string; services: string | null; createdAt: string; closedAt: string | null; lastActivityAt: string; nosOp: string | null; saleTypes?: Record<string, number> | null }[] }>(`/companies/${id}/opportunities`).then((r) => r.opportunities),
-  createOpportunity: (b: { companyId: string; stage?: string; services?: string; nosOp?: string }) => call("/opportunities", { method: "POST", body: JSON.stringify(b) }),
+  createOpportunity: (b: { companyId: string; stage?: string; services?: string; nosOp?: string; saleTypes?: Record<string, number> }) => call("/opportunities", { method: "POST", body: JSON.stringify(b) }),
   submitToLead: (companyId: string, text: string) => call<{ ok: boolean; to: string }>(`/companies/${companyId}/submit-to-lead`, { method: "POST", body: JSON.stringify({ text }) }),
   meetings: (from: string, to: string) => call<{ meetings: MeetingRow[]; statuses: string[] }>(`/meetings?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   meetingNif: (nif: string) => call<NifLookup>(`/meetings/nif/${nif}`),
