@@ -196,7 +196,8 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
     expect(co.loyaltyEnd).toBeNull();
     expect(co.operator).not.toBe("NS/NR");
     const notes = await db.select().from(companyNotes).where(eq(companyNotes.companyId, n.company.id));
-    expect(notes.filter((x) => x.kind === "call").map((x) => x.text)).toEqual(["Sem interesse · Fidelizado a outra operadora · Operadora NS/NR · fim NS/NR · novo contacto daqui a 6 meses"]);
+    // A empresa pode já ter chamadas «Não atendeu» de testes anteriores (depende da ordem da fila): conta só a desta recusa.
+    expect(notes.filter((x) => x.kind === "call" && x.text.startsWith("Sem interesse")).map((x) => x.text)).toEqual(["Sem interesse · Fidelizado a outra operadora · Operadora NS/NR · fim NS/NR · novo contacto daqui a 6 meses"]);
     // Devolve a empresa à fila para os testes seguintes.
     await db.update(companies).set({ campaignEligibleFrom: null }).where(eq(companies.id, n.company.id));
     await db.update(campaignEntries).set({ status: "pending", nextAt: null, lockedBy: null, lockedUntil: null }).where(eq(campaignEntries.companyId, n.company.id));
