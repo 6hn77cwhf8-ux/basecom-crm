@@ -71,6 +71,27 @@ describe.skipIf(!url)("em cliente, office, apoio e formação", () => {
     expect(notes[0]!.text).toBe(`Proposta elaborada · 23 min · OP 7590457 · ana ${tag}`);
   });
 
+  it("16 dez: Gestor Comercial em cliente não gera avisos de tempo (mantém o ponto)", async () => {
+    const [gc] = await db.insert(users).values({ name: `gc ${tag}`, email: `gc-k${tag}@basecom.pt`, role: "sales", fieldSales: true, passwordHash: "x", mustChangePassword: false }).returning();
+    const [c] = await db.insert(companies).values({ nif: `6${tag}31`, name: `GC ${tag}`, nameKey: `gc ${tag}`, accountType: "client" }).returning();
+    extra.push(c!.id);
+    try {
+      await heartbeat(db, toPublic(gc!));
+      await startClient(db, toPublic(gc!), { companyId: c!.id, kind: "proposal", opCode: "7000031", withOpportunity: true });
+      await db.update(timeEntries).set({ startedAt: new Date(Date.now() - 45 * 60_000) }).where(and(eq(timeEntries.userId, gc!.id), sql`${timeEntries.endedAt} is null`));
+      await heartbeat(db, toPublic(gc!));
+      const n = await db.select().from(notifications).where(eq(notifications.aboutUserId, gc!.id));
+      expect(n.length).toBe(0);
+      expect((await daySummary(db, gc!.id)).state).toBe("client");
+    } finally {
+      await db.delete(tasks).where(sql`${tasks.opportunityId} in (select id from opportunities where company_id = ${c!.id})`);
+      await db.delete(opportunities).where(eq(opportunities.companyId, c!.id));
+      await db.delete(timeEntries).where(eq(timeEntries.userId, gc!.id));
+      await db.execute(sql`delete from audit_log where user_id = ${gc!.id}`);
+      await db.delete(users).where(eq(users.id, gc!.id));
+    }
+  });
+
   it("23 nov: mudar Proposta↔Venda não recomeça o tempo; só sai a guardar (venda ao cêntimo) ou «Cliente desistiu»; conta no dia", async () => {
     const mkCo = async (k: string) => { const [c] = await db.insert(companies).values({ nif: `6${tag}${k}`, name: `Venda ${k} ${tag}`, nameKey: `venda ${k} ${tag}`, accountType: "client" }).returning(); extra.push(c!.id); return c!.id; };
     const c1 = await mkCo("21"), c2 = await mkCo("22");

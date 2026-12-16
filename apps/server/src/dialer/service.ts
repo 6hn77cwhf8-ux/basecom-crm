@@ -687,7 +687,7 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
   // Avisos (18 nov): o responsável só é avisado a partir dos 100 s (configurável); abaixo disso fica só registado.
   const lims = await getSetting(db, "timeLimits");
   const alertAt = lims.resultAlertSeconds ?? 100;
-  if (resultSeconds > alertAt) await notifyLeadOrAdmin(db, user.id, { kind: "result_late", companyId: co.id, text: `${user.name} registou o resultado de ${co.name} em ${resultSeconds} s (aviso a partir de ${alertAt} s).` });
+  if (resultSeconds > alertAt && !user.fieldSales) await notifyLeadOrAdmin(db, user.id, { kind: "result_late", companyId: co.id, text: `${user.name} registou o resultado de ${co.name} em ${resultSeconds} s (aviso a partir de ${alertAt} s).` });
   // Proposta ou venda: começa logo o tempo «Em cliente» (sem limite; alertas ao Chefe de Equipa).
   if (workKind) { await startClient(db, user, { companyId: co.id, kind: workKind, opCode: input.opCode! }); summary.push(`Em cliente · OP ${input.opCode!.trim()}`); }
   // 03 dez: a empresa fechou na campanha (deixou de estar por trabalhar) → as tags prioritárias saem da ficha, com registo.

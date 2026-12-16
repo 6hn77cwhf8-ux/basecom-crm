@@ -218,7 +218,7 @@ export async function heartbeat(db: Db, user: PublicUser) {
     // Intervalo acima do limite do dia: avisa o Administrador uma vez por dia.
     if (cur.state === "break") {
       const d = await daySummary(db, user.id);
-      if (d.over.break) await notify(db, ["admin"], { kind: "break_over", aboutUserId: user.id, dedupeKey: `break_over:${d.day}:${user.id}`, text: `${user.name} passou o limite de intervalo de hoje (${Math.round(d.used.break / 60)} de ${d.limits.breakSeconds / 60} min).` });
+      if (d.over.break && !user.fieldSales) await notify(db, ["admin"], { kind: "break_over", aboutUserId: user.id, dedupeKey: `break_over:${d.day}:${user.id}`, text: `${user.name} passou o limite de intervalo de hoje (${Math.round(d.used.break / 60)} de ${d.limits.breakSeconds / 60} min).` });
     }
     // Office no limite do dia: o tempo fecha e passa sozinho a «A trabalhar».
     if (cur.state === "office") {
@@ -226,7 +226,8 @@ export async function heartbeat(db: Db, user: PublicUser) {
       if (d.seconds.office >= d.limits.officeSeconds) { await setState(db, user, user.id, "working"); return "working" as State; }
     }
     // Em cliente: alerta ao Chefe de Equipa a cada X minutos (sem limite de tempo).
-    if (cur.state === "client") await clientAlert(db, user, cur);
+    // Gestor Comercial: sem avisos de tempos (mantém o ponto).
+    if (cur.state === "client" && !user.fieldSales) await clientAlert(db, user, cur);
     // Oportunidades paradas em «Aguarda docs»: tarefa automática «Pedir documentos».
     await docsReminders(db, user.id).catch(() => undefined);
     return cur.state as State;
