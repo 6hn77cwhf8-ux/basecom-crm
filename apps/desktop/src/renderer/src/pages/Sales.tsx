@@ -47,7 +47,8 @@ export function SaleServicesDialog({ target, onClose, onDone }: { target: { kind
 }
 
 /** Mudar o estado de uma linha: o comercial submete; o resto é do Administrador (motivo obrigatório nos estados finais). */
-function StateDialog({ line, to, cat, onClose, onDone }: { line: SaleLineRow; to: LineState; cat: SaleCatalog; onClose: () => void; onDone: () => void }) {
+function StateDialog({ lines, to, cat, onClose, onDone }: { lines: SaleLineRow[]; to: LineState; cat: SaleCatalog; onClose: () => void; onDone: () => void }) {
+  const line = lines[0]!;
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
@@ -56,7 +57,7 @@ function StateDialog({ line, to, cat, onClose, onDone }: { line: SaleLineRow; to
   const ok = (!reasons.length || (!!reason && (reason !== "Outro" || note.trim()))) && (to !== "active" || !!date);
   return (
     <Modal title={`${STATE_LABEL[to]} · ${lineLabel(line)}`} onClose={onClose}>
-      <span style={{ fontSize: 13, color: c.muted, marginTop: -8 }}>{nameCase(line.company)} · {line.kind} · {fmtEur(line.monthly)}/mês</span>
+      <span style={{ fontSize: 13, color: c.muted, marginTop: -8 }}>{nameCase(line.company)} · {lines.map((l) => `${l.kind} ${fmtEur(l.monthly)}/mês`).join(" + ")}</span>
       {to === "active" && <Field label="Data de ativação · conta no ciclo desta data"><input type="date" aria-label="Data de ativação" style={input} value={date} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDate(e.target.value)} />{date && <span style={{ fontSize: 12, color: c.muted }}>Ciclo {cycleForDate(new Date(`${date}T12:00:00Z`)).label}</span>}</Field>}
       {reasons.length > 0 && <Field label="Motivo · obrigatório"><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{reasons.map((r) => <button key={r} onClick={() => setReason(r)} style={{ ...btn, height: 32, fontSize: 12.5, background: reason === r ? c.button : c.fill, color: reason === r ? c.onInk : c.ink }}>{r}</button>)}</div></Field>}
       {reason === "Má atuação comercial" && <span style={{ fontSize: 12, color: c.muted }}>Serve só para análise; não mexe na comissão. Subcategorias: {cat.reasons.badConduct.join(" · ")} (escreva na nota).</span>}
@@ -64,7 +65,7 @@ function StateDialog({ line, to, cat, onClose, onDone }: { line: SaleLineRow; to
       <ErrorText>{err}</ErrorText>
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
         <button style={btn} onClick={onClose}>Voltar</button>
-        <button style={btnDark} disabled={!ok} onClick={() => api.changeLineState(line.id, { to, reason: reason || null, note: note || null, activatedOn: to === "active" ? date : null }).then(onDone).catch((e) => setErr(e.message))}>Confirmar</button>
+        <button style={btnDark} disabled={!ok} onClick={async () => { try { for (const l of lines) await api.changeLineState(l.id, { to, reason: reason || null, note: note || null, activatedOn: to === "active" ? date : null }); onDone(); } catch (e) { setErr((e as Error).message); } }}>Confirmar</button>
       </div>
     </Modal>
   );
@@ -91,7 +92,7 @@ function DeleteLineDialog({ line, onClose, onDone }: { line: SaleLineRow; onClos
 }
 
 /** Abrir pendência numa linha por ativar (bloqueia a passagem a Ativa). */
-export function PendencyDialog({ line, cat, onClose, onDone }: { line: { id: string; productName: string; option: string | null; quantity: number; company: string }; cat: SaleCatalog; onClose: () => void; onDone: () => void }) {
+export function PendencyDialog({ line, lineIds, cat, onClose, onDone }: { line: { id: string; productName: string; option: string | null; quantity: number; company: string }; lineIds?: string[]; cat: SaleCatalog; onClose: () => void; onDone: () => void }) {
   const [typeId, setTypeId] = useState("");
   const [detail, setDetail] = useState("");
   const [ext, setExt] = useState({ state: "", network: "" });
@@ -112,7 +113,7 @@ export function PendencyDialog({ line, cat, onClose, onDone }: { line: { id: str
       <ErrorText>{err}</ErrorText>
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
         <button style={btn} onClick={onClose}>Voltar</button>
-        <button style={btnDark} disabled={!ok} onClick={() => api.openPendency(line.id, { typeId, detail: detail || null, extState: ext.state || null, extNetwork: ext.network || null }).then(onDone).catch((e) => setErr(e.message))}>Abrir pendência</button>
+        <button style={btnDark} disabled={!ok} onClick={async () => { try { for (const id of lineIds ?? [line.id]) await api.openPendency(id, { typeId, detail: detail || null, extState: ext.state || null, extNetwork: ext.network || null }); onDone(); } catch (e) { setErr((e as Error).message); } }}>Abrir pendência</button>
       </div>
     </Modal>
   );
@@ -180,8 +181,10 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
   const [err, setErr] = useState("");
   const [register, setRegister] = useState<ToRegister | null>(null);
   const [svc, setSvc] = useState<SaleLineRow | null>(null);
-  const [change, setChange] = useState<{ line: SaleLineRow; to: LineState } | null>(null);
-  const [pend, setPend] = useState<SaleLineRow | null>(null);
+  const [change, setChange] = useState<{ lines: SaleLineRow[]; to: LineState } | null>(null);
+  const [pend, setPend] = useState<SaleLineRow[] | null>(null);
+  // 16 dez (Leonardo): uma venda com vários tipos (ex.: FID + XSell) aparece numa só linha; separa-se só a pedido.
+  const [split, setSplit] = useState<Set<string>>(new Set());
   const [del, setDel] = useState<SaleLineRow | null>(null);
   const [nos, setNos] = useState(false);
   const [nosRun, setNosRun] = useState(false);
@@ -196,19 +199,35 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
   const count = (s: LineState) => all.filter((l) => l.state === s).length;
   const activeCycle = all.filter((l) => l.state === "active" && l.cycle === cycle);
   const isAdmin = me.role === "admin";
-  const actions = (l: SaleLineRow): [string, () => void][] => {
+  const actions = (ls: SaleLineRow[], joined: boolean, many: boolean): [string, () => void][] => {
+    const l = ls[0]!;
     const a: [string, () => void][] = [];
     const mine = l.ownerId === me.id;
-    if (l.state === "sold" && (mine || isAdmin)) a.push(["Submeter", () => setChange({ line: l, to: "activating" })]);
-    if (l.state === "activating" && isAdmin && l.openPendencies === 0) a.push(["Ativar", () => setChange({ line: l, to: "active" })]);
-    if (l.state === "activating" && isAdmin) a.push(["Não ativada", () => setChange({ line: l, to: "not_activated" })]);
-    if ((l.state === "sold" && (mine || isAdmin)) || (l.state === "activating" && isAdmin)) a.push(["Cancelar", () => setChange({ line: l, to: "cancelled" })]);
-    if (l.state === "active" && isAdmin) a.push(["Chargeback", () => setChange({ line: l, to: "deactivated" })]);
-    if (l.state === "sold" || l.state === "activating") a.push(["Pendência", () => setPend(l)]);
+    const same = ls.every((x) => x.state === l.state);
+    if (same) {
+      if (l.state === "sold" && (mine || isAdmin)) a.push(["Submeter", () => setChange({ lines: ls, to: "activating" })]);
+      if (l.state === "activating" && isAdmin && ls.every((x) => x.openPendencies === 0)) a.push(["Ativar", () => setChange({ lines: ls, to: "active" })]);
+      if (l.state === "activating" && isAdmin) a.push(["Não ativada", () => setChange({ lines: ls, to: "not_activated" })]);
+      if ((l.state === "sold" && (mine || isAdmin)) || (l.state === "activating" && isAdmin)) a.push(["Cancelar", () => setChange({ lines: ls, to: "cancelled" })]);
+      if (l.state === "active" && isAdmin) a.push(["Chargeback", () => setChange({ lines: ls, to: "deactivated" })]);
+      if (l.state === "sold" || l.state === "activating") a.push(["Pendência", () => setPend(ls)]);
+    }
     if (mine || isAdmin) a.push(["Serviços", () => setSvc(l)]);
-    if (isAdmin) a.push(["Apagar linha", () => setDel(l)]);
+    if (joined) a.push(["Separar linhas", () => setSplit((s) => new Set(s).add(l.saleId))]);
+    else if (many) a.push(["Juntar linhas", () => setSplit((s) => { const n = new Set(s); n.delete(l.saleId); return n; })]);
+    if (isAdmin && !joined) a.push(["Apagar linha", () => setDel(l)]);
     return a;
   };
+  const rowsShown = useMemo(() => {
+    const bySale = new Map<string, SaleLineRow[]>();
+    for (const l of shown) bySale.set(l.saleId, [...(bySale.get(l.saleId) ?? []), l]);
+    const out: { key: string; lines: SaleLineRow[]; joined: boolean; many: boolean }[] = [];
+    for (const ls of bySale.values()) {
+      if (ls.length > 1 && !split.has(ls[0]!.saleId)) out.push({ key: ls[0]!.saleId, lines: ls, joined: true, many: true });
+      else for (const l of ls) out.push({ key: l.id, lines: [l], joined: false, many: ls.length > 1 });
+    }
+    return out;
+  }, [shown, split]);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
       <PageHeader eyebrow="Cada linha vendida e o seu estado na NOS" title="Vendas e ativações" actions={isAdmin ? <div style={{ display: "flex", gap: 10 }}><button style={btn} onClick={() => setClaims(true)}>A reclamar à NOS</button><button style={btn} onClick={() => setNosRun(true)}>Importar RUN / CB</button><button style={btn} onClick={() => setNos(true)}>Importar processos NOS</button></div> : undefined} />
@@ -241,23 +260,29 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
           <input aria-label="Pesquisar vendas" style={{ ...input, flex: 1, minWidth: 220 }} placeholder="Pesquisar por NIF, empresa ou OP" value={q} onChange={(e) => setQ(e.target.value)} />
           {view === "lines" && <div style={segWrap}>{FILTERS.map(([v, l]) => <button key={v} style={segItem(state === v)} onClick={() => setState(v)}>{l}</button>)}</div>}
           {view === "lines" && me.role !== "sales" && <select aria-label="Comercial" style={input} value={owner} onChange={(e) => setOwner(e.target.value)}><option value="">Todos os comerciais</option>{owners.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
-          {view === "lines" && <span style={{ fontSize: 13, color: c.muted }}>{shown.length} linhas</span>}
+          {view === "lines" && <span style={{ fontSize: 13, color: c.muted }}>{rowsShown.length} vendas</span>}
         </div>
         {view === "feedback" ? <BackofficeFeedbackList scope="sales" q={q} onOpenCompany={onOpenCompany} /> : <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
           <thead><tr><th style={th}>Empresa</th><th style={th}>Linha</th><th style={th}>Tipo</th><th style={{ ...th, textAlign: "right" }}>€/mês</th><th style={{ ...th, textAlign: "right" }}>Valor</th><th style={th}>Estado e ciclo</th><th style={th}>Comercial</th><th style={th} /></tr></thead>
           <tbody>
-            {shown.map((l) => (
-              <tr key={l.id}>
+            {rowsShown.map(({ key, lines: ls, joined, many }) => {
+              const l = ls[0]!;
+              const sum = (f: (x: SaleLineRow) => string) => ls.reduce((a, x) => a + Number(f(x)), 0);
+              const states = [...new Set(ls.map((x) => x.state))];
+              const pend = ls.reduce((a, x) => a + x.openPendencies, 0);
+              return (
+              <tr key={key}>
                 <td style={{ ...td, minWidth: 190 }}><button style={{ ...btnLink, color: c.ink, fontWeight: 700, textAlign: "left" }} onClick={() => onOpenCompany(l.companyId)}>{nameCase(l.company)}</button><div style={{ fontSize: 12, color: c.muted }}>{l.nif}{l.nosOp ? ` · OP ${l.nosOp}` : ""}</div></td>
-                <td style={{ ...td, minWidth: 170 }}>{lineLabel(l)}<div style={{ fontSize: 12, color: c.muted }}>{l.contractMonths} meses{l.previousMonthly ? ` · antes ${fmtEur(l.previousMonthly)}` : ""}{l.monthsLeft != null ? ` · faltavam ${l.monthsLeft} meses` : ""}</div></td>
-                <td style={td}><Chip>{l.kind}{l.walletKind === "FC" ? " · FC" : ""}</Chip></td>
-                <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{fmtEur(l.monthly)}</td>
-                <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 700, whiteSpace: "nowrap" }}>{fmtEur(l.value)}</td>
-                <td style={td}><Chip tone={STATE_TONE[l.state]}>{STATE_LABEL[l.state]}</Chip>{l.openPendencies > 0 && <div style={{ fontSize: 12, color: c.warn, fontWeight: 700 }}>{l.openPendencies} pendência{l.openPendencies > 1 ? "s" : ""}</div>}{l.stateReason && <div style={{ fontSize: 12, color: c.muted }}>{l.stateReason}</div>}{l.cycle && <div style={{ fontSize: 12, color: c.muted, whiteSpace: "nowrap" }}>{l.cycle} · {fmtDate(l.activatedOn!)}</div>}</td>
+                <td style={{ ...td, minWidth: 170 }}>{lineLabel(l)}<div style={{ fontSize: 12, color: c.muted }}>{l.contractMonths} meses{ls.map((x) => (x.previousMonthly ? ` · ${joined ? `${x.kind} ` : ""}antes ${fmtEur(x.previousMonthly)}` : "")).join("")}{ls.map((x) => (x.monthsLeft != null ? ` · faltavam ${x.monthsLeft} meses` : "")).join("")}{many && !joined ? " · linha separada" : ""}</div></td>
+                <td style={td}><span style={{ display: "inline-flex", gap: 4, flexWrap: "wrap" }}>{ls.map((x) => <Chip key={x.id}>{x.kind}{x.walletKind === "FC" ? " · FC" : ""}</Chip>)}</span></td>
+                <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{fmtEur(sum((x) => x.monthly))}{joined && <div style={{ fontSize: 12, color: c.muted }}>{ls.map((x) => fmtEur(x.monthly)).join(" + ")}</div>}</td>
+                <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 700, whiteSpace: "nowrap" }}>{fmtEur(sum((x) => x.value))}</td>
+                <td style={td}>{states.map((st) => <div key={st}><Chip tone={STATE_TONE[st]}>{STATE_LABEL[st]}{states.length > 1 ? ` · ${ls.filter((x) => x.state === st).map((x) => x.kind).join(", ")}` : ""}</Chip></div>)}{pend > 0 && <div style={{ fontSize: 12, color: c.warn, fontWeight: 700 }}>{pend} pendência{pend > 1 ? "s" : ""}</div>}{[...new Set(ls.map((x) => x.stateReason).filter(Boolean))].map((r) => <div key={r} style={{ fontSize: 12, color: c.muted }}>{r}</div>)}{l.cycle && <div style={{ fontSize: 12, color: c.muted, whiteSpace: "nowrap" }}>{l.cycle} · {fmtDate(l.activatedOn!)}</div>}</td>
                 <td style={{ ...td, whiteSpace: "nowrap" }}>{l.owner}</td>
-                <td style={{ ...td, whiteSpace: "nowrap", textAlign: "right", paddingRight: 18 }}><RowActions items={actions(l)} /></td>
+                <td style={{ ...td, whiteSpace: "nowrap", textAlign: "right", paddingRight: 18 }}><RowActions items={actions(ls, joined, many)} /></td>
               </tr>
-            ))}
+              );
+            })}
             {!shown.length && <tr><td style={{ ...td, color: c.muted, textAlign: "center", padding: 28 }} colSpan={8}>{data ? "Sem linhas." : "A carregar…"}</td></tr>}
           </tbody>
         </table>}
@@ -265,8 +290,8 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
       {register && <SaleServicesDialog target={{ kind: "opp", opp: register }} onClose={() => setRegister(null)} onDone={() => { setRegister(null); load(); }} />}
       {svc && <SaleServicesDialog target={{ kind: "sale", line: svc }} onClose={() => setSvc(null)} onDone={() => { setSvc(null); load(); }} />}
       {del && <DeleteLineDialog line={del} onClose={() => setDel(null)} onDone={() => { setDel(null); load(); }} />}
-      {change && cat && <StateDialog line={change.line} to={change.to} cat={cat} onClose={() => setChange(null)} onDone={() => { setChange(null); load(); }} />}
-      {pend && cat && <PendencyDialog line={pend} cat={cat} onClose={() => setPend(null)} onDone={() => { setPend(null); load(); }} />}
+      {change && cat && <StateDialog lines={change.lines} to={change.to} cat={cat} onClose={() => setChange(null)} onDone={() => { setChange(null); load(); }} />}
+      {pend && cat && <PendencyDialog line={pend[0]!} lineIds={pend.map((x) => x.id)} cat={cat} onClose={() => setPend(null)} onDone={() => { setPend(null); load(); }} />}
       {nos && <NosImportDialog onClose={() => { setNos(false); load(); }} />}
       {claims && <NosClaimsDialog onClose={() => setClaims(false)} />}
       {nosRun && <NosRunDialog onClose={() => { setNosRun(false); load(); }} />}
