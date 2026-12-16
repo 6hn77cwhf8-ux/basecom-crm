@@ -771,3 +771,39 @@ export const meetings = pgTable("meetings", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("meetings_at_idx").on(t.at), index("meetings_assigned_idx").on(t.assignedTo, t.at), index("meetings_booked_idx").on(t.bookedBy, t.at), index("meetings_company_idx").on(t.companyId)]);
+
+/**
+ * Solicitações (16/12/2026, Leonardo): pedidos pós-venda/serviço. Tipos configuráveis (sem subtipos: descrição livre).
+ * Estados: nova → em_tratamento ↔ aguarda_nos / aguarda_cliente → resolvida → fechada. Responsável = dono da carteira
+ * da empresa à data da criação (sem carteira fica sem responsável). Fecha o responsável ou o Administrador, com resolução.
+ */
+export const tickets = pgTable("tickets", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  number: serial("number").notNull(),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  type: text("type").notNull(),
+  description: text("description").notNull(),
+  nosRef: text("nos_ref"),
+  state: text("state").notNull().default("nova"),
+  ownerId: uuid("owner_id").references(() => users.id),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  /** Última mudança (estado, nota, referência ou data): serve para o aviso «sem movimento». */
+  changedAt: timestamp("changed_at", { withTimezone: true }).notNull().defaultNow(),
+  nextAction: text("next_action"),
+  expectedOn: date("expected_on"),
+  resolution: text("resolution"),
+  resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+  closedAt: timestamp("closed_at", { withTimezone: true }),
+  closedBy: uuid("closed_by").references(() => users.id),
+}, (t) => [index("tickets_company_idx").on(t.companyId), index("tickets_owner_idx").on(t.ownerId, t.state), index("tickets_state_idx").on(t.state)]);
+
+/** Histórico de cada solicitação: kind = created | state | note | update. */
+export const ticketEvents = pgTable("ticket_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  ticketId: uuid("ticket_id").notNull().references(() => tickets.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").references(() => users.id),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  kind: text("kind").notNull(),
+  text: text("text").notNull(),
+}, (t) => [index("ticket_events_ticket_idx").on(t.ticketId)]);

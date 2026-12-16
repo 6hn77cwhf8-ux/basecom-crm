@@ -166,6 +166,11 @@ export const SETTINGS = {
     schema: z.object({ l2bJumpFactor: z.number().min(1.5).max(50) }),
     defaults: { l2bJumpFactor: 3 },
   },
+  /** 16/12/2026: Solicitações — tipos (sem subtipos) e dias úteis sem movimento até avisar o responsável e o Administrador. */
+  tickets: {
+    schema: z.object({ types: z.array(z.string().trim().min(1).max(40)).min(1).max(30), staleBusinessDays: z.number().int().min(1).max(30) }),
+    defaults: { types: ["Pendente", "Portabilidade", "Cancelamento", "Reclamação", "Refazer VPro", "Avaria"], staleBusinessDays: 2 },
+  },
   /** 10/12/2026: marcações de reuniões — estados (o primeiro é o de omissão; «Cancelada» cancela a tarefa na Agenda). */
   meetings: {
     schema: z.object({ statuses: z.array(z.string().trim().min(1).max(40)).min(1).max(12) }),
