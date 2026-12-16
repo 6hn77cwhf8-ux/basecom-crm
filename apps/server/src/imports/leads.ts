@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type { Db } from "../db/client.js";
 import { auditLog } from "../db/schema.js";
 import { AuthError } from "../auth/service.js";
+import { enqueueLeads } from "../dialer/service.js";
 import { commitBase, previewBase, uploadBase, type SheetAction } from "./base.js";
 
 /**
@@ -9,7 +10,7 @@ import { commitBase, previewBase, uploadBase, type SheetAction } from "./base.js
  * - exatamente o mesmo ficheiro da importação de empresas (mesmas colunas e mapeamento);
  * - só cria empresas novas: as que já existem no CRM não são alteradas;
  * - entram sem carteira (só o Administrador atribui/transfere carteiras);
- * - ficam logo disponíveis no Ligar (as campanhas ativas são reabastecidas na gravação);
+ * - ficam logo disponíveis no Ligar, à frente das outras (fila «Leads novos», 16/12/2026), e também nas campanhas ativas onde encaixem;
  * - o Carregador só recebe contagens: nunca vê dados das empresas que já existiam.
  * O lote aparece no ecrã de Importação do Administrador, que o pode anular.
  */
@@ -36,5 +37,7 @@ export async function importLeads(db: Db, userId: string, fileName: string, data
     inCampaigns: r.inCampaigns,
   };
   await db.insert(auditLog).values({ userId, action: "importacao_leads", entity: "import_batch", entityId: up.id, details: `Lote ${r.number} (Carregador de leads): ${result.created} novas, ${result.existed} já existiam, ${result.notImported} não entraram` });
+  // 16/12/2026: entram logo no Ligar, com prioridade (fila «Leads novos»), mesmo sem campanha ativa onde encaixem.
+  await enqueueLeads(db);
   return result;
 }

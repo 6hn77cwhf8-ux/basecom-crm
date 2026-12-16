@@ -134,7 +134,36 @@ export async function myDay(db: Db, user: PublicUser) {
     // Chamadas recebidas: chegam com a app Android (Fase 4), que as devolve ao CRM.
     received: await receivedToday(db, user.id),
     incoming: await incomingStats(db, user.id),
-    ponto: t.ponto, late, next };
+    ponto: t.ponto, late, next,
+    // 16/12/2026: só o Administrador vê a faturação do ciclo (vendida e ativa) no painel.
+    billing: user.role === "admin" ? await cycleBilling(db) : null };
+}
+
+/**
+ * 16/12/2026: faturação do ciclo atual no painel do Administrador.
+ * Vendida = linhas das vendas registadas no ciclo (sem as canceladas e as não ativadas).
+ * Ativa = linhas ativas que contam neste ciclo (ciclo da data de ativação).
+ * Valores em mensalidade (€/mês) e valor concluído previsto, sem descontos de carteira FC.
+ */
+export async function cycleBilling(db: Db, now = new Date()) {
+  const c = cycleForDate(now);
+  const day = (d: Date) => d.toISOString().slice(0, 10);
+  const r = await db.execute(sql`select
+      count(distinct s.id) filter (where l.state not in ('cancelled', 'not_activated') and (s.created_at at time zone 'Europe/Lisbon')::date between ${day(c.start)}::date and ${day(c.end)}::date)::int as sold_sales,
+      count(*) filter (where l.state not in ('cancelled', 'not_activated') and (s.created_at at time zone 'Europe/Lisbon')::date between ${day(c.start)}::date and ${day(c.end)}::date)::int as sold_lines,
+      coalesce(sum(l.monthly) filter (where l.state not in ('cancelled', 'not_activated') and (s.created_at at time zone 'Europe/Lisbon')::date between ${day(c.start)}::date and ${day(c.end)}::date), 0)::float as sold_monthly,
+      coalesce(sum(l.value) filter (where l.state not in ('cancelled', 'not_activated') and (s.created_at at time zone 'Europe/Lisbon')::date between ${day(c.start)}::date and ${day(c.end)}::date), 0)::float as sold_value,
+      count(distinct s.id) filter (where l.state = 'active' and l.cycle = ${c.label})::int as active_sales,
+      count(*) filter (where l.state = 'active' and l.cycle = ${c.label})::int as active_lines,
+      coalesce(sum(l.monthly) filter (where l.state = 'active' and l.cycle = ${c.label}), 0)::float as active_monthly,
+      coalesce(sum(l.value) filter (where l.state = 'active' and l.cycle = ${c.label}), 0)::float as active_value
+    from sale_lines l join sales s on s.id = l.sale_id`);
+  const x = r.rows[0] as Record<string, number>;
+  return {
+    cycle: c.label, start: day(c.start), end: day(c.end),
+    sold: { sales: x.sold_sales!, lines: x.sold_lines!, monthly: x.sold_monthly!, value: x.sold_value! },
+    active: { sales: x.active_sales!, lines: x.active_lines!, monthly: x.active_monthly!, value: x.active_value! },
+  };
 }
 
 /** Números no menu lateral (desenho 14): Agenda (hoje e atrasadas), Ligar (não atendidas por devolver), Oportunidades (paradas). */

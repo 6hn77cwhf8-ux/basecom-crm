@@ -54,7 +54,9 @@ export function Resumo({ me, onOpenCompany, onNavigate }: { me: User; onOpenComp
       {!d ? <span style={{ color: c.muted }}>A carregar…</span> : (
         <>
           {/* 15/12/2026 (o Leonardo): o painel do Administrador não mostra objetivo nem comissão. */}
-          <div style={{ display: "grid", gridTemplateColumns: me.role === "admin" ? "1fr" : "minmax(0, 1.6fr) minmax(0, 1fr)", gap: 18 }}>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1.6fr) minmax(0, 1fr)", gap: 18 }}>
+            {/* 16/12/2026: no lugar do objetivo, o Administrador vê a faturação do ciclo (vendida e ativa). */}
+            {me.role === "admin" && d.billing && <BillingCard b={d.billing} daysLeft={daysLeft} />}
             {me.role !== "admin" && (() => {
               const p = d.points, goal = p.next?.points ?? Math.max(1, p.confirmed + p.forecast);
               const R = 70, L = 2 * Math.PI * R, f1 = Math.min(1, p.confirmed / goal), f2 = Math.min(1 - f1, p.forecast / goal);
@@ -132,4 +134,29 @@ function Big({ n, label }: { n: number; label: string }) {
 }
 function Stat({ label, value }: { label: string; value: ReactNode }) {
   return <span style={{ display: "flex", flexDirection: "column" }}><span style={{ fontSize: 13.5, color: c.muted }}>{label}</span><b style={{ fontSize: 22, letterSpacing: "-0.3px" }}>{value}</b></span>;
+}
+
+const dmy = (iso: string) => iso.split("-").reverse().join("/");
+
+function BillingCard({ b, daysLeft }: { b: NonNullable<MyDay["billing"]>; daysLeft: number }) {
+  const part = (title: string, x: NonNullable<MyDay["billing"]>["sold"], hint: string) => (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+      <span style={{ fontSize: 14, color: c.muted, fontWeight: 600 }}>{title}</span>
+      <b style={{ fontSize: 30, letterSpacing: "-0.8px", fontVariantNumeric: "tabular-nums" }}>{fmtEur(x.monthly)}<span style={{ fontSize: 15, color: c.muted, fontWeight: 600 }}> /mês</span></b>
+      <span style={{ fontSize: 14, color: c.muted }}>Valor concluído {fmtEur(x.value)}</span>
+      <span style={{ fontSize: 13, color: c.faint }}>{fmtInt(x.sales)} venda{x.sales === 1 ? "" : "s"} · {fmtInt(x.lines)} linha{x.lines === 1 ? "" : "s"} · {hint}</span>
+    </div>
+  );
+  return (
+    <section style={{ ...card, padding: "22px 28px", display: "flex", flexDirection: "column", gap: 14 }}>
+      <span style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
+        <span style={{ ...sectionLabel, fontSize: 15 }}>Faturação do ciclo {b.cycle}</span>
+        <span style={{ fontSize: 13, color: c.faint }}>{dmy(b.start)} a {dmy(b.end)} · faltam {daysLeft} dia{daysLeft === 1 ? "" : "s"}</span>
+      </span>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24 }}>
+        {part("Vendida", b.sold, "registadas no ciclo")}
+        {part("Ativa", b.active, "ativadas no ciclo")}
+      </div>
+    </section>
+  );
 }

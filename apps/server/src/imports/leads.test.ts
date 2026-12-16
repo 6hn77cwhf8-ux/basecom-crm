@@ -64,6 +64,18 @@ describe.skipIf(!url)("Carregador de leads · Carregar Excel", () => {
     expect(by[n(2)]!.name).toBe("Lead Nova Um");
     expect(by[n(3)]!.ownerId).toBeNull();
     expect(sellerId).toBeTruthy();
+    // 16/12/2026: entram logo no Ligar, na fila prioritária «Leads novos» (a existente não).
+    const q = await db.execute(sql`select c.nif, e.status from campaign_entries e join campaigns k on k.id = e.campaign_id join companies c on c.id = e.company_id
+      where k.filters->>'system' = 'leads' and c.nif in (${n(1)}, ${n(2)}, ${n(3)})`);
+    // Sai já da fila para não interferir com os testes do Ligar que correm em paralelo.
+    await db.execute(sql`update campaign_entries set status = 'removed' where company_id in (select id from companies where nif in (${n(2)}, ${n(3)}))`);
+    expect((q.rows as { nif: string; status: string }[]).map((x) => `${x.nif}:${x.status}`).sort()).toEqual([`${n(2)}:pending`, `${n(3)}:pending`]);
+    // Cada empresa entra uma só vez: voltar a correr não duplica.
+    const { enqueueLeads } = await import("../dialer/service.js");
+    await enqueueLeads(db);
+    const again = await db.execute(sql`select count(*)::int as k from campaign_entries e join companies c on c.id = e.company_id join campaigns k on k.id = e.campaign_id
+      where k.filters->>'system' = 'leads' and c.nif in (${n(2)}, ${n(3)})`);
+    expect((again.rows[0] as { k: number }).k).toBe(2);
     // O resto da importação continua só para o Administrador.
     expect((await app.inject({ method: "GET", url: "/imports", headers: auth })).statusCode).toBe(403);
   });

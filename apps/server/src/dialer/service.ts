@@ -40,12 +40,13 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
   const walletOk = sql`(c.owner_id is null or c.owner_id = ${user.id}::uuid)`;
   const prio = (await getSetting(db, "tags")).priorityTags ?? [];
   // 10/12/2026: a fila «Recontactos» (recusas cujo prazo chegou) entra com as prioritárias, para qualquer comercial de atendimento.
+  // 16/12/2026: a fila «Leads novos» (Carregador de leads) também.
   {
     const tagged = prio.length ? sql`exists (select 1 from unnest(c.tags) t where lower(regexp_replace(trim(t), '[[:space:]]+', ' ', 'g')) in (select lower(regexp_replace(trim(x), '[[:space:]]+', ' ', 'g')) from jsonb_array_elements_text(${JSON.stringify(prio)}::jsonb) x))` : sql`false`;
     const p = await db.execute(sql`update campaign_entries set locked_by = ${user.id}::uuid, locked_until = ${minutes(LOCK_MINUTES)}
       where id = (
         select e.id from campaign_entries e join campaigns k on k.id = e.campaign_id join companies c on c.id = e.company_id
-        where e.status = 'pending' and k.status = 'active' and (${tagged} or k.filters->>'system' = 'recontact')
+        where e.status = 'pending' and k.status = 'active' and (${tagged} or k.filters->>'system' in ('recontact', 'leads'))
           and (e.assigned_to is null or e.assigned_to = ${user.id}::uuid)
           and (e.next_at is null or e.next_at <= now())
           and (e.locked_until is null or e.locked_until < now() or e.locked_by = ${user.id}::uuid)
@@ -759,6 +760,37 @@ export async function enqueueRecontacts(db: Db, byUserId?: string) {
       and exists (select 1 from company_contacts cc where cc.company_id = c.id and cc.kind = 'phone' and cc.status = 'valid')
       and not exists (select 1 from campaign_entries e where e.campaign_id = ${kId}::uuid and e.company_id = c.id and e.status = 'pending')`);
   await db.execute(sql`update companies set recontact_at = null where recontact_at <= current_date`);
+  return r.rowCount ?? 0;
+}
+
+/** Campanha automática «Leads novos» (escondida nas listas): empresas carregadas pelo Carregador de leads. */
+export async function leadsCampaign(db: Db, byUserId: string) {
+  const r = await db.execute(sql`select id from campaigns where filters->>'system' = 'leads' limit 1`);
+  const id = (r.rows[0] as { id?: string } | undefined)?.id;
+  if (id) return id;
+  const [k] = await db.insert(campaigns).values({ name: "Leads novos (automática)", mode: "new", status: "active", filters: { system: "leads" }, createdBy: byUserId }).returning({ id: campaigns.id });
+  return k!.id;
+}
+
+/**
+ * 16/12/2026 (Administrador): tudo o que entra pelo Carregador de leads vai logo para o Ligar, com prioridade,
+ * mesmo que não encaixe em nenhuma campanha ativa. Corre na gravação do Excel e de 10 em 10 minutos (apanha também
+ * os lotes já carregados). Cada empresa entra uma vez: só as que nunca foram chamadas, com telefone válido,
+ * não bloqueadas nem encerradas; lotes anulados ficam de fora.
+ */
+export async function enqueueLeads(db: Db, byUserId?: string) {
+  const due = (await db.execute(sql`select exists (select 1 from audit_log where action = 'importacao_leads') as y`)).rows[0] as { y: boolean };
+  if (!due.y) return 0;
+  const admin = byUserId ? { id: byUserId } : (await db.execute(sql`select id from users where role = 'admin' and active order by created_at limit 1`)).rows[0] as { id: string } | undefined;
+  if (!admin) return 0;
+  const kId = await leadsCampaign(db, admin.id);
+  const r = await db.execute(sql`insert into campaign_entries (campaign_id, company_id, assigned_to)
+    select ${kId}::uuid, c.id, c.owner_id from companies c join import_batches b on b.id = c.batch_id
+    where b.status = 'committed' and b.id::text in (select a.entity_id from audit_log a where a.action = 'importacao_leads' and a.entity_id is not null)
+      and not c.do_not_contact and not c.inactive
+      and exists (select 1 from company_contacts cc where cc.company_id = c.id and cc.kind = 'phone' and cc.status = 'valid')
+      and not exists (select 1 from calls x where x.company_id = c.id)
+      and not exists (select 1 from campaign_entries e where e.campaign_id = ${kId}::uuid and e.company_id = c.id)`);
   return r.rowCount ?? 0;
 }
 
