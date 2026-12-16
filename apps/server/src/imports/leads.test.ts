@@ -25,9 +25,15 @@ describe.skipIf(!url)("Carregador de leads · Carregar Excel", () => {
   const seller = `Vendedora XL ${tag}`;
   const n = (k: number) => nif(`6${tag}${k}`);
   let sellerId = "";
+  let createdQueue = false;
 
   beforeAll(async () => {
-    await db.insert(users).values({ name: "PC das leads XL", email, role: "lead_loader", passwordHash: await hashPassword("Correta-123"), mustChangePassword: false });
+    const [loader] = await db.insert(users).values({ name: "PC das leads XL", email, role: "lead_loader", passwordHash: await hashPassword("Correta-123"), mustChangePassword: false }).returning();
+    // A fila «Leads novos» fica em nome de um utilizador deste teste (outros testes apagam os seus Administradores).
+    if (!(await db.execute(sql`select 1 from campaigns where filters->>'system' = 'leads'`)).rows.length) {
+      const { leadsCampaign } = await import("../dialer/service.js");
+      await leadsCampaign(db, loader!.id); createdQueue = true;
+    }
     const [s] = await db.insert(users).values({ name: seller, email: `vxl-${tag}@basecom.pt`, role: "sales", passwordHash: "x" }).returning();
     sellerId = s!.id;
     // Já existe no CRM, com outro nome: não pode ser alterada.
@@ -37,6 +43,7 @@ describe.skipIf(!url)("Carregador de leads · Carregar Excel", () => {
     const lid = sql`(select id from users where email = ${email})`;
     const bs = (await db.execute(sql`select id from import_batches where created_by = ${lid}`)).rows.map((r) => (r as { id: string }).id);
     await db.delete(companies).where(inArray(companies.nif, [n(1), n(2), n(3)]));
+    if (createdQueue) await db.execute(sql`delete from campaigns where filters->>'system' = 'leads' and created_by = ${lid}`);
     if (bs.length) { await db.execute(sql`delete from audit_log where entity_id in ${bs}`); await db.delete(importBatches).where(inArray(importBatches.id, bs)); }
     for (const t of ["sessions", "audit_log", "company_notes", "settings"]) await db.execute(sql.raw(`delete from ${t} where ${t === "settings" ? "updated_by" : "user_id"} in (select id from users where email = '${email}')`));
     await db.execute(sql`delete from users where email in (${email}, ${`vxl-${tag}@basecom.pt`})`);

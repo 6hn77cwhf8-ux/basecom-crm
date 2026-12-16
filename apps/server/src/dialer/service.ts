@@ -778,12 +778,18 @@ export async function leadsCampaign(db: Db, byUserId: string) {
  * os lotes já carregados). Cada empresa entra uma vez: só as que nunca foram chamadas, com telefone válido,
  * não bloqueadas nem encerradas; lotes anulados ficam de fora.
  */
-export async function enqueueLeads(db: Db, byUserId?: string) {
+export async function enqueueLeads(db: Db, fallbackUserId?: string) {
   const due = (await db.execute(sql`select exists (select 1 from audit_log where action = 'importacao_leads') as y`)).rows[0] as { y: boolean };
   if (!due.y) return 0;
-  const admin = byUserId ? { id: byUserId } : (await db.execute(sql`select id from users where role = 'admin' and active order by created_at limit 1`)).rows[0] as { id: string } | undefined;
-  if (!admin) return 0;
-  const kId = await leadsCampaign(db, admin.id);
+  const existing = (await db.execute(sql`select id from campaigns where filters->>'system' = 'leads' limit 1`)).rows[0] as { id: string } | undefined;
+  let kId = existing?.id;
+  if (!kId) {
+    // A campanha automática fica em nome do Administrador (o Carregador de leads só se não houver nenhum).
+    const admin = (await db.execute(sql`select id from users where role = 'admin' and active order by created_at limit 1`)).rows[0] as { id: string } | undefined;
+    const by = admin?.id ?? fallbackUserId;
+    if (!by) return 0;
+    kId = await leadsCampaign(db, by);
+  }
   const r = await db.execute(sql`insert into campaign_entries (campaign_id, company_id, assigned_to)
     select ${kId}::uuid, c.id, c.owner_id from companies c join import_batches b on b.id = c.batch_id
     where b.status = 'committed' and b.id::text in (select a.entity_id from audit_log a where a.action = 'importacao_leads' and a.entity_id is not null)

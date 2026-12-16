@@ -38,6 +38,6 @@ export async function importLeads(db: Db, userId: string, fileName: string, data
   };
   await db.insert(auditLog).values({ userId, action: "importacao_leads", entity: "import_batch", entityId: up.id, details: `Lote ${r.number} (Carregador de leads): ${result.created} novas, ${result.existed} já existiam, ${result.notImported} não entraram` });
   // 16/12/2026: entram logo no Ligar, com prioridade (fila «Leads novos»), mesmo sem campanha ativa onde encaixem.
-  await enqueueLeads(db);
+  await enqueueLeads(db, userId);
   return result;
 }
