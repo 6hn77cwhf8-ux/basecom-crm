@@ -22,6 +22,7 @@ export type User = { id: string; name: string; email: string; role: Role; fieldS
 export type TeamMember = { photo?: string | null; jobTitle?: string | null; mobile?: string | null; workEmail?: string | null; id: string; name: string; email: string; role: Role; fieldSales?: boolean; zones?: string[]; active: boolean; hiredAt: string | null; totpEnabled: boolean; mustChangePassword: boolean; locked: boolean };
 export type AuditEntry = { id: string; action: string; userName: string; targetName: string | null; details: string | null; at: string };
 export type Settings = {
+  tickets?: { types: string[]; staleBusinessDays: number };
   messages: { templates: { id: string; label: string; text: string; active: boolean }[]; signature?: string };
   auth: { maxFailedLogins: number; lockMinutes: number; sessionHours: number };
   timeLimits: { resultSeconds: number; nextCallSeconds: number; campaignSwitchMinutes: number; trainingMinutes: number; breakMinutes: number; dailyMinutes: number; saturdayMinutes: number; officeMinutes: number; clientAlertMinutes: number; callbackMaxMonths: number; resultAlertSeconds: number; shortCallSeconds: number; nextCallLockSeconds?: number; idleReturnMinutes?: number; meetingMinutes?: number };
@@ -42,6 +43,11 @@ export type CompanyRow = {
   l2bMonthly: string | null; portalStatus: string | null; walletKindConfirmed: boolean;
 };
 export type CompanyKpis = { total: number; noOwner: number; withOwner: number; nc: number; fc: number; clients: number; dnc: number; review: number; mismatch: number; unidentified: number };
+/** Solicitações (16/12/2026). */
+export type TicketState = "nova" | "em_tratamento" | "aguarda_nos" | "aguarda_cliente" | "resolvida" | "fechada";
+export type TicketRow = { id: string; number: number; companyId: string; companyName: string; nif: string; type: string; description: string; state: TicketState; nosRef: string | null; ownerId: string | null; ownerName: string | null; createdBy: string; createdAt: string; changedAt: string; expectedOn: string | null; nextAction: string | null; stale: boolean };
+export type TicketDetail = TicketRow & { resolution: string | null; resolvedAt: string | null; closedAt: string | null; closedByName: string | null; createdByName: string; canClose: boolean; next: TicketState[]; events: { id: string; at: string; kind: string; text: string; userName: string }[] };
+export type TicketList = { tickets: TicketRow[]; counts: { byType: Record<string, number>; byState: Record<string, number>; open: number }; types: string[] };
 export type CompanyFilters = Partial<{ sort: string; dir: "asc" | "desc"; q: string; accountType: string; owner: string; wallet: string; status: string; municipality: string[]; district: string[]; sector: string[]; tag: string[]; operator: string[]; size: string[]; l2bMin: number; l2bMax: number; revenueMin: number; revenueMax: number; loyaltyFrom: string; loyaltyTo: string; foundedFrom: string; foundedTo: string; offset: number; limit: number }>;
 export type FilterOptions = { municipalities: string[]; districts: string[]; sectors: string[]; operators?: string[]; products?: string[]; technologies?: string[]; portalStatuses?: string[]; sizes?: string[]; municipalitiesByDistrict?: Record<string, string[]>; nboCampaigns?: { v: string; n: number }[]; l2bBuckets?: { b: number; n: number }[]; loyaltyBuckets?: { le9: number; le21: number; gt21: number }; tags?: { v: string; n: number }[]; tagConfig?: TagSettings };
 export type TagSettings = { groups: { name: string; tags: string[] }[]; minCompanies: number; priorityTags?: string[] };
@@ -418,7 +424,12 @@ export const api = {
   commissions: (cycle?: string) => call<CommissionsReport & { cycles: string[] }>(`/commissions${cycle ? `?cycle=${encodeURIComponent(cycle)}` : ""}`),
   callLog: (q: { days?: number; ownerId?: string } = {}) => call<{ calls: CallLogRow[] }>(`/call-log?${new URLSearchParams(Object.entries(q).filter(([, v]) => v != null && v !== "").map(([k, v]) => [k, String(v)]))}`).then((r) => r.calls),
   receivedCalls: () => call<{ calls: ReceivedCall[] }>("/phone/received").then((r) => r.calls),
-  badges: () => call<{ agenda: number; recebidas: number; oportunidades: number; pendencias: number }>("/me/badges"),
+  badges: () => call<{ agenda: number; recebidas: number; oportunidades: number; pendencias: number; tickets?: number }>("/me/badges"),
+  tickets: (q: { state?: string; type?: string; q?: string; open?: string; companyId?: string } = {}) => call<TicketList>(`/tickets?${new URLSearchParams(clean(q))}`),
+  ticketTypes: () => call<{ types: string[] }>("/tickets/types").then((r) => r.types),
+  ticket: (id: string) => call<TicketDetail>(`/tickets/${id}`),
+  createTicket: (b: { companyId: string; type: string; description: string; nosRef?: string; expectedOn?: string; nextAction?: string }) => call<TicketRow>("/tickets", { method: "POST", body: JSON.stringify(b) }),
+  updateTicket: (id: string, b: { state?: TicketState; note?: string; nosRef?: string | null; expectedOn?: string | null; nextAction?: string | null; resolution?: string }) => call<TicketDetail>(`/tickets/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
   discardCall: (id: string) => call<{ ok: boolean }>(`/calls/${id}/discard`, { method: "POST", body: "{}" }),
   formerClient: (id: string, reason: string) => call<{ left: string[]; joined: string[] }>(`/companies/${id}/former-client`, { method: "POST", body: JSON.stringify({ reason }) }),
   editCompanyData: (id: string, b: Record<string, unknown>) => call<{ left: string[]; joined: string[] }>(`/companies/${id}/data`, { method: "PATCH", body: JSON.stringify(b) }),

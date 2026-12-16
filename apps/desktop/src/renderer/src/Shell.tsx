@@ -129,7 +129,7 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
                     </span>
                     {open && <span style={{ flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{n.label}</span>}
                     {open && !!b && (
-                      <span title={n.id === "recebidas" ? "Chamadas perdidas por retribuir" : n.id === "pendencias" ? "Pendências abertas" : undefined}
+                      <span title={n.id === "recebidas" ? "Chamadas perdidas por retribuir" : n.id === "pendencias" ? "Pendências abertas" : n.id === "tickets" ? "Solicitações abertas" : undefined}
                         style={{ fontSize: 12.5, fontWeight: 500, color: c.muted, fontVariantNumeric: "tabular-nums" }}>{b > 99 ? "99+" : b}</span>
                     )}
                   </button>

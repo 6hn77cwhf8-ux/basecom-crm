@@ -9,10 +9,11 @@ import { SalesSettings } from "./SalesSettings";
 import { HolidaySettings } from "./HolidaySettings";
 import { CommissionPlanSettings, NosRulesSettings } from "./PlanSettings";
 
-type Section = "timeLimits" | "alerts" | "plans" | "nosRules" | "nosRevenue" | "meetings" | "tags" | "catalogs" | "messages" | "campaigns" | "teams" | "sales" | "holidays" | "auth" | "audit";
+type Section = "timeLimits" | "alerts" | "tickets" | "plans" | "nosRules" | "nosRevenue" | "meetings" | "tags" | "catalogs" | "messages" | "campaigns" | "teams" | "sales" | "holidays" | "auth" | "audit";
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "timeLimits", label: "Limites de tempo" },
   { id: "alerts", label: "Avisos de dados" },
+  { id: "tickets", label: "Solicitações" },
   { id: "plans", label: "Planos comissionais" },
   { id: "nosRules", label: "Processos NOS (correspondência)" },
   { id: "nosRevenue", label: "Receita NOS (multiplicadores)" },
@@ -73,7 +74,7 @@ export function Settings() {
             <button key={s.id} onClick={() => setSection(s.id)} style={{ fontFamily: "inherit", textAlign: "left", border: 0, padding: "8px 12px", borderRadius: 8, fontSize: 13, cursor: "pointer", color: c.ink, background: section === s.id ? c.brandSoft : "transparent", fontWeight: section === s.id ? 600 : 400, boxShadow: section === s.id ? `inset 3px 0 0 ${c.brand}` : "none" }}>{s.label}</button>
           ))}
         </nav>
-        {section === "audit" ? <Audit /> : section === "plans" ? <CommissionPlanSettings /> : section === "nosRules" ? <NosRulesSettings /> : section === "meetings" ? <MeetingSettings /> : section === "tags" ? <TagSettingsSection /> : section === "catalogs" ? <CatalogSettings /> : section === "messages" ? <MessageSettings /> : section === "teams" ? <TeamsSettings /> : section === "campaigns" ? <Campaigns /> : section === "sales" ? <SalesSettings /> : section === "holidays" ? <HolidaySettings /> : <Limits key={section} kind={section as NumericKey} />}
+        {section === "audit" ? <Audit /> : section === "plans" ? <CommissionPlanSettings /> : section === "nosRules" ? <NosRulesSettings /> : section === "meetings" ? <MeetingSettings /> : section === "tickets" ? <TicketSettings /> : section === "tags" ? <TagSettingsSection /> : section === "catalogs" ? <CatalogSettings /> : section === "messages" ? <MessageSettings /> : section === "teams" ? <TeamsSettings /> : section === "campaigns" ? <Campaigns /> : section === "sales" ? <SalesSettings /> : section === "holidays" ? <HolidaySettings /> : <Limits key={section} kind={section as NumericKey} />}
       </div>
     </>
   );
@@ -95,6 +96,34 @@ function MeetingSettings() {
       <ErrorText>{error}</ErrorText>
       <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
         <button style={btnDark} disabled={!list.length} onClick={() => { setError(""); api.saveSetting("meetings", { statuses: list }).then(() => setSaved(true)).catch((e) => setError(e.message)); }}>Guardar estados</button>
+        {saved && <span role="status" style={{ color: c.ok, fontSize: 13, fontWeight: 600 }}>Guardado.</span>}
+      </div>
+    </section>
+  );
+}
+
+/** Solicitações (16/12/2026): tipos (um por linha, sem subtipos) e dias úteis sem movimento até avisar. */
+function TicketSettings() {
+  const [text, setText] = useState<string | null>(null);
+  const [days, setDays] = useState(2);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  useEffect(() => { api.settings().then((s) => { setText((s.tickets?.types ?? []).join("\n")); setDays(s.tickets?.staleBusinessDays ?? 2); }).catch((e) => setError(e.message)); }, []);
+  if (text === null) return <section style={{ ...card, padding: 24 }}>{error ? <ErrorText>{error}</ErrorText> : "A carregar…"}</section>;
+  const list = [...new Set(text.split("\n").map((x) => x.trim()).filter(Boolean))];
+  return (
+    <section style={{ ...card, padding: 20, display: "flex", flexDirection: "column", gap: 10 }}>
+      <b style={{ fontSize: 16 }}>Tipos de solicitação</b>
+      <span style={{ fontSize: 13, color: c.muted }}>Um por linha. Não há subtipos: quem cria escreve o que o cliente pretende. «Reclamação» e «Cancelamento» avisam logo o responsável e o Administrador. Mudar o nome de um tipo não muda as solicitações já criadas.</span>
+      <textarea aria-label="Tipos de solicitação" value={text} onChange={(e) => { setText(e.target.value); setSaved(false); }} style={{ ...input, height: 170, padding: 10, fontFamily: "inherit", lineHeight: 1.5, resize: "vertical", maxWidth: 420 }} />
+      <label style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 14 }}>
+        Sem movimento: avisar o responsável e o Administrador ao fim de
+        <input aria-label="Dias úteis sem movimento" type="number" min={1} max={30} value={days} onChange={(e) => { setDays(Number(e.target.value)); setSaved(false); }} style={{ ...input, width: 80 }} />
+        dias úteis
+      </label>
+      <ErrorText>{error}</ErrorText>
+      <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+        <button style={btnDark} disabled={!list.length || days < 1} onClick={() => { setError(""); api.saveSetting("tickets", { types: list, staleBusinessDays: days }).then(() => setSaved(true)).catch((e) => setError(e.message)); }}>Guardar</button>
         {saved && <span role="status" style={{ color: c.ok, fontSize: 13, fontWeight: 600 }}>Guardado.</span>}
       </div>
     </section>

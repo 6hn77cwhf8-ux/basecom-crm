@@ -7,6 +7,7 @@ import { Team } from "./pages/Team";
 import { Settings } from "./pages/Settings";
 import { Placeholder } from "./pages/Placeholder";
 import { Pendencies, Sales } from "./pages/Sales";
+import { Tickets } from "./pages/Tickets";
 import { Companies } from "./pages/Companies";
 import { CompanyDrawer } from "./pages/CompanyDrawer";
 import { ImportWizard } from "./pages/ImportWizard";
@@ -25,7 +26,7 @@ import { applyTheme } from "./theme";
 import { OpenTasksPrompt } from "./OpenTasksPrompt";
 
 const PHASE: Partial<Record<PageId, string>> = {
-  tickets: "Arranque B", objetivos: "Arranque B",
+  objetivos: "Arranque B",
 };
 
 export function App() {
@@ -114,6 +115,7 @@ export function App() {
         : page === "vendas" ? <Sales me={user} onOpenCompany={setCompanyId} />
         : page === "comissoes" ? <Commissions me={user} />
         : page === "relatorios" && (user.role === "admin" || user.role === "team_lead") ? <Reports me={user} />
+        : page === "tickets" ? <Tickets me={user} onOpenCompany={setCompanyId} />
         : page === "pendencias" ? <Pendencies me={user} onOpenCompany={setCompanyId} />
         : page === "equipa" ? <Team me={user} /> : page === "config" ? <Settings /> : <Placeholder title={label} phase={PHASE[page] ?? "Fase seguinte"} />}
       {user.role !== "admin" && <>
