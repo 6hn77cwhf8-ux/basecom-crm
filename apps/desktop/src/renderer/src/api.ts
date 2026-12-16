@@ -156,6 +156,11 @@ export type SearchHit = { id: string; nif: string; name: string; municipality: s
 export type SheetAction = "import" | "review" | "skip";
 export type SheetAnalysis = { name: string; rows: number; headers: string[]; unknownColumns: string[]; action: SheetAction; validNif: number; invalidNif: number; emptyNif: number; phones: number; badPhones: number; noContact: number };
 export type Upload = { id: string; number: number; fileName: string; sheets: SheetAnalysis[]; fields: Record<string, string>; mapping: Record<string, string>; trialSize: number };
+export type ReportQuery = { from: string; to: string; userId?: string; campaignId?: string };
+export type CallsReport = { people: { userId: string; name: string; calls: number; answered: number; loginSeconds: number; perHour: number }[]; outcomes: { campaign: string; outcome: string; n: number }[] };
+export type OppsReport = { stages: { stage: string; label: string; n: number; d7: number; d30: number; d90: number; older: number }[]; won: number; lost: number; lostReasons: { reason: string; n: number }[] };
+export type ProductionReport = { cycle: string; status: string; start: string; end: string; people: { userId: string; name: string; lines: number; value: Record<"NN" | "XSell" | "FID" | "Upsell", number>; points: number; level: number; raa: number; total: number }[] };
+const clean = (q: Record<string, string | undefined>) => Object.fromEntries(Object.entries(q).filter(([, v]) => v)) as Record<string, string>;
 export type PreviewSummary = { total: number; byResult: Record<string, number>; clients: number; prospects: number; withOwner: number; l2bJumps?: number };
 export type ImportRow = { id: string; sheet: string; rowNumber: number; nif: string | null; name: string | null; result: string; detail: string | null; accountType: string | null; owner: string | null };
 export type Batch = { id: string; number: number; kind: string; fileName: string; status: string; summary: { preview?: PreviewSummary; committed?: { created: number; updated: number } }; createdAt: string; committedAt: string | null; revertedAt: string | null; createdBy: string | null };
@@ -424,6 +429,17 @@ export const api = {
   today: (userId?: string) => call<DaySummary>(`/time/today${userId ? `?userId=${userId}` : ""}`),
   teamTime: () => call<{ people: (DaySummary & { id: string; name: string; role: Role; incoming: IncomingStats; calls: { calls: number; refusals: number; short: number } })[] }>("/time/team").then((r) => r.people),
   /** Descarrega o Excel do ponto (o pedido leva a sessão; o ficheiro é guardado pelo navegador). */
+  /** Relatórios (16/12/2026): Administrador e Chefe de Equipa. */
+  reportCalls: (q: ReportQuery) => call<CallsReport>(`/reports/calls?${new URLSearchParams(clean(q))}`),
+  reportOpportunities: (q: ReportQuery) => call<OppsReport>(`/reports/opportunities?${new URLSearchParams(clean(q))}`),
+  reportProduction: (cycle: string, userId?: string) => call<ProductionReport>(`/reports/production?${new URLSearchParams(clean({ cycle, userId }))}`),
+  /** Excel de um relatório (só o Administrador, com o código 2FA). */
+  exportReport: async (kind: "calls" | "opportunities" | "production", q: Record<string, string | undefined>, code: string) => {
+    const res = await fetch(`${API_URL}/reports/${kind}/export?${new URLSearchParams(clean(q))}`, { headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), "x-code": code } });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Não foi possível exportar.");
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a"); a.href = url; a.download = `relatorio_${kind}.xlsx`; a.click();
+  },
   exportPonto: async (from: string, to: string) => {
     const res = await fetch(`${API_URL}/time/export?from=${from}&to=${to}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Não foi possível exportar.");

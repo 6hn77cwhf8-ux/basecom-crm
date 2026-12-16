@@ -20,6 +20,7 @@ import { walletRoutes } from "./routes/wallet.js";
 import { notificationRoutes } from "./routes/notifications.js";
 import { teamRoutes } from "./routes/teams.js";
 import { phoneRoutes } from "./routes/phone.js";
+import { reportRoutes } from "./routes/reports.js";
 import { timeRoutes } from "./routes/time.js";
 import { messageRoutes } from "./routes/messages.js";
 import { staticRoutes } from "./routes/static.js";
@@ -57,6 +58,7 @@ export function buildApp(deps: { db: Db; encryptionKey: string; logger?: boolean
   app.register(notificationRoutes, { db: deps.db });
   app.register(teamRoutes, { db: deps.db });
   app.register(phoneRoutes, { db: deps.db, encryptionKey: deps.encryptionKey });
+  app.register(reportRoutes, { db: deps.db, encryptionKey: deps.encryptionKey });
   app.register(timeRoutes, { db: deps.db });
   app.register(messageRoutes, { db: deps.db });
   app.register(salesRoutes, { db: deps.db });
