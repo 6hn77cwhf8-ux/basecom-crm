@@ -196,7 +196,9 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
   const all = data?.lines ?? [];
   const owners = useMemo(() => [...new Map(all.map((l) => [l.ownerId, l.owner])).entries()], [all]);
   const shown = all.filter((l) => (!state || l.state === state) && (!owner || l.ownerId === owner) && (!q.trim() || `${l.company} ${l.nif} ${l.nosOp ?? ""}`.toLowerCase().includes(q.trim().toLowerCase())));
-  const count = (s: LineState) => all.filter((l) => l.state === s).length;
+  // 16/12/2026: as moradas do mesmo processo contam como uma só (o valor continua a somar todas).
+  const once = (ls: SaleLineRow[]) => new Set(ls.map((l) => ((l.nosSites ?? 0) > 1 ? `${l.nosProcess}|${l.kind}` : l.id))).size;
+  const count = (s: LineState) => once(all.filter((l) => l.state === s));
   const activeCycle = all.filter((l) => l.state === "active" && l.cycle === cycle);
   const isAdmin = me.role === "admin";
   const actions = (ls: SaleLineRow[], joined: boolean, many: boolean): [string, () => void][] => {
@@ -247,8 +249,8 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
       )}
       <div style={{ display: "flex", gap: 12 }}>
         <Kpi label="Vendidas" value={count("sold")} hint="por submeter à NOS" active={state === "sold"} onClick={() => setState(state === "sold" ? "" : "sold")} />
-        <Kpi label="Em ativação" value={count("activating")} hint={`${all.filter((l) => l.openPendencies > 0).length} com pendência`} active={state === "activating"} onClick={() => setState(state === "activating" ? "" : "activating")} />
-        <Kpi label={`Ativas em ${cycle}`} value={activeCycle.length} hint={fmtEur(activeCycle.reduce((a, l) => a + Number(l.value) * (l.walletKind === "FC" ? 0.5 : 1), 0)) + "/mês concluído"} />
+        <Kpi label="Em ativação" value={count("activating")} hint={`${once(all.filter((l) => l.openPendencies > 0))} com pendência`} active={state === "activating"} onClick={() => setState(state === "activating" ? "" : "activating")} />
+        <Kpi label={`Ativas em ${cycle}`} value={once(activeCycle)} hint={fmtEur(activeCycle.reduce((a, l) => a + Number(l.value) * (l.walletKind === "FC" ? 0.5 : 1), 0)) + "/mês concluído"} />
         <Kpi label="Não ativadas e canceladas" value={count("not_activated") + count("cancelled")} hint="todas com motivo" />
       </div>
       <section style={{ ...card, background: c.card, border: `1px solid ${c.line}`, overflowX: "auto" }}>
