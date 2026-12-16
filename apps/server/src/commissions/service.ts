@@ -48,7 +48,7 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
   const { plan, fieldPlan, fieldIds, plans, planOf } = await commissionPlans(db);
   const r = await db.execute(sql`select l.kind, l.value, s.wallet_kind as wallet, c.nif, s.owner_id as "ownerId", u.name, u.active
     from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id join users u on u.id = s.owner_id
-    where l.state = 'active' and l.cycle = ${info.cycle} and u.active`);
+    where l.state = 'active' and l.cycle = ${info.cycle} and u.active and u.role in ('sales', 'team_lead')`);
   const rows = r.rows as { kind: SaleKind; value: string; wallet: "NC" | "FC"; nif: string | null; ownerId: string; name: string; active: boolean }[];
   const people = new Map<string, { name: string; active: boolean; lines: CommissionLine[] }>();
   for (const x of rows) {
@@ -57,6 +57,8 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
     people.set(x.ownerId, p);
   }
   // As ex-comerciais não estão na equipa do CRM (decisão de 07/12/2026): só contam pessoas ativas.
+  // 16/12/2026 (Leonardo): o Administrador mete negócios para a empresa e não recebe comissão — as vendas dele não entram
+  // (nem na lista, nem no campeão de NIFs); só comerciais e Chefes de Equipa.
   const eligible = Object.fromEntries([...people].map(([id, p]) => [id, p.lines]));
   const { champion, result } = cycleCommissions(eligible, plan, undefined, plans);
   const visible = await visibleUserIds(db, user);
@@ -92,7 +94,7 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
   if (isCurrent) {
     const pend = await db.execute(sql`select l.kind, l.value, s.wallet_kind as wallet, c.nif, s.owner_id as "ownerId", u.name
       from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id join users u on u.id = s.owner_id
-      where l.state in ('sold', 'activating') and u.active`);
+      where l.state in ('sold', 'activating') and u.active and u.role in ('sales', 'team_lead')`);
     const all = new Map<string, CommissionLine[]>([...people].map(([id, p]) => [id, [...p.lines]]));
     const pendingBy = new Map<string, { n: number; value: number }>();
     for (const x of pend.rows as { kind: SaleKind; value: string; wallet: "NC" | "FC"; nif: string | null; ownerId: string }[]) {

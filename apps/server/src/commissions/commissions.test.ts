@@ -49,6 +49,15 @@ describe.skipIf(!url)("Comissões por ciclo", () => {
     expect(mine.showRevenue).toBe(false);
   });
 
+  it("16 dez: as vendas do Administrador não entram nas comissões (não recebe comissão)", async () => {
+    await line(adm, "NN", 5000); // daria o escalão máximo e o campeão de NIFs
+    await line(adm, "NN", 300, "NC", "sold");
+    const all = await commissionsReport(db, toPublic(adm), CYCLE);
+    expect(all.people.some((p) => p.userId === adm.id)).toBe(false);
+    expect(all.champion).not.toBe(adm.id);
+    expect(all.people.find((p) => p.userId === ana.id)).toMatchObject({ points: 6125, total: 1887.5 });
+  });
+
   it("12 dez: Previsão = Ativas + Vendida/Em ativação, só no ciclo em curso; a Confirmada não muda", async () => {
     const inCycle = new Date(`${cycleStatus(CYCLE).start}T12:00:00Z`);
     expect((await commissionsReport(db, toPublic(bia), CYCLE)).forecast).toBeNull(); // ciclo que não é o atual

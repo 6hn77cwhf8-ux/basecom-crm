@@ -12,7 +12,7 @@ export async function cycleResults(db: Db, cycle: string) {
   const { plan, plans, planOf } = await commissionPlans(db);
   const r = await db.execute(sql`select l.kind, l.value, s.wallet_kind as wallet, c.nif, s.owner_id as "ownerId"
     from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id join users u on u.id = s.owner_id
-    where l.state = 'active' and l.cycle = ${cycle} and u.active`);
+    where l.state = 'active' and l.cycle = ${cycle} and u.active and u.role in ('sales', 'team_lead')`);
   const by: Record<string, CommissionLine[]> = {};
   for (const x of r.rows as { kind: SaleKind; value: string; wallet: "NC" | "FC"; nif: string | null; ownerId: string }[]) {
     (by[x.ownerId] ??= []).push({ kind: x.kind, value: Number(x.value), wallet: x.wallet, nif: x.nif ?? undefined });
