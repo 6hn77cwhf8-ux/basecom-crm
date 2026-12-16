@@ -332,9 +332,10 @@ class Ctx {
 async function classifyAgainstDb(db: Db, rows: (typeof importRows.$inferInsert)[]) {
   const staged = rows.filter((r) => r.result === "new" || r.result === "nif_to_verify");
   const nifs = staged.map((r) => r.nif!);
-  const existing = new Map<string, { id: string; doNotContact: boolean; tagsRemoved: string[] }>();
+  const existing = new Map<string, { id: string; doNotContact: boolean; tagsRemoved: string[]; l2b: string | null; l2bEdited: Date | null }>();
+  const factor = (await getSetting(db, "alerts")).l2bJumpFactor;
   for (let i = 0; i < nifs.length; i += 5000) {
-    const part = await db.select({ id: companies.id, nif: companies.nif, doNotContact: companies.doNotContact, tagsRemoved: companies.tagsRemoved }).from(companies).where(inArray(companies.nif, nifs.slice(i, i + 5000)));
+    const part = await db.select({ id: companies.id, nif: companies.nif, doNotContact: companies.doNotContact, tagsRemoved: companies.tagsRemoved, l2b: companies.l2bMonthly, l2bEdited: companies.l2bEditedAt }).from(companies).where(inArray(companies.nif, nifs.slice(i, i + 5000)));
     for (const c of part) existing.set(c.nif, c);
   }
   // Índice de nomes (CRM + ficheiro) para detetar duplicados prováveis com NIF diferente.
@@ -356,6 +357,9 @@ async function classifyAgainstDb(db: Db, rows: (typeof importRows.$inferInsert)[
       r.detail = ex.doNotContact ? "Empresa marcada «Não contactar»: a importação não a altera" : "Já existe no CRM (mesmo NIF): acrescenta contactos e histórico";
       const kept = ex.doNotContact ? [] : (d.extra?.tags ?? []).filter((t) => ex.tagsRemoved.includes(t));
       if (kept.length) r.detail += `. Tag${kept.length === 1 ? "" : "s"} ${kept.join(", ")} não reposta${kept.length === 1 ? "" : "s"}: saiu no CRM`;
+      // 16/12: L2B que muda de repente (× fator ou mais) fica assinalado para o Administrador confirmar.
+      const jump = !ex.doNotContact && !ex.l2bEdited ? l2bJump(Number(ex.l2b ?? 0), d.l2bMonthly ?? 0, factor) : null;
+      if (jump) { r.detail += `. ${jump}`; (r.data as Staged & { l2bJump?: boolean }).l2bJump = true; }
       continue;
     }
     const twin = (byName.get(d.nameKey) ?? []).find((o) => o.nif !== d.nif && (d.phones.some((p) => o.phones.has(p.value)) || (d.postalCode && o.postal === d.postalCode)));
@@ -368,18 +372,29 @@ async function classifyAgainstDb(db: Db, rows: (typeof importRows.$inferInsert)[
   }
 }
 
+/** Aviso de L2B que muda de repente: novo ≥ antigo × fator ou novo ≤ antigo ÷ fator (os dois acima de 0). */
+export function l2bJump(before: number, after: number, factor: number) {
+  if (!(before > 0) || !(after > 0) || factor <= 1) return null;
+  const ratio = after / before;
+  if (ratio < factor && ratio > 1 / factor) return null;
+  const eur = (n: number) => n.toLocaleString("pt-PT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+  const x = ratio >= 1 ? ratio : 1 / ratio;
+  return `Aviso: o L2B muda de repente de ${eur(before)} para ${eur(after)} (${ratio >= 1 ? "×" : "÷"}${x.toLocaleString("pt-PT", { maximumFractionDigits: 1 })})`;
+}
+
 function summarise(rows: { result: string; data: unknown }[]) {
   const byResult: Record<string, number> = {};
-  let clients = 0, prospects = 0, withOwner = 0;
+  let clients = 0, prospects = 0, withOwner = 0, l2bJumps = 0;
   for (const r of rows) {
     byResult[r.result] = (byResult[r.result] ?? 0) + 1;
-    const d = r.data as Partial<Staged>;
+    const d = r.data as Partial<Staged> & { l2bJump?: boolean };
+    if (d.l2bJump) l2bJumps++;
     if (["new", "update", "duplicate_review", "nif_to_verify"].includes(r.result)) {
       if (d.accountType === "client") clients++; else if (d.accountType === "prospect") prospects++;
       if (d.ownerId) withOwner++;
     }
   }
-  return { total: rows.length, byResult, clients, prospects, withOwner };
+  return { total: rows.length, byResult, clients, prospects, withOwner, l2bJumps };
 }
 
 // ───────────── Passo 3: gravar (com 2FA, verificado na rota) ─────────────
@@ -568,7 +583,8 @@ export async function listBatches(db: Db) {
 
 export async function listBatchRows(db: Db, batchId: string, q: { result?: string; search?: string; offset?: number; limit?: number }) {
   const conds = [eq(importRows.batchId, batchId)];
-  if (q.result) conds.push(eq(importRows.result, q.result));
+  if (q.result === "l2b_jump") conds.push(sql`(${importRows.data}->>'l2bJump') = 'true'`);
+  else if (q.result) conds.push(eq(importRows.result, q.result));
   if (q.search) conds.push(sql`(${importRows.nif} ilike ${"%" + q.search + "%"} or ${importRows.name} ilike ${"%" + q.search + "%"})`);
   const where = and(...conds);
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(importRows).where(where) as [{ n: number }];

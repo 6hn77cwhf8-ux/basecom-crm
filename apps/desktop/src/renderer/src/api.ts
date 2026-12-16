@@ -26,6 +26,7 @@ export type Settings = {
   auth: { maxFailedLogins: number; lockMinutes: number; sessionHours: number };
   timeLimits: { resultSeconds: number; nextCallSeconds: number; campaignSwitchMinutes: number; trainingMinutes: number; breakMinutes: number; dailyMinutes: number; saturdayMinutes: number; officeMinutes: number; clientAlertMinutes: number; callbackMaxMonths: number; resultAlertSeconds: number; shortCallSeconds: number; nextCallLockSeconds?: number; idleReturnMinutes?: number; meetingMinutes?: number };
   nosRevenue: { NN: number; XSell: number; FID: number; Upsell: number };
+  alerts: { l2bJumpFactor: number };
   tags: TagSettings;
   meetings: { statuses: string[] };
   holidays: HolidayConfig;
@@ -98,7 +99,7 @@ export type NewCompany = {
 };
 export type PipelineAgg = { open: number; openValue: number; late: number; won: number; wonValue: number; lost: number; lostValue: number };
 export type PipelineStats = { metric: "eur" | "points"; cycle: string; total: PipelineAgg; byUser: (PipelineAgg & { id: string; name: string; photo: string | null; team: string | null })[]; byTeam: (PipelineAgg & { name: string })[] };
-export type Catalogs = { catalogs: { outcomes: Outcome[]; reasons: Reason[]; attempts: { maxAttemptsTotal: number; mobileFirst?: boolean } & Record<string, number | boolean | undefined>; taskTypes: string[]; opportunities?: { channels?: string[] } }; timeLimits: { resultSeconds: number; nextCallSeconds: number } & Record<string, number> };
+export type Catalogs = { catalogs: { outcomes: Outcome[]; reasons: Reason[]; attempts: { maxAttemptsTotal: number; mobileFirst?: boolean } & Record<string, number | boolean | undefined>; taskTypes: string[]; opportunities?: { channels?: string[] } }; timeLimits: { resultSeconds: number; nextCallSeconds: number } & Record<string, number>; alerts?: { l2bJumpFactor: number } };
 export type DialerEntry = {
   /** 26 nov: oportunidade em curso e origem de um callback/follow-up (faixa laranja). */
   opportunity?: { id: string; stage: string; nosOp: string | null } | null;
@@ -152,7 +153,7 @@ export type SearchHit = { id: string; nif: string; name: string; municipality: s
 export type SheetAction = "import" | "review" | "skip";
 export type SheetAnalysis = { name: string; rows: number; headers: string[]; unknownColumns: string[]; action: SheetAction; validNif: number; invalidNif: number; emptyNif: number; phones: number; badPhones: number; noContact: number };
 export type Upload = { id: string; number: number; fileName: string; sheets: SheetAnalysis[]; fields: Record<string, string>; mapping: Record<string, string>; trialSize: number };
-export type PreviewSummary = { total: number; byResult: Record<string, number>; clients: number; prospects: number; withOwner: number };
+export type PreviewSummary = { total: number; byResult: Record<string, number>; clients: number; prospects: number; withOwner: number; l2bJumps?: number };
 export type ImportRow = { id: string; sheet: string; rowNumber: number; nif: string | null; name: string | null; result: string; detail: string | null; accountType: string | null; owner: string | null };
 export type Batch = { id: string; number: number; kind: string; fileName: string; status: string; summary: { preview?: PreviewSummary; committed?: { created: number; updated: number } }; createdAt: string; committedAt: string | null; revertedAt: string | null; createdBy: string | null };
 

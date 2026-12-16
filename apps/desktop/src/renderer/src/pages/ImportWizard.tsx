@@ -150,7 +150,9 @@ function Preview({ id, summary, trial, done, busy, onFull, onBack, onConfirm }: 
         {["new", "update", "duplicate_review", "nif_to_verify", "blocked", "review", "rejected"].filter((r) => k(r) > 0 || ["new", "update"].includes(r)).map((r) => (
           <Kpi key={r} label={RESULT[r]!.label} value={fmtInt(k(r))} onClick={() => pick(r)} active={result === r} />
         ))}
+        {(summary.l2bJumps ?? 0) > 0 && <Kpi label="L2B muda de repente" value={fmtInt(summary.l2bJumps!)} onClick={() => pick("l2b_jump")} active={result === "l2b_jump"} />}
       </div>
+      {(summary.l2bJumps ?? 0) > 0 && <p role="alert" style={{ margin: 0, fontSize: 13, color: c.warn, fontWeight: 600 }}>Atenção: {fmtInt(summary.l2bJumps!)} empresa{summary.l2bJumps === 1 ? "" : "s"} com o L2B a mudar de repente. Confira antes de gravar (carregue no cartão para as ver).</p>}
       <p style={{ margin: 0, fontSize: 13, color: c.muted }}>
         A gravar: {fmtInt(summary.clients)} clientes e {fmtInt(summary.prospects)} prospetos; {fmtInt(summary.withOwner)} entram em carteira de um comercial. Todas as NN entram sem carteira; com «Basecom» ou ex-comercial também ficam sem carteira. «Lista de revisão» e «Rejeitada» não entram. Nada foi gravado.
       </p>

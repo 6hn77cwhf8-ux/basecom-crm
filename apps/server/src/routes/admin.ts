@@ -61,7 +61,7 @@ export async function adminRoutes(app: FastifyInstance, opts: { db: Db }) {
   });
   app.get("/settings", admin, async () => ({ settings: await getAllSettings(db) }));
   // Catálogos e limites de tempo: todos os perfis precisam deles para trabalhar (Power Dialer, resultados).
-  app.get("/catalogs", { preHandler: requireAuth(db) }, async () => ({ catalogs: await getSetting(db, "catalogs"), timeLimits: await getSetting(db, "timeLimits") }));
+  app.get("/catalogs", { preHandler: requireAuth(db) }, async () => ({ catalogs: await getSetting(db, "catalogs"), timeLimits: await getSetting(db, "timeLimits"), alerts: await getSetting(db, "alerts") }));
   app.put("/settings/:key", admin, async (req) => {
     const { key } = z.object({ key: z.enum(Object.keys(SETTINGS) as [SettingKey, ...SettingKey[]]) }).parse(req.params);
     return { value: await setSetting(db, key, req.body, req.user!.id) };

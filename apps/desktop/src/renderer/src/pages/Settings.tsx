@@ -8,9 +8,10 @@ import { TeamsSettings } from "./TeamsSettings";
 import { SalesSettings } from "./SalesSettings";
 import { HolidaySettings } from "./HolidaySettings";
 
-type Section = "timeLimits" | "nosRevenue" | "meetings" | "tags" | "catalogs" | "messages" | "campaigns" | "teams" | "sales" | "holidays" | "auth" | "audit";
+type Section = "timeLimits" | "alerts" | "nosRevenue" | "meetings" | "tags" | "catalogs" | "messages" | "campaigns" | "teams" | "sales" | "holidays" | "auth" | "audit";
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "timeLimits", label: "Limites de tempo" },
+  { id: "alerts", label: "Avisos de dados" },
   { id: "nosRevenue", label: "Receita NOS (multiplicadores)" },
   { id: "tags", label: "Tags de campanha" },
   { id: "meetings", label: "Marcações (estados)" },
@@ -24,7 +25,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "audit", label: "Histórico de auditoria" },
 ];
 
-type NumericKey = "timeLimits" | "auth" | "nosRevenue";
+type NumericKey = "timeLimits" | "auth" | "nosRevenue" | "alerts";
 const FIELDS: { [K in NumericKey]: { key: keyof S[K]; label: string; unit: string; note?: string; step?: number }[] } = {
   timeLimits: [
     { key: "resultSeconds", label: "Registar o resultado após a chamada", unit: "s", note: "Se ultrapassar, o Chefe de Equipa é avisado" },
@@ -41,6 +42,9 @@ const FIELDS: { [K in NumericKey]: { key: keyof S[K]; label: string; unit: strin
     { key: "breakMinutes", label: "Intervalo", unit: "min/dia", note: "Se ultrapassar, o Administrador é avisado" },
     { key: "dailyMinutes", label: "Horas previstas (segunda a sexta)", unit: "min/dia", note: "Para o saldo do ponto (480 = 8 h). O almoço não conta" },
     { key: "saturdayMinutes", label: "Horas previstas ao sábado", unit: "min", note: "255 = 4 h 15 (08:45–13:00)" },
+  ],
+  alerts: [
+    { key: "l2bJumpFactor", label: "L2B que muda de repente: avisar a partir de", unit: "× ou ÷", step: 0.5, note: "Na importação e ao corrigir na ficha (ex.: 3 = de 60 € para 180 € ou mais, ou para 20 € ou menos)" },
   ],
   nosRevenue: [
     { key: "NN", label: "NN", unit: "× valor", step: 0.1, note: "Só a gerência vê. Valor em € do Pipeline do Administrador. FC conta metade" },

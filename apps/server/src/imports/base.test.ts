@@ -7,7 +7,7 @@ import { createCampaign } from "../campaigns/service.js";
 import { editAddress } from "../companies/wallet.js";
 import { toPublic } from "../auth/service.js";
 import { dropCampaignTagsOnSale, setCompanyTags } from "../companies/tags.js";
-import { commitBase, DEFAULT_MAPPING, listBatchRows, previewBase, revertBatch, uploadBase } from "./base.js";
+import { commitBase, DEFAULT_MAPPING, l2bJump, listBatchRows, previewBase, revertBatch, uploadBase } from "./base.js";
 
 const url = process.env.DATABASE_URL;
 const HEAD = ["NIF da Empresa", "Nome da Empresa", "Tipo de Conta", "Valor L2B (€)", "Contacto 1", "Contacto 2", "Comercial Responsável", "Decisor", "Email", "Código Postal", "Operadora", "Histórico Feedback", "Ciclo de Abordagem", "Fim de Fidelização / Permanência", "Tags"];
@@ -284,6 +284,29 @@ describe.skipIf(!url)("importação da base de empresas", () => {
       await db.delete(campaigns).where(eq(campaigns.id, k.id));
     }
   });
+  it("16 dez: L2B que muda de repente ×3 ou mais (para cima ou para baixo) fica com aviso na pré-visualização", async () => {
+    expect(l2bJump(60, 180, 3)).toMatch(/de 60,00 € para 180,00 € \(×3\)/);
+    expect(l2bJump(60, 170, 3)).toBeNull();
+    expect(l2bJump(90, 30, 3)).toMatch(/÷3/);
+    expect(l2bJump(0, 500, 3)).toBeNull();
+    const m = (k: number) => nif(`2${tag.slice(-6)}${k}`);
+    await db.insert(companies).values([
+      { nif: m(1), name: `Salto ${tag}`, nameKey: `salto ${tag}`, accountType: "client", l2bMonthly: "50" },
+      { nif: m(2), name: `Normal ${tag}`, nameKey: `normal ${tag}`, accountType: "client", l2bMonthly: "50" },
+    ]);
+    try {
+      const up = await uploadBase(db, adminId, "l2b.xlsx", await file([[m(1), `Salto ${tag}`, "NC", "400", "913800001"], [m(2), `Normal ${tag}`, "NC", "60", "913800002"]]));
+      batches.push(up.id);
+      const p = await previewBase(db, adminId, up.id, { sheets: { NC: "import" }, mapping: DEFAULT_MAPPING, limit: null });
+      expect(p.summary.l2bJumps).toBe(1);
+      const rows = await listBatchRows(db, up.id, { result: "l2b_jump" });
+      expect(rows.rows.map((r) => r.nif)).toEqual([m(1)]);
+      expect(rows.rows[0]!.detail).toMatch(/L2B muda de repente de 50,00 € para 400,00 € \(×8\)/);
+    } finally {
+      await db.delete(companies).where(inArray(companies.nif, [m(1), m(2)]));
+    }
+  });
+
   it("15 dez: NC é carteira — sem «Tipo de Conta», a NC é cliente; na NN decide o Estado no Portal", async () => {
     const m = (k: number) => nif(`6${tag.slice(-6)}${k}`);
     const wb = new ExcelJS.Workbook();

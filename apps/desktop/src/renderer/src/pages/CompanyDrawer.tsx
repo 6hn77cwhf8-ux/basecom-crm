@@ -567,6 +567,12 @@ function L2BDialog({ co, onClose, onDone }: { co: CompanyDetail["company"]; onCl
   const [busy, setBusy] = useState(false);
   const num = (x: string) => (x.trim() === "" ? null : parseEuroText(x));
   const bad = (num(v) != null && Number.isNaN(num(v))) || (num(m) != null && (!Number.isInteger(num(m)) || num(m)! < 0));
+  // 16/12: L2B que muda de repente (× fator das Configurações): aviso e confirmação antes de guardar.
+  const [factor, setFactor] = useState(3);
+  const [confirmed, setConfirmed] = useState(false);
+  useEffect(() => { api.catalogs().then((k) => k.alerts && setFactor(k.alerts.l2bJumpFactor)).catch(() => undefined); }, []);
+  const before = Number(co.l2bMonthly ?? 0), after = num(v) ?? 0;
+  const jump = before > 0 && after > 0 && (after / before >= factor || after / before <= 1 / factor);
   return (
     <Modal title="Corrigir o L2B" onClose={onClose} width={480}>
       <span style={{ fontSize: 13, color: c.muted }}>Ex.: o cliente paga 200 € mas o L2B em Vpro é 130 €. Fica no histórico e a empresa troca logo para as campanhas certas. As importações não apagam a correção.</span>
@@ -576,10 +582,16 @@ function L2BDialog({ co, onClose, onDone }: { co: CompanyDetail["company"]; onCl
         <label style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, fontWeight: 600 }}>Meses de permanência
           <input aria-label="Meses de permanência" inputMode="numeric" style={{ ...input, width: 140 }} value={m} onChange={(e) => setM(e.target.value.replace(/\D/g, ""))} /></label>
       </div>
+      {jump && !bad && (
+        <label role="alert" style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, color: c.warn, fontWeight: 600 }}>
+          <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
+          O L2B muda de repente de {fmtEur(before)} para {fmtEur(after)}. Confirmo que o valor está certo.
+        </label>
+      )}
       <ErrorText>{err}</ErrorText>
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
         <button style={btn} onClick={onClose}>Cancelar</button>
-        <button style={btnDark} disabled={bad || busy} onClick={() => { setBusy(true); api.editL2B(co.id, { l2bMonthly: num(v), loyaltyMonths: num(m) }).then(onDone).catch((e) => setErr(e.message)).finally(() => setBusy(false)); }}>Guardar</button>
+        <button style={btnDark} disabled={bad || busy || (jump && !confirmed)} onClick={() => { setBusy(true); api.editL2B(co.id, { l2bMonthly: num(v), loyaltyMonths: num(m) }).then(onDone).catch((e) => setErr(e.message)).finally(() => setBusy(false)); }}>Guardar</button>
       </div>
     </Modal>
   );
