@@ -24,7 +24,7 @@ export const DEFAULT_NOS_PROCESS_RULES: NosProcessRules = {
 /** Colunas usadas (nome exato do cabeçalho no export da NOS). */
 export const NOS_PROCESS_COLUMNS = {
   nif: "NIF Cliente", name: "Nome Cliente", seller: "Comercial", process: "Nº Processo", state: "Estado Processo",
-  kind: "Tipo Movimento", substate: "Subestado", notes: "Observações", concludedAt: "Concluído em", tariff: "Tarifário", createdOn: "Data Criação Processo",
+  kind: "Tipo Movimento", substate: "Subestado", notes: "Observações", concludedAt: "Concluído em", tariff: "Tarifário", createdOn: "Data Criação Processo", installedAt: "Data Instalação",
 } as const;
 
 /**
@@ -94,10 +94,12 @@ export function parseNosProcesses(headers: string[], rows: unknown[][], rules: N
   const get = (r: unknown[], k: keyof typeof cols) => (idx[k] >= 0 ? text(r[idx[k]]) : "");
   const stateOf = (t: string) => Object.entries(rules.states).find(([k]) => norm(k) === norm(t))?.[1] ?? null;
   const kindOf = (t: string) => Object.entries(rules.kinds).find(([k]) => norm(k) === norm(t))?.[1] ?? null;
+  // 16/12/2026 (Leonardo): a data de ativação é a que vier no processo — «Concluído em» ou, sem ela, «Data Instalação».
+  const doneOn = (r: unknown[]) => (idx.concludedAt >= 0 ? nosDate(r[idx.concludedAt]) : null) ?? (idx.installedAt >= 0 ? nosDate(r[idx.installedAt]) : null);
   const siteIdx = headers.findIndex((x) => norm(x) === norm(NOS_SITE_STATE_COLUMN));
   const site = (r: unknown[]): NosSite => {
     const stateText = text(r[siteIdx]);
-    return { state: stateOf(stateText), stateText, concludedOn: idx.concludedAt >= 0 ? nosDate(r[idx.concludedAt]) : null,
+    return { state: stateOf(stateText), stateText, concludedOn: doneOn(r),
       substate: get(r, "substate"), notes: [get(r, "notes"), get(r, "processNotes")].filter(Boolean).join(" · "), tariff: get(r, "tariff") };
   };
   const byProcess = new Map<string, NosProcess>();
@@ -117,7 +119,7 @@ export function parseNosProcesses(headers: string[], rows: unknown[][], rules: N
       process, nif: get(r, "nif").replace(/\D/g, ""), name: get(r, "name"), seller: get(r, "seller"),
       state: stateOf(stateText), stateText, kind: kindOf(kindText), kindText,
       substate: get(r, "substate"), notes: [get(r, "notes"), get(r, "processNotes")].filter(Boolean).join(" · "),
-      concludedOn: idx.concludedAt >= 0 ? nosDate(r[idx.concludedAt]) : null,
+      concludedOn: doneOn(r),
       tariffs: tariff ? [tariff] : [],
       sites: siteIdx >= 0 ? [site(r)] : [],
     });
@@ -191,7 +193,7 @@ export function planNosProcess(p: NosProcess, lines: PlanLine[]): PlanStep[] {
     resolve(nosCancelled, `NOS: processo passou a ${p.stateText}`);
     toActivating();
     if (p.state === "concluded") {
-      if (!p.concludedOn) steps.push({ do: "warn", lineId: l.id, message: "Concluído sem data «Concluído em»: ative à mão." });
+      if (!p.concludedOn) steps.push({ do: "warn", lineId: l.id, message: "Concluído sem data («Concluído em» ou «Data Instalação»): ative à mão." });
       else if (l.openOther > 0) steps.push({ do: "warn", lineId: l.id, message: "Concluído na NOS, mas há uma pendência aberta no CRM: resolva-a e ative à mão." });
       else steps.push({ do: "state", lineId: l.id, to: "active", activatedOn: p.concludedOn });
     }

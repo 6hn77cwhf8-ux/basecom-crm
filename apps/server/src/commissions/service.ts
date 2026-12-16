@@ -83,9 +83,15 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
   // Conta-corrente (10/12/2026): descontos de chargeback que entram no pagamento deste ciclo.
   const { adjustmentsFor } = await import("./chargebacks.js");
   const discounts = await adjustmentsFor(db, info.cycle, visible);
-  for (const p of list as (typeof list[number] & { discount?: number; toPay?: number })[]) {
+  // 16/12/2026 (Leonardo): se o desconto for maior do que a comissão, o pagamento fica a 0 € e o resto passa para o seguinte.
+  const { carryIn } = await import("./chargebacks.js");
+  const carry = await carryIn(db, info.cycle);
+  for (const p of list as (typeof list[number] & { discount?: number; carried?: number; toPay?: number; carryOut?: number })[]) {
     p.discount = Math.round(discounts.filter((d) => d.userId === p.userId).reduce((a, d) => a + d.amount, 0) * 100) / 100;
-    p.toPay = Math.round((p.total - p.discount) * 100) / 100;
+    p.carried = carry[p.userId] ?? 0;
+    const net = Math.round((p.total - p.discount - p.carried) * 100) / 100;
+    p.toPay = Math.max(0, net);
+    p.carryOut = Math.max(0, -net);
   }
   // 12/12/2026 (decisão do Leonardo): «Previsão» = Ativas do ciclo + vendas ainda por ativar (Vendida, Em ativação),
   // sempre no ciclo em curso. Se mudar o ciclo sem ativarem, passam sozinhas para o seguinte.

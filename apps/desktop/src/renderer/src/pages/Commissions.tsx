@@ -176,7 +176,7 @@ function Detail({ p, plan, discounts = [] }: { p: CommissionPerson; plan: Commis
           <span style={{ fontWeight: 700 }}>Comissão do ciclo</span>
           <b style={{ fontSize: 26 }}>{fmtEur(p.total)}</b>
         </div>
-        {discounts.length > 0 && (
+        {(discounts.length > 0 || (p.carried ?? 0) > 0) && (
           <>
             <span style={{ fontSize: 13, fontWeight: 700, color: c.muted, marginTop: 14 }}>Descontos de chargeback neste pagamento</span>
             {discounts.map((d) => (
@@ -188,10 +188,17 @@ function Detail({ p, plan, discounts = [] }: { p: CommissionPerson; plan: Commis
                 <b style={{ whiteSpace: "nowrap", color: c.danger }}>− {fmtEur(d.amount)}</b>
               </div>
             ))}
+            {(p.carried ?? 0) > 0 && (
+              <div style={{ display: "flex", gap: 12, padding: "10px 0", borderBottom: `1px solid ${c.line}`, fontSize: 14 }}>
+                <div style={{ flex: 1, fontWeight: 600 }}>Desconto que transitou do pagamento anterior</div>
+                <b style={{ whiteSpace: "nowrap", color: c.danger }}>− {fmtEur(p.carried!)}</b>
+              </div>
+            )}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", paddingTop: 14 }}>
               <span style={{ fontWeight: 700 }}>A receber neste pagamento</span>
-              <b style={{ fontSize: 26, color: (p.toPay ?? 0) < 0 ? c.danger : c.ink }}>{fmtEur(p.toPay ?? p.total)}</b>
+              <b style={{ fontSize: 26, color: c.ink }}>{fmtEur(p.toPay ?? p.total)}</b>
             </div>
+            {(p.carryOut ?? 0) > 0 && <span style={{ fontSize: 13, color: c.danger }}>Faltam descontar {fmtEur(p.carryOut!)}: passam para o pagamento seguinte.</span>}
           </>
         )}
       </div>

@@ -60,9 +60,19 @@ describe.skipIf(!url)("Conta-corrente dos chargebacks", () => {
     expect(cb2.discountTotal).toBe(55.38);
     // Entra na comissão seguinte a receber, à vista da comercial.
     const rep = await commissionsReport(db, toPublic(ana), nextPayCycle());
-    const me = rep.people.find((p) => p.userId === ana.id) as { discount: number; toPay: number; total: number };
+    const me = rep.people.find((p) => p.userId === ana.id) as { discount: number; carried: number; toPay: number; carryOut: number; total: number };
     expect(me.discount).toBeGreaterThanOrEqual(73.84);
-    expect(me.toPay).toBe(Math.round((me.total - me.discount) * 100) / 100);
+    const net = Math.round((me.total - me.discount - me.carried) * 100) / 100;
+    expect(me.toPay).toBe(Math.max(0, net));
+    // 16/12/2026: sem comissão que chegue, fica a 0 € e o resto passa para o pagamento seguinte.
+    expect(me.carryOut).toBe(Math.max(0, -net));
+    if (me.carryOut > 0) {
+      const { cycleFromIndex } = await import("@basecom/shared");
+      const { cycleIndex } = await import("./service.js");
+      const next = await commissionsReport(db, toPublic(ana), cycleFromIndex(cycleIndex(nextPayCycle()) + 1).label);
+      const me2 = next.people.find((p) => p.userId === ana.id) as { carried: number };
+      expect(me2.carried).toBe(me.carryOut);
+    }
     // Mais de 12 meses depois: já não desconta ao comercial.
     const late = await importNosRun(db, toPublic(adm), "CB3.xlsx", await xlsx([CB_H, ["Ana", nifs[1], "B", "Receita angariada", 1, `${year}/C01`, 441.67, 0, -441.67, "CB Total", 7.5, -100]]), true, `C03/${year + 1}`);
     runIds.push(await idOf(late.number!));

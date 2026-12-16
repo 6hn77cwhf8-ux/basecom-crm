@@ -38,6 +38,13 @@ describe("leitura do ficheiro de processos", () => {
     expect(splitEqually(50.55, 2)).toEqual([25.27, 25.28]);
     expect(splitEqually(10, 3)).toEqual([3.33, 3.33, 3.34]);
   });
+  it("16 dez: sem «Concluído em», a data de ativação é a «Data Instalação»", () => {
+    const H4 = ["Processo", "NIF", "Estado", "Tipo Movimento", "Data Instalação"];
+    const r = parseNosProcesses(H4, [["P1", "500000000", "Concluído", "Novo NIF", "09/12/2026"]]);
+    expect(r.processes[0]).toMatchObject({ state: "concluded", concludedOn: "2026-12-09" });
+    const r2 = parseNosProcesses([...H4, "Concluído em"], [["P1", "500000000", "Concluído", "Novo NIF", "09/12/2026", "11/12/2026 10:00"]]);
+    expect(r2.processes[0]!.concludedOn).toBe("2026-12-11");
+  });
   it("outro ficheiro: diz as colunas que faltam", () => {
     expect(parseNosProcesses(["NIF", "Nome"], []).missing).toContain("Nº Processo");
     // 14/12/2026: export «Processos» (pendentes), com outros nomes de colunas.

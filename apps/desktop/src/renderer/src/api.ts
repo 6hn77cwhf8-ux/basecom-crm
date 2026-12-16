@@ -60,7 +60,7 @@ export type L2BInput = { monthly?: number; contractMonths?: number; monthsLeft?:
 export type CloseClient = { saleTypes: Partial<Record<"NN" | "FID" | "XSell" | "Upsell", number>>; channel?: string; followUp?: "call" | "sms" | "email" | "whatsapp"; at?: string; comment?: string; l2b?: L2BInput; services?: Record<string, number> };
 export type CommissionPerson = {
   userId: string; name: string; active: boolean; lines: number; points: number; level: number; base: number; raa: number; penalized: boolean;
-  afterPenalty: number; nifs: number; champion: boolean; bonus: number; total: number; value: Record<"NN" | "XSell" | "FID" | "Upsell", number>; nosRevenue?: number; discount?: number; toPay?: number;
+  afterPenalty: number; nifs: number; champion: boolean; bonus: number; total: number; value: Record<"NN" | "XSell" | "FID" | "Upsell", number>; nosRevenue?: number; discount?: number; carried?: number; carryOut?: number; toPay?: number;
   /** 15 dez: Gestor Comercial (plano do vendedor de rua). */
   field?: boolean;
   /** 12 dez: previsão (Ativas + Vendida/Em ativação), só no ciclo em curso. */

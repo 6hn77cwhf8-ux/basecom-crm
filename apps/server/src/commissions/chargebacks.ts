@@ -67,6 +67,31 @@ export async function chargebackAdjustment(db: Db, cbLineId: string, cb: CbLine,
   return { adjustment: a! };
 }
 
+/**
+ * Desconto que transita para o pagamento deste ciclo (16/12/2026): em cada ciclo anterior, o que os descontos
+ * (mais o que já vinha de trás) passaram da comissão desse ciclo. Começa no primeiro ciclo com descontos.
+ */
+export async function carryIn(db: Db, cycle: string): Promise<Record<string, number>> {
+  const end = cycleIndex(cycle);
+  const withDisc = ((await db.execute(sql`select distinct pay_cycle as c from commission_adjustments`)).rows as { c: string }[])
+    .map((r) => cycleIndex(r.c)).filter((i) => i < end).sort((a, b) => a - b);
+  const carry: Record<string, number> = {};
+  let i = withDisc[0] ?? end;
+  while (i < end) {
+    const label = cycleFromIndex(i).label;
+    const { result } = await cycleResults(db, label);
+    const disc = (await db.execute(sql`select user_id as u, sum(amount)::float as a from commission_adjustments where pay_cycle = ${label} group by user_id`)).rows as { u: string; a: number }[];
+    for (const u of new Set([...Object.keys(carry), ...disc.map((d) => d.u)])) {
+      const owed = (disc.find((d) => d.u === u)?.a ?? 0) + (carry[u] ?? 0);
+      const left = Math.round((owed - (result[u]?.total ?? 0)) * 100) / 100;
+      if (left > 0) carry[u] = left; else delete carry[u];
+    }
+    // Sem nada a transitar, salta para o próximo ciclo com descontos.
+    i = Object.keys(carry).length ? i + 1 : (withDisc.find((x) => x > i) ?? end);
+  }
+  return carry;
+}
+
 /** Descontos de um ciclo de pagamento (para o ecrã de Comissões). */
 export async function adjustmentsFor(db: Db, payCycle: string, userIds: string[] | null) {
   const rows = await db.select().from(commissionAdjustments).where(eq(commissionAdjustments.payCycle, payCycle)).orderBy(commissionAdjustments.createdAt);
