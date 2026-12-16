@@ -252,7 +252,7 @@ export function Commissions({ me }: { me: User }) {
           <Kpi label="Comissões do ciclo" value={fmtEur(total)} hint={`${data.people.filter((p) => p.total > 0).length} de ${data.people.length} com comissão`} />
           <Kpi label="Abaixo do mínimo" value={data.people.filter((p) => p.penalized && p.lines > 0).length} hint="pagos a 50 % ou sem comissão" />
           <Kpi label="Campeão de NIFs" value={champ ? champ.name.split(" ")[0] : "—"} hint={champ ? `${champ.nifs} NIFs · +${fmtEur(champ.bonus)}` : data.champion === "other" ? "de outra equipa" : `ninguém com ${data.plan.championMinNifs} NIFs`} />
-          {data.showRevenue && <Kpi label="Receita NOS (só gerência)" value={fmtEur(data.people.reduce((a, p) => a + (p.nosRevenue ?? 0), 0))} hint="valor concluído × multiplicador" />}
+          {data.showRevenue && <Kpi label="Receita NOS (só gerência)" value={fmtEur(data.people.reduce((a, p) => a + (p.nosRevenue ?? 0), 0))} hint={data.nos?.tier != null ? `${data.nos.tier === 0 ? "escalão base" : `${data.nos.tier}.º escalão`} · NN da empresa ${fmtEur(data.nos.companyNN)} · NN ×${String(data.nos.m.NN).replace(".", ",")}` : "valor concluído × multiplicador"} />}
         </div>
       )}
       {!single && (

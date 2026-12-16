@@ -26,7 +26,7 @@ export type Settings = {
   messages: { templates: { id: string; label: string; text: string; active: boolean }[]; signature?: string };
   auth: { maxFailedLogins: number; lockMinutes: number; sessionHours: number };
   timeLimits: { resultSeconds: number; nextCallSeconds: number; campaignSwitchMinutes: number; trainingMinutes: number; breakMinutes: number; dailyMinutes: number; saturdayMinutes: number; officeMinutes: number; clientAlertMinutes: number; callbackMaxMonths: number; resultAlertSeconds: number; shortCallSeconds: number; nextCallLockSeconds?: number; idleReturnMinutes?: number; meetingMinutes?: number };
-  nosRevenue: { NN: number; XSell: number; FID: number; Upsell: number };
+  nosRevenue: { NN: number; XSell: number; FID: number; Upsell: number; plans?: NosRevenuePlan[] };
   alerts: { l2bJumpFactor: number };
   commissions: CommissionPlan;
   commissionsField: CommissionPlan;
@@ -43,6 +43,9 @@ export type CompanyRow = {
   l2bMonthly: string | null; portalStatus: string | null; walletKindConfirmed: boolean;
 };
 export type CompanyKpis = { total: number; noOwner: number; withOwner: number; nc: number; fc: number; clients: number; dnc: number; review: number; mismatch: number; unidentified: number };
+/** Receita NOS por escalões de NN do ciclo da empresa (2027). */
+export type NosMult = { NN: number; XSell: number; FID: number; Upsell: number };
+export type NosRevenuePlan = { fromCycle: string; tiers: { minNN: number; m: NosMult }[] };
 /** Solicitações (16/12/2026). */
 export type TicketState = "nova" | "em_tratamento" | "aguarda_nos" | "aguarda_cliente" | "resolvida" | "fechada";
 export type TicketRow = { id: string; number: number; companyId: string; companyName: string; nif: string; type: string; description: string; state: TicketState; nosRef: string | null; ownerId: string | null; ownerName: string | null; createdBy: string; createdAt: string; changedAt: string; expectedOn: string | null; nextAction: string | null; stale: boolean };
@@ -78,7 +81,7 @@ export type CommissionPerson = {
 };
 export type CommissionDiscount = { id: string; userId: string; nif: string; company: string | null; kind: string | null; type: string | null; originCycle: string; cycleTotal: number; cyclePoints: number; lostPoints: number; amount: number };
 export type CommissionsReport = {
-  cycle: string; start: string; end: string; payOn: string; status: "estimated" | "provisional" | "final"; frozenAt?: string | null; champion: string | null; showRevenue: boolean; people: CommissionPerson[]; discounts?: CommissionDiscount[]; forecast?: { champion: string | null } | null;
+  cycle: string; start: string; end: string; payOn: string; status: "estimated" | "provisional" | "final"; frozenAt?: string | null; champion: string | null; showRevenue: boolean; nos?: { tier: number | null; plan: string | null; companyNN: number; m: NosMult }; people: CommissionPerson[]; discounts?: CommissionDiscount[]; forecast?: { champion: string | null } | null;
   plan: CommissionPlan; fieldPlan: CommissionPlan; myPlan: "phone" | "field" | null;
 };
 /** 15 dez: feedback do backoffice da NOS (importação de processos). */

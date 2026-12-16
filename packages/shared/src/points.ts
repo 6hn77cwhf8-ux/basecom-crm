@@ -42,11 +42,47 @@ export function nextTier(points: number): { points: number; bonus: number } | nu
 
 /**
  * Receita NOS da empresa (documento de faturação, só gerência): a NOS paga um multiplicador sobre o valor mensal do aditivo.
- * FID 1,5× · Upsell 1,5× · XSell 4,5× · NN 7,5× (o NN 8,5× por escalão de volume chega no Arranque B); FC conta metade.
+ * FID 1,5× · Upsell 1,5× · XSell 4,5× · NN 7,5×; FC conta metade. Valem até ao último ciclo antes do primeiro plano por escalões.
  */
 export const DEFAULT_NOS_MULTIPLIERS: Record<SaleKind, number> = { FID: 1.5, Upsell: 1.5, XSell: 4.5, NN: 7.5 };
 export function nosRevenue(t: SaleTypes, walletKind: "NC" | "FC" = "NC", m: Record<SaleKind, number> = DEFAULT_NOS_MULTIPLIERS): number {
   let v = 0;
   for (const k of SALE_KINDS) if (t[k]) v += (t[k] as number) * (m[k] ?? 0);
   return Math.round(v * (walletKind === "FC" ? 0.5 : 1) * 100) / 100;
+}
+
+/**
+ * 16/12/2026 (Leonardo): plano oficial da NOS para 2027 — a partir do C1/2027 o multiplicador depende do escalão,
+ * escolhido pelo valor de NN do ciclo da empresa toda (todas as vendas NN ativadas no ciclo) e aplica-se a todo o ciclo.
+ * Substitui a ideia do «NN 8,5×».
+ */
+export type NosRevenueTier = { minNN: number; m: Record<SaleKind, number> };
+export type NosRevenuePlan = { fromCycle: string; tiers: NosRevenueTier[] };
+export const DEFAULT_NOS_REVENUE_PLANS: NosRevenuePlan[] = [{
+  fromCycle: "C1/2027",
+  tiers: [
+    { minNN: 0, m: { NN: 6, XSell: 3, Upsell: 1, FID: 1 } },
+    { minNN: 250, m: { NN: 7, XSell: 4, Upsell: 1.5, FID: 1.1 } },
+    { minNN: 500, m: { NN: 8, XSell: 5, Upsell: 2, FID: 1.25 } },
+    { minNN: 750, m: { NN: 9, XSell: 6, Upsell: 2.5, FID: 1.5 } },
+  ],
+}];
+
+const cycleOrder = (label: string) => {
+  const m = /^C(\d{1,2})\/(\d{4})$/.exec(label);
+  return m ? Number(m[2]) * 100 + Number(m[1]) : NaN;
+};
+
+/**
+ * Multiplicadores da Receita NOS de um ciclo: o plano mais recente que já começou; dentro dele, o escalão mais alto
+ * cujo mínimo de NN a empresa atingiu (≥). Antes de qualquer plano, os multiplicadores fixos.
+ */
+export function nosMultipliersFor(cycle: string, companyNN: number, flat: Record<SaleKind, number>, plans: NosRevenuePlan[] = []): { m: Record<SaleKind, number>; tier: number | null; plan: string | null } {
+  const c = cycleOrder(cycle);
+  const plan = [...plans].filter((p) => cycleOrder(p.fromCycle) <= c).sort((a, b) => cycleOrder(b.fromCycle) - cycleOrder(a.fromCycle))[0];
+  if (!plan || !plan.tiers.length) return { m: flat, tier: null, plan: null };
+  const tiers = [...plan.tiers].sort((a, b) => a.minNN - b.minNN);
+  let i = 0;
+  tiers.forEach((t, k) => { if (companyNN >= t.minNN) i = k; });
+  return { m: tiers[i]!.m, tier: i, plan: plan.fromCycle };
 }

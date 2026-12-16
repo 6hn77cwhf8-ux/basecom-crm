@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { DEFAULT_ATTEMPT_RULES, DEFAULT_OPERATORS, DEFAULT_OPPORTUNITY_RULES, DEFAULT_OUTCOMES, DEFAULT_REASONS, DEFAULT_TASK_TYPES, DEFAULT_MESSAGE_TEMPLATES, DEFAULT_PROPOSAL_CHANNELS, DEFAULT_SIGNATURE, DEFAULT_NOS_MULTIPLIERS, DEFAULT_CAMPAIGN_TAGS, DEFAULT_TAG_MIN_COMPANIES, DEFAULT_PRODUCTS, DEFAULT_HOLIDAYS, DEFAULT_SALE_REASONS, DEFAULT_PENDENCY_TYPES, DEFAULT_EXTERIORS, DEFAULT_SALE_VALUE_RULES, DEFAULT_COMMISSION_PLAN, DEFAULT_FIELD_COMMISSION_PLAN, DEFAULT_MEETING_STATUSES, DEFAULT_NOS_PROCESS_RULES } from "@basecom/shared";
+import { DEFAULT_ATTEMPT_RULES, DEFAULT_OPERATORS, DEFAULT_OPPORTUNITY_RULES, DEFAULT_OUTCOMES, DEFAULT_REASONS, DEFAULT_TASK_TYPES, DEFAULT_MESSAGE_TEMPLATES, DEFAULT_PROPOSAL_CHANNELS, DEFAULT_SIGNATURE, DEFAULT_NOS_MULTIPLIERS, DEFAULT_NOS_REVENUE_PLANS, DEFAULT_CAMPAIGN_TAGS, DEFAULT_TAG_MIN_COMPANIES, DEFAULT_PRODUCTS, DEFAULT_HOLIDAYS, DEFAULT_SALE_REASONS, DEFAULT_PENDENCY_TYPES, DEFAULT_EXTERIORS, DEFAULT_SALE_VALUE_RULES, DEFAULT_COMMISSION_PLAN, DEFAULT_FIELD_COMMISSION_PLAN, DEFAULT_MEETING_STATUSES, DEFAULT_NOS_PROCESS_RULES } from "@basecom/shared";
 import type { Db } from "./db/client.js";
 import { auditLog, settings } from "./db/schema.js";
 import { AuthError } from "./auth/errors.js";
@@ -150,8 +150,16 @@ export const SETTINGS = {
   /** 15/12/2026: plano do vendedor de rua, para todos os Gestores Comerciais (PDF «O seu plano comissional»). */
   commissionsField: { schema: commissionPlanSchema, defaults: DEFAULT_FIELD_COMMISSION_PLAN },
   nosRevenue: {
-    schema: z.object({ NN: z.number().min(0).max(50), XSell: z.number().min(0).max(50), FID: z.number().min(0).max(50), Upsell: z.number().min(0).max(50) }),
-    defaults: DEFAULT_NOS_MULTIPLIERS,
+    schema: z.object({
+      NN: z.number().min(0).max(50), XSell: z.number().min(0).max(50), FID: z.number().min(0).max(50), Upsell: z.number().min(0).max(50),
+      /** 16/12/2026: planos por escalões de NN do ciclo da empresa (2027: plano oficial da NOS). */
+      plans: z.array(z.object({
+        fromCycle: z.string().regex(/^C\d{1,2}\/\d{4}$/, "Ciclo no formato C1/2027."),
+        tiers: z.array(z.object({ minNN: z.number().min(0).max(1_000_000), m: z.object({ NN: z.number().min(0).max(50), XSell: z.number().min(0).max(50), FID: z.number().min(0).max(50), Upsell: z.number().min(0).max(50) }) })).min(1).max(10)
+          .refine((t) => t[0]!.minNN === 0 && t.every((x, i) => i === 0 || x.minNN > t[i - 1]!.minNN), "O primeiro escalão começa em 0 € e os seguintes têm de subir."),
+      })).max(10).default(DEFAULT_NOS_REVENUE_PLANS),
+    }),
+    defaults: { ...DEFAULT_NOS_MULTIPLIERS, plans: DEFAULT_NOS_REVENUE_PLANS },
   },
   /** 16/12/2026: correspondência do export de processos da NOS — texto do «Estado Processo» e do «Tipo Movimento». */
   nosProcessRules: {

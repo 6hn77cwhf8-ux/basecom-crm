@@ -34,3 +34,22 @@ describe("receita NOS (documento de faturação)", () => {
     expect(nosRevenue({ FID: 100, XSell: 40 })).toBe(330);
   });
 });
+
+import { DEFAULT_NOS_MULTIPLIERS, DEFAULT_NOS_REVENUE_PLANS, nosMultipliersFor } from "./points.js";
+describe("Receita NOS 2027 por escalões (plano oficial, 16/12/2026)", () => {
+  const f = (cycle: string, nn: number) => nosMultipliersFor(cycle, nn, DEFAULT_NOS_MULTIPLIERS, DEFAULT_NOS_REVENUE_PLANS);
+  it("ciclos de 2026 ficam com os multiplicadores fixos", () => {
+    expect(f("C13/2026", 900)).toEqual({ m: DEFAULT_NOS_MULTIPLIERS, tier: null, plan: null });
+  });
+  it("escolhe o escalão pelo NN do ciclo da empresa (a partir de = inclui o limite)", () => {
+    expect(f("C1/2027", 249.99).m).toEqual({ NN: 6, XSell: 3, Upsell: 1, FID: 1 });
+    expect(f("C1/2027", 250).m).toEqual({ NN: 7, XSell: 4, Upsell: 1.5, FID: 1.1 });
+    expect(f("C3/2027", 500).m).toEqual({ NN: 8, XSell: 5, Upsell: 2, FID: 1.25 });
+    expect(f("C13/2027", 750).m).toEqual({ NN: 9, XSell: 6, Upsell: 2.5, FID: 1.5 });
+    expect(f("C1/2028", 5000).tier).toBe(3);
+  });
+  it("aplica-se a todo o ciclo: 600 € de NN e 100 € de XSell → 600×8 + 100×5", () => {
+    const { m } = f("C2/2027", 600);
+    expect(nosRevenue({ NN: 600, XSell: 100 }, "NC", m)).toBe(5300);
+  });
+});

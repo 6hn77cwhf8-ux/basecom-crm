@@ -161,7 +161,7 @@ Por publicar (feito a 19/11): assinatura no WhatsApp/email e telemóvel no fim d
 ### Respostas do Leonardo (20–21/11)
 - **1. Contador:** ficou no ecrã da contagem, parado no 0 (sem aviso visível). Fazer: o Ligar volta a tentar sozinho se ficar parado no 0, mostra a razão quando está em pausa e guarda um registo de cada vez que devia marcar e não marcou; corrigir também a app (chamada em espera não atendida não conta como atendida).
 - **2. Recusas:** um resultado com conversa registado fora da campanha fecha a empresa em todas as campanhas; o fim de fidelização só aceita datas a partir de amanhã.
-- **3/5/6. Pipeline:** «N.º de OPs» e «Em atraso» = abertas agora; «Ganhos» e «Perdidos» = ciclo atual, quantidade e valor. Comercial em pontos (NN 6, XSell 3, FID 1, Upsell 0,5; FC 50 %); Administrador em € com os multiplicadores NOS (FID 1,5×, Upsell 1,5×, XSell 4,5×, NN 7,5×; FC ÷ 2), configuráveis e só visíveis ao Administrador (NN 8,5× fica para o Arranque B). CE: por comercial e por equipa; Administrador: por comercial, por equipa e total.
+- **3/5/6. Pipeline:** «N.º de OPs» e «Em atraso» = abertas agora; «Ganhos» e «Perdidos» = ciclo atual, quantidade e valor. Comercial em pontos (NN 6, XSell 3, FID 1, Upsell 0,5; FC 50 %); Administrador em € com os multiplicadores NOS (FID 1,5×, Upsell 1,5×, XSell 4,5×, NN 7,5×; FC ÷ 2), configuráveis e só visíveis ao Administrador (a partir do C1/2027: plano oficial NOS por escalões de NN do ciclo da empresa — base ×6/×3/×1/×1, 250 € ×7/×4/×1,5/×1,1, 500 € ×8/×5/×2/×1,25, 750 € ×9/×6/×2,5/×1,5 para NN/XSell/Upsell/FID; o 8,5× ficou sem efeito). CE: por comercial e por equipa; Administrador: por comercial, por equipa e total.
 - **4. Criar empresa:** todos os perfis; pode preencher tudo; NN, NC ou FC; NIF validado e sem duplicados; fica sem carteira; abre logo a ficha, sem campanha.
 - **7. Administrador:** começa no Pipeline e não tem o Ligar; pode ligar pela ficha.
 - **8. Abrir script (chamada recebida):** abre o Ligar com o script grande dessa empresa — o da campanha onde está, ou o por omissão (NN / Cliente NOS); o resultado fecha a entrada da campanha.
@@ -279,7 +279,7 @@ Ecrã parecido com o registo do telemóvel, no menu Ligar.
 - Cálculo e ecrã «Comissões» feitos, com os exemplos aprovados como testes.
 - Decidido: as ex-comerciais não estão na equipa do CRM, por isso não aparecem nas comissões (só contam pessoas ativas).
 - Decidido: no Campeão de NIFs, com os mesmos NIFs e a mesma RAA, ganha quem tiver mais NN.
-- Falta: ~~ecrã em Configurações para o plano~~ (feito 16/12: Configurações › Planos comissionais e › Processos NOS); NN 8,5× (escalão de volume); ~~congelar o ciclo apurado~~ (feito 16/12: congela sozinho quando passa a «apurado», só para ciclos pagos a partir de 17/12/2026); conta-corrente com acertos de chargeback (precisa dos ficheiros RUN/CB da NOS).
+- Falta: ~~ecrã em Configurações para o plano~~ (feito 16/12: Configurações › Planos comissionais e › Processos NOS); ~~NN 8,5×~~ (substituído a 16/12 pelo plano oficial NOS 2027 por escalões, em Configurações › Receita NOS); ~~congelar o ciclo apurado~~ (feito 16/12: congela sozinho quando passa a «apurado», só para ciclos pagos a partir de 17/12/2026); conta-corrente com acertos de chargeback (precisa dos ficheiros RUN/CB da NOS).
 
 ## Perfil «Carregador de leads» (07/12/2026)
 

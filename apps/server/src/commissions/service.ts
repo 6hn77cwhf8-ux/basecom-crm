@@ -1,6 +1,6 @@
 import { eq, sql } from "drizzle-orm";
 import { commissionSnapshots } from "../db/schema.js";
-import { cycleCommissions, cycleForDate, cycleFromIndex, CYCLES_PER_YEAR, nosRevenue, type CommissionLine, type CommissionPlan, type SaleKind } from "@basecom/shared";
+import { cycleCommissions, cycleForDate, cycleFromIndex, CYCLES_PER_YEAR, nosRevenue, nosMultipliersFor, type CommissionLine, type CommissionPlan, type SaleKind } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
@@ -81,6 +81,19 @@ export async function cycleInput(db: Db, cycle: string, now = new Date()) {
 }
 
 /**
+ * Multiplicadores da Receita NOS de um ciclo (só gerência). 16/12/2026: a partir do C1/2027 o escalão é escolhido pelo
+ * valor de NN do ciclo da empresa toda — todas as linhas NN Ativas do ciclo, de qualquer pessoa (FC conta metade).
+ */
+export async function nosMultipliersForCycle(db: Db, cycle: string) {
+  const cfg = await getSetting(db, "nosRevenue");
+  const r = await db.execute(sql`select coalesce(sum(l.value * case when s.wallet_kind = 'FC' then 0.5 else 1 end), 0) as nn
+    from sale_lines l join sales s on s.id = l.sale_id where l.state = 'active' and l.cycle = ${cycle} and l.kind = 'NN'`);
+  const companyNN = Math.round(Number((r.rows[0] as { nn: string }).nn) * 100) / 100;
+  const { NN, XSell, FID, Upsell, plans } = cfg;
+  return { ...nosMultipliersFor(cycle, companyNN, { NN, XSell, FID, Upsell }, plans), companyNN };
+}
+
+/**
  * Comissões de um ciclo (linhas Ativas com ativação nesse ciclo)./**
  * Comissões de um ciclo (linhas Ativas com ativação nesse ciclo).
  * O campeão de NIFs é apurado entre todos os comerciais; cada pessoa só vê o que lhe cabe
@@ -97,7 +110,8 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
   const { champion, result } = cycleCommissions(eligible, plan, undefined, plans);
   const visible = await visibleUserIds(db, user);
   const admin = user.role === "admin";
-  const mult = admin ? await getSetting(db, "nosRevenue") : null;
+  const nos = admin ? await nosMultipliersForCycle(db, info.cycle) : null;
+  const mult = nos?.m ?? null;
   const list = [...people].filter(([id]) => !visible || visible.includes(id)).map(([id, p]) => {
     const res = result[id];
     const v = res?.value ?? { NN: 0, XSell: 0, FID: 0, Upsell: 0 };
@@ -155,7 +169,7 @@ export async function commissionsReport(db: Db, user: PublicUser, label?: string
   // 15/12/2026 (Leonardo): o plano só aparece no login de cada um — comercial e Chefe de Equipa o de telefone,
   // Gestor Comercial o do vendedor de rua; o Administrador não tem plano.
   const mine = user.role === "sales" || user.role === "team_lead" ? (fieldIds.has(user.id) ? "field" : "phone") : null;
-  return { ...info, frozenAt, plan, fieldPlan, myPlan: mine, champion: championVisible, people: list, discounts, showRevenue: admin, forecast };
+  return { ...info, frozenAt, plan, fieldPlan, myPlan: mine, champion: championVisible, people: list, discounts, showRevenue: admin, nos: nos ? { tier: nos.tier, plan: nos.plan, companyNN: nos.companyNN, m: nos.m } : undefined, forecast };
 }
 
 /** Os ciclos para escolher no ecrã: do atual para trás (13). */

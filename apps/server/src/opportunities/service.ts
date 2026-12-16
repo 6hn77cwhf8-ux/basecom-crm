@@ -212,7 +212,8 @@ export async function pipelineStats(db: Db, user: PublicUser) {
   const rules = (await getSetting(db, "catalogs")).opportunities as OpportunityRules;
   const cycle = cycleForDate(new Date());
   const metric: "eur" | "points" = user.role === "admin" ? "eur" : "points";
-  const mult = metric === "eur" ? await getSetting(db, "nosRevenue") : null;
+  // Pipeline em €: multiplicadores do escalão que a empresa já atingiu no ciclo atual.
+  const mult = metric === "eur" ? (await (await import("../commissions/service.js")).nosMultipliersForCycle(db, cycle.label)).m : null;
   // 15/12/2026: pontos pelo plano de cada pessoa (Gestor Comercial: plano do vendedor de rua).
   const { planOf } = await (await import("../commissions/service.js")).commissionPlans(db);
   const r = await db.execute(sql`select o.stage, case when o.stage = 'won' then coalesce(o.sold_types, o.sale_types) else o.sale_types end as "saleTypes", c.wallet_kind as "walletKind", o.closed_at as "closedAt", o.last_activity_at as "lastActivityAt",

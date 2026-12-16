@@ -7,7 +7,7 @@ import { CatalogSettings } from "./CatalogSettings";
 import { TeamsSettings } from "./TeamsSettings";
 import { SalesSettings } from "./SalesSettings";
 import { HolidaySettings } from "./HolidaySettings";
-import { CommissionPlanSettings, NosRulesSettings } from "./PlanSettings";
+import { CommissionPlanSettings, NosRevenueSettings, NosRulesSettings } from "./PlanSettings";
 
 type Section = "timeLimits" | "alerts" | "tickets" | "plans" | "nosRules" | "nosRevenue" | "meetings" | "tags" | "catalogs" | "messages" | "campaigns" | "teams" | "sales" | "holidays" | "auth" | "audit";
 const SECTIONS: { id: Section; label: string }[] = [
@@ -29,7 +29,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "audit", label: "Histórico de auditoria" },
 ];
 
-type NumericKey = "timeLimits" | "auth" | "nosRevenue" | "alerts";
+type NumericKey = "timeLimits" | "auth" | "alerts";
 const FIELDS: { [K in NumericKey]: { key: keyof S[K]; label: string; unit: string; note?: string; step?: number }[] } = {
   timeLimits: [
     { key: "resultSeconds", label: "Registar o resultado após a chamada", unit: "s", note: "Se ultrapassar, o Chefe de Equipa é avisado" },
@@ -50,12 +50,6 @@ const FIELDS: { [K in NumericKey]: { key: keyof S[K]; label: string; unit: strin
   alerts: [
     { key: "l2bJumpFactor", label: "L2B que muda de repente: avisar a partir de", unit: "× ou ÷", step: 0.5, note: "Na importação e ao corrigir na ficha (ex.: 3 = de 60 € para 180 € ou mais, ou para 20 € ou menos)" },
   ],
-  nosRevenue: [
-    { key: "NN", label: "NN", unit: "× valor", step: 0.1, note: "Só a gerência vê. Valor em € do Pipeline do Administrador. FC conta metade" },
-    { key: "XSell", label: "XSell", unit: "× valor", step: 0.1 },
-    { key: "FID", label: "FID", unit: "× valor", step: 0.1 },
-    { key: "Upsell", label: "Upsell", unit: "× valor", step: 0.1 },
-  ],
   auth: [
     { key: "maxFailedLogins", label: "Tentativas erradas antes de bloquear", unit: "vezes" },
     { key: "lockMinutes", label: "Tempo de bloqueio", unit: "min" },
@@ -74,7 +68,7 @@ export function Settings() {
             <button key={s.id} onClick={() => setSection(s.id)} style={{ fontFamily: "inherit", textAlign: "left", border: 0, padding: "8px 12px", borderRadius: 8, fontSize: 13, cursor: "pointer", color: c.ink, background: section === s.id ? c.brandSoft : "transparent", fontWeight: section === s.id ? 600 : 400, boxShadow: section === s.id ? `inset 3px 0 0 ${c.brand}` : "none" }}>{s.label}</button>
           ))}
         </nav>
-        {section === "audit" ? <Audit /> : section === "plans" ? <CommissionPlanSettings /> : section === "nosRules" ? <NosRulesSettings /> : section === "meetings" ? <MeetingSettings /> : section === "tickets" ? <TicketSettings /> : section === "tags" ? <TagSettingsSection /> : section === "catalogs" ? <CatalogSettings /> : section === "messages" ? <MessageSettings /> : section === "teams" ? <TeamsSettings /> : section === "campaigns" ? <Campaigns /> : section === "sales" ? <SalesSettings /> : section === "holidays" ? <HolidaySettings /> : <Limits key={section} kind={section as NumericKey} />}
+        {section === "audit" ? <Audit /> : section === "plans" ? <CommissionPlanSettings /> : section === "nosRules" ? <NosRulesSettings /> : section === "nosRevenue" ? <NosRevenueSettings /> : section === "meetings" ? <MeetingSettings /> : section === "tickets" ? <TicketSettings /> : section === "tags" ? <TagSettingsSection /> : section === "catalogs" ? <CatalogSettings /> : section === "messages" ? <MessageSettings /> : section === "teams" ? <TeamsSettings /> : section === "campaigns" ? <Campaigns /> : section === "sales" ? <SalesSettings /> : section === "holidays" ? <HolidaySettings /> : <Limits key={section} kind={section as NumericKey} />}
       </div>
     </>
   );

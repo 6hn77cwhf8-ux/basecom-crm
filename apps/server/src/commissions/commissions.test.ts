@@ -42,7 +42,10 @@ describe.skipIf(!url)("Comissões por ciclo", () => {
     const all = await commissionsReport(db, toPublic(adm), CYCLE);
     const a = all.people.find((p) => p.userId === ana.id)!;
     const b = all.people.find((p) => p.userId === bia.id)!;
-    expect(a).toMatchObject({ points: 6125, total: 1887.5, nosRevenue: 8325 });
+    // Receita NOS (plano oficial 2027, por escalões): NN da empresa no ciclo = 450 + 600 + 80 = 1.130 € → 3.º escalão
+    // (NN ×9 · XSell ×6 · FID ×1,5 · Upsell ×2,5) em todo o ciclo: 600×9 + 400×6 + 1300×1,5 + 50×2,5 = 9.875 €.
+    expect(a).toMatchObject({ points: 6125, total: 1887.5, nosRevenue: 9875 });
+    expect(all.nos).toMatchObject({ tier: 3, plan: "C1/2027", companyNN: 1130 });
     expect(b).toMatchObject({ points: 3360, base: 400, penalized: true, total: 200 });
     const mine = await commissionsReport(db, toPublic(ana), CYCLE);
     expect(mine.people.map((p) => p.userId)).toEqual([ana.id]);

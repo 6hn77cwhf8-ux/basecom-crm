@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, type CommissionPlan } from "../api";
+import { api, type CommissionPlan, type NosMult, type NosRevenuePlan } from "../api";
 import { btn, btnDark, c, card, ErrorText, input } from "../ui";
 
 type Kind = "NN" | "XSell" | "FID" | "Upsell";
@@ -131,6 +131,72 @@ export function NosRulesSettings() {
         {saved && <span role="status" style={{ color: c.ok, fontSize: 13, fontWeight: 600 }}>Guardado e registado na auditoria.</span>}
         <ErrorText>{error}</ErrorText>
         <button style={btnDark} onClick={save}>Guardar correspondência</button>
+      </div>
+    </section>
+  );
+}
+
+const MULT_KINDS: Kind[] = ["NN", "XSell", "Upsell", "FID"];
+const dec = (v: number) => String(v).replace(".", ",");
+const parseDec = (t: string) => Number(t.replace(/\./g, "").replace(",", "."));
+
+/**
+ * Receita NOS (só gerência). Multiplicadores fixos até ao primeiro plano por escalões; a partir do ciclo de início de um
+ * plano, o escalão é escolhido pelo valor de NN do ciclo da empresa toda e aplica-se a todas as vendas desse ciclo.
+ */
+export function NosRevenueSettings() {
+  const [flat, setFlat] = useState<NosMult | null>(null);
+  const [plans, setPlans] = useState<NosRevenuePlan[]>([]);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { api.settings().then((s) => { const { plans: p, ...f } = s.nosRevenue; setFlat(f); setPlans(p ?? []); }).catch((e) => setError(e.message)); }, []);
+  if (!flat) return <ErrorText>{error}</ErrorText>;
+  const edit = (f: (p: NosRevenuePlan[]) => NosRevenuePlan[]) => { setSaved(false); setPlans(f(plans.map((p) => ({ ...p, tiers: p.tiers.map((t) => ({ ...t, m: { ...t.m } })) })))); };
+  async function save() {
+    setError(""); setSaved(false);
+    try { await api.saveSetting("nosRevenue", { ...flat!, plans }); setSaved(true); } catch (e) { setError((e as Error).message); }
+  }
+  const cell = { ...num, width: 78 };
+  return (
+    <section style={{ ...card, padding: 20, display: "flex", flexDirection: "column", gap: 8 }}>
+      <b style={{ fontSize: 16 }}>Receita NOS (só gerência)</b>
+      <span style={{ fontSize: 12, color: c.muted }}>Valor concluído × multiplicador. FC conta metade. Os planos por escalões começam no ciclo indicado; o escalão é escolhido pelo valor de NN do ciclo da empresa toda e vale para todas as vendas desse ciclo.</span>
+      <b style={{ fontSize: 13, color: c.muted, paddingTop: 8 }}>Antes do primeiro plano por escalões</b>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+        {MULT_KINDS.map((k) => (
+          <label key={k} style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 14 }}>{k} ×
+            <input aria-label={`${k} fixo`} style={cell} defaultValue={dec(flat[k])} onChange={(e) => { setSaved(false); setFlat({ ...flat, [k]: parseDec(e.target.value) }); }} />
+          </label>
+        ))}
+      </div>
+      {plans.map((p, pi) => (
+        <div key={pi} style={{ display: "flex", flexDirection: "column", gap: 6, paddingTop: 12 }}>
+          <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+            <b style={{ fontSize: 13, color: c.muted }}>Plano a partir do ciclo</b>
+            <input aria-label="Ciclo de início" style={{ ...input, width: 110 }} value={p.fromCycle} onChange={(e) => edit((l) => { l[pi]!.fromCycle = e.target.value.trim().toUpperCase(); return l; })} />
+            <button style={{ ...btn, height: 30 }} onClick={() => edit((l) => l.filter((_, j) => j !== pi))}>Remover plano</button>
+          </div>
+          <table style={{ borderCollapse: "collapse", fontSize: 14 }}>
+            <thead><tr>{["Escalão", "NN do ciclo a partir de", ...MULT_KINDS.map((k) => `${k} ×`), ""].map((h, i) => <th key={i} style={{ textAlign: "left", padding: "6px 8px", color: c.muted, fontWeight: 600, fontSize: 12 }}>{h}</th>)}</tr></thead>
+            <tbody>
+              {p.tiers.map((t, ti) => (
+                <tr key={ti}>
+                  <td style={{ padding: "4px 8px" }}>{ti === 0 ? "Base" : `${ti}.º`}</td>
+                  <td style={{ padding: "4px 8px" }}><input aria-label={`Mínimo NN escalão ${ti}`} style={cell} disabled={ti === 0} defaultValue={dec(t.minNN)} onChange={(e) => edit((l) => { l[pi]!.tiers[ti]!.minNN = parseDec(e.target.value); return l; })} /> €</td>
+                  {MULT_KINDS.map((k) => <td key={k} style={{ padding: "4px 8px" }}><input aria-label={`${k} escalão ${ti}`} style={cell} defaultValue={dec(t.m[k])} onChange={(e) => edit((l) => { l[pi]!.tiers[ti]!.m[k] = parseDec(e.target.value); return l; })} /></td>)}
+                  <td style={{ padding: "4px 8px" }}>{ti > 0 && <button style={{ ...btn, height: 30 }} onClick={() => edit((l) => { l[pi]!.tiers.splice(ti, 1); return l; })}>Remover</button>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div><button style={{ ...btn, height: 30 }} onClick={() => edit((l) => { const last = l[pi]!.tiers.at(-1)!; l[pi]!.tiers.push({ minNN: last.minNN + 250, m: { ...last.m } }); return l; })}>Acrescentar escalão</button></div>
+        </div>
+      ))}
+      <div><button style={{ ...btn, height: 30, marginTop: 8 }} onClick={() => edit((l) => [...l, { fromCycle: "", tiers: [{ minNN: 0, m: { ...flat } }] }])}>Novo plano por escalões</button></div>
+      <div style={{ display: "flex", gap: 12, alignItems: "center", justifyContent: "flex-end", paddingTop: 12 }}>
+        {saved && <span role="status" style={{ color: c.ok, fontSize: 13, fontWeight: 600 }}>Guardado e registado na auditoria.</span>}
+        <ErrorText>{error}</ErrorText>
+        <button style={btnDark} onClick={save}>Guardar</button>
       </div>
     </section>
   );
