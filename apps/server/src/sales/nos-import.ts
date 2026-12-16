@@ -44,7 +44,8 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
   try { sheets = await readWorkbook(data); } catch { throw new AuthError(400, "Não foi possível ler o ficheiro. Use o Excel exportado da NOS (.xlsx)."); }
   const sheet = sheets.find((s) => parseNosProcesses(s.headers, []).missing.length === 0);
   if (!sheet) throw new AuthError(400, `Este ficheiro não é o export de processos da NOS. Faltam as colunas: ${parseNosProcesses(sheets[0]?.headers ?? [], []).missing.join(", ")}.`);
-  const { processes } = parseNosProcesses(sheet.headers, sheet.rows);
+  // 16/12/2026: estados e tipos configuráveis em Configurações › Processos NOS.
+  const { processes } = parseNosProcesses(sheet.headers, sheet.rows, await getSetting(db, "nosProcessRules"));
   const cfg = await getSetting(db, "sales");
   const holidays = await getSetting(db, "holidays");
   const today = lisbonDay(new Date());

@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { DEFAULT_ATTEMPT_RULES, DEFAULT_OPERATORS, DEFAULT_OPPORTUNITY_RULES, DEFAULT_OUTCOMES, DEFAULT_REASONS, DEFAULT_TASK_TYPES, DEFAULT_MESSAGE_TEMPLATES, DEFAULT_PROPOSAL_CHANNELS, DEFAULT_SIGNATURE, DEFAULT_NOS_MULTIPLIERS, DEFAULT_CAMPAIGN_TAGS, DEFAULT_TAG_MIN_COMPANIES, DEFAULT_PRODUCTS, DEFAULT_HOLIDAYS, DEFAULT_SALE_REASONS, DEFAULT_PENDENCY_TYPES, DEFAULT_EXTERIORS, DEFAULT_SALE_VALUE_RULES, DEFAULT_COMMISSION_PLAN, DEFAULT_FIELD_COMMISSION_PLAN, DEFAULT_MEETING_STATUSES } from "@basecom/shared";
+import { DEFAULT_ATTEMPT_RULES, DEFAULT_OPERATORS, DEFAULT_OPPORTUNITY_RULES, DEFAULT_OUTCOMES, DEFAULT_REASONS, DEFAULT_TASK_TYPES, DEFAULT_MESSAGE_TEMPLATES, DEFAULT_PROPOSAL_CHANNELS, DEFAULT_SIGNATURE, DEFAULT_NOS_MULTIPLIERS, DEFAULT_CAMPAIGN_TAGS, DEFAULT_TAG_MIN_COMPANIES, DEFAULT_PRODUCTS, DEFAULT_HOLIDAYS, DEFAULT_SALE_REASONS, DEFAULT_PENDENCY_TYPES, DEFAULT_EXTERIORS, DEFAULT_SALE_VALUE_RULES, DEFAULT_COMMISSION_PLAN, DEFAULT_FIELD_COMMISSION_PLAN, DEFAULT_MEETING_STATUSES, DEFAULT_NOS_PROCESS_RULES } from "@basecom/shared";
 import type { Db } from "./db/client.js";
 import { auditLog, settings } from "./db/schema.js";
 import { AuthError } from "./auth/errors.js";
@@ -152,6 +152,14 @@ export const SETTINGS = {
   nosRevenue: {
     schema: z.object({ NN: z.number().min(0).max(50), XSell: z.number().min(0).max(50), FID: z.number().min(0).max(50), Upsell: z.number().min(0).max(50) }),
     defaults: DEFAULT_NOS_MULTIPLIERS,
+  },
+  /** 16/12/2026: correspondência do export de processos da NOS — texto do «Estado Processo» e do «Tipo Movimento». */
+  nosProcessRules: {
+    schema: z.object({
+      states: z.record(z.string().trim().min(1).max(60), z.enum(["concluded", "in_progress", "pending", "cancelled"])).refine((r) => Object.keys(r).length > 0, "Indique pelo menos um estado."),
+      kinds: z.record(z.string().trim().min(1).max(60), z.enum(["NN", "XSell", "FID", "Upsell"])).refine((r) => Object.keys(r).length > 0, "Indique pelo menos um tipo."),
+    }),
+    defaults: DEFAULT_NOS_PROCESS_RULES,
   },
   /** 16/12/2026: avisos de dados — L2B que muda de repente (× fator ou mais, para cima ou para baixo) na importação e na ficha. */
   alerts: {

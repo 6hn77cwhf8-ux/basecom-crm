@@ -27,6 +27,9 @@ export type Settings = {
   timeLimits: { resultSeconds: number; nextCallSeconds: number; campaignSwitchMinutes: number; trainingMinutes: number; breakMinutes: number; dailyMinutes: number; saturdayMinutes: number; officeMinutes: number; clientAlertMinutes: number; callbackMaxMonths: number; resultAlertSeconds: number; shortCallSeconds: number; nextCallLockSeconds?: number; idleReturnMinutes?: number; meetingMinutes?: number };
   nosRevenue: { NN: number; XSell: number; FID: number; Upsell: number };
   alerts: { l2bJumpFactor: number };
+  commissions: CommissionPlan;
+  commissionsField: CommissionPlan;
+  nosProcessRules: { states: Record<string, "concluded" | "in_progress" | "pending" | "cancelled">; kinds: Record<string, "NN" | "XSell" | "FID" | "Upsell"> };
   tags: TagSettings;
   meetings: { statuses: string[] };
   holidays: HolidayConfig;
