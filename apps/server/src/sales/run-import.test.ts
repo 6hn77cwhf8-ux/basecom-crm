@@ -26,7 +26,7 @@ describe.skipIf(!url)("Importação do RUN / CB", () => {
   const year = 2100 + (Number(tag) % 800);
   type U = typeof users.$inferSelect;
   let ana: U, adm: U;
-  const nifA = `5${tag}01`, nifB = `5${tag}02`;
+  const nifA = `5${tag}01`, nifB = `5${tag}02`, nifC = `5${tag}03`;
   const runIds: string[] = [];
 
   beforeAll(async () => {
@@ -39,7 +39,7 @@ describe.skipIf(!url)("Importação do RUN / CB", () => {
   });
   afterAll(async () => {
     await db.delete(nosRunImports).where(inArray(nosRunImports.id, runIds));
-    await db.delete(companies).where(inArray(companies.nif, [nifA, nifB]));
+    await db.delete(companies).where(inArray(companies.nif, [nifA, nifB, nifC]));
     await db.execute(sql`delete from audit_log where user_id in ${[ana.id, adm.id]}`);
     await db.execute(sql`delete from opportunities where owner_id in ${[ana.id, adm.id]}`);
     await db.delete(users).where(inArray(users.id, [ana.id, adm.id]));
@@ -104,5 +104,19 @@ describe.skipIf(!url)("Importação do RUN / CB", () => {
     expect(await valueOf(nifB)).toHaveLength(0);
     expect((await db.select().from(companies).where(inArray(companies.nif, [nifB]))).length).toBe(0);
     expect((await valueOf(nifA))[0]!.v).toBe(before);
+  });
+  it("16 dez: venda dividida por moradas — o RUN liga à parte da morada desse ciclo e avisa para confirmar", async () => {
+    const [c] = await db.insert(companies).values({ nif: nifC, name: `RUN ${tag} C`, nameKey: `run ${tag} c`, accountType: "prospect" }).returning();
+    const o = await createOpportunity(db, toPublic(ana), { companyId: c!.id });
+    await winOpportunity(db, toPublic(ana), o.id, { soldTypes: { NN: 100 }, nosOp: `74${tag}`.slice(0, 7), l2b: { monthly: 100, contractMonths: 24 } });
+    await registerSale(db, toPublic(ana), o.id, [{ kind: "NN", productId: "4p", option: "1 Gbps", quantity: 1, monthly: 100, contractMonths: 24 }]);
+    const c5 = `C05/${year}`, c6 = `C06/${year}`;
+    await db.execute(sql`update sale_lines set value = 50, monthly = 50, state = 'active', cycle = ${c5}, nos_site = 1, nos_sites = 2 where sale_id in (select id from sales where company_id = ${c!.id})`);
+    await db.execute(sql`insert into sale_lines (sale_id, kind, product_id, product_name, monthly, contract_months, value, state, cycle, nos_site, nos_sites)
+      select sale_id, kind, product_id, product_name, monthly, contract_months, value, 'active', ${c6}, 2, 2 from sale_lines where sale_id in (select id from sales where company_id = ${c!.id})`);
+    const run = await xlsx([RUN_H, ["Ana", nifC, "C LDA", "Receita angariada", "", 0, 50, 50, 50, 50, 7.5, 375]]);
+    const pre = await importNosRun(db, toPublic(adm), "RUN.xlsx", run, false, c6);
+    expect(pre.run[0]).toMatchObject({ match: "linked" });
+    expect(pre.run[0]!.warnings.join()).toMatch(/dividida por 2 moradas \(esta é a 2\/2\)/);
   });
 });

@@ -79,7 +79,7 @@ async function originFor(db: Db, cb: CbLine, sameFile: RunLine[], fileCycle: str
 
 /** Linha de venda do CRM para um movimento do RUN: mesma empresa e tipo, ainda sem RUN; primeiro a do mesmo ciclo. */
 async function findSaleLine(db: Db, companyId: string, l: RunLine, cycle: string, taken: Set<string>) {
-  const rows = await db.select({ id: saleLines.id, cycle: saleLines.cycle, value: saleLines.value }).from(saleLines)
+  const rows = await db.select({ id: saleLines.id, cycle: saleLines.cycle, value: saleLines.value, nosSite: saleLines.nosSite, nosSites: saleLines.nosSites }).from(saleLines)
     .innerJoin(sales, eq(sales.id, saleLines.saleId))
     .leftJoin(nosRunLines, eq(nosRunLines.saleLineId, saleLines.id))
     .where(and(eq(sales.companyId, companyId), eq(saleLines.kind, l.kind!), isNull(nosRunLines.id), ne(saleLines.state, "cancelled"), ne(saleLines.state, "not_activated")));
@@ -123,6 +123,8 @@ export async function importNosRun(db: Db, user: PublicUser, fileName: string, d
       taken.add(found.id);
       rep.match = "linked"; rep.saleLineId = found.id; rep.previousValue = found.value;
       if (found.cycle && found.cycle !== cycle) rep.warnings.push(`No CRM a venda está em ${found.cycle}; o RUN é de ${cycle}.`);
+      // 16/12/2026: processo com várias moradas (valor dividido em partes iguais) — liga à parte da morada deste ciclo.
+      if ((found.nosSites ?? 0) > 1) rep.warnings.push(`No CRM esta venda está dividida por ${found.nosSites} moradas (esta é a ${found.nosSite}/${found.nosSites}). Confirme que o valor do RUN é só o desta morada.`);
     } else rep.match = "created";
   }
 
