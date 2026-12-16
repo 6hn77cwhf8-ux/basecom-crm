@@ -154,9 +154,21 @@ class HomeActivity : Activity() {
         super.onResume()
         if (api.token == null) { startActivity(Intent(this, MainActivity::class.java)); finish(); return }
         PhoneService.ensure(this)
+        touch(force = true)
         render()
         load()
     }
+
+    /** Ponto: abrir ou tocar na app conta (no máximo um aviso ao CRM por minuto). */
+    private var lastTouch = 0L
+    private fun touch(force: Boolean = false) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastTouch < 60_000) return
+        lastTouch = now
+        Thread { try { api.touch() } catch (_: Exception) { } }.start()
+    }
+
+    override fun onUserInteraction() { super.onUserInteraction(); touch() }
 
     override fun onPause() { stopTicker(); super.onPause() }
 

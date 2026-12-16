@@ -404,6 +404,8 @@ export const timeEntries = pgTable("time_entries", {
   companyId: uuid("company_id").references(() => companies.id, { onDelete: "set null" }),
   opCode: text("op_code"),
   workKind: text("work_kind"),
+  /** 16 dez: «device» quando o período abriu com um toque na app Android (o ponto começa no 1.º toque do dia). */
+  source: text("source").notNull().default("desktop"),
 }, (t) => [index("time_entries_user_idx").on(t.userId, t.startedAt)]);
 
 /**

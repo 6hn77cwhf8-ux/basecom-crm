@@ -1,5 +1,9 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
+import { eq } from "drizzle-orm";
+import { users } from "../db/schema.js";
+import { toPublic } from "../auth/service.js";
+import { heartbeat } from "../time/service.js";
 import type { Db } from "../db/client.js";
 import { requireAuth } from "./auth.js";
 import { deviceAgenda, deviceCallTask, deviceCancelTask, deviceCloseTask, deviceRescheduleTask, deviceCreateMeeting, deviceMeetingForm, deviceNif } from "../phone/device-agenda.js";
@@ -84,6 +88,13 @@ export async function phoneRoutes(app: FastifyInstance, opts: { db: Db; encrypti
       address: z.string().trim().max(300), postalCode: z.string().trim().max(20).optional(), municipality: z.string().trim().max(80).optional(), note: z.string().max(2000).optional(),
     }).parse(req.body);
     return deviceCreateMeeting(db, await devUser(req), b.companyId, b, b.nif);
+  });
+  // 16/12/2026: o ponto começa no 1.º toque do dia na app (abrir ou tocar); cada toque é um sinal de vida.
+  app.post("/device/touch", async (req) => {
+    const d = await deviceFromToken(db, deviceToken(req));
+    const u = await db.query.users.findFirst({ where: eq(users.id, d.userId) });
+    if (!u || !u.active) return { ok: false };
+    return { ok: true, state: await heartbeat(db, toPublic(u), { source: "device" }) };
   });
   app.get("/device/me", async (req) => {
     const d = await deviceFromToken(db, deviceToken(req));

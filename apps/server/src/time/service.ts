@@ -1,5 +1,5 @@
 import { dropCampaignTagsOnSale } from "../companies/tags.js";
-import { and, inArray, asc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
+import { and, inArray, asc, desc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
 import { DEFAULT_PROPOSAL_CHANNELS, followUpLabel, type FollowUp, lisbonDay, nextWorkingMoment, pontoDay, proposalValue, saleTypesError, type SaleTypes } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { auditLog, companies, companyNotes, opportunities, tasks, timeEntries, users, walletChanges } from "../db/schema.js";
@@ -209,8 +209,8 @@ export async function giveUpClient(db: Db, user: PublicUser, input: { reasonId: 
   return daySummary(db, user.id);
 }
 
-/** Sinal de vida: mantém o período aberto; a primeira vez no dia é a entrada (A trabalhar). */
-export async function heartbeat(db: Db, user: PublicUser) {
+/** Sinal de vida: mantém o período aberto; a primeira vez no dia é a entrada (A trabalhar). Da app Android: cada toque conta. */
+export async function heartbeat(db: Db, user: PublicUser, opts: { source?: "desktop" | "device" } = {}) {
   await closeStale(db);
   const cur = await openEntry(db, user.id);
   if (cur) {
@@ -232,8 +232,21 @@ export async function heartbeat(db: Db, user: PublicUser) {
     await docsReminders(db, user.id).catch(() => undefined);
     return cur.state as State;
   }
-  await setState(db, user, user.id, "working");
+  // O tempo conta desde o 1.º toque do dia na app Android: se o último período de hoje abriu na app, continua-o (sem buraco até ao login).
+  if (await resumeDeviceEntry(db, user.id)) return "working" as State;
+  if (opts.source === "device") {
+    const now = new Date();
+    await db.insert(timeEntries).values({ userId: user.id, state: "working", startedAt: now, lastSeenAt: now, source: "device" });
+  } else await setState(db, user, user.id, "working");
   return "working" as State;
+}
+
+/** Reabre o último período de hoje se abriu com um toque na app Android e nada veio depois. */
+async function resumeDeviceEntry(db: Db, userId: string, now = new Date()) {
+  const [last] = await db.select().from(timeEntries).where(eq(timeEntries.userId, userId)).orderBy(desc(timeEntries.startedAt)).limit(1);
+  if (!last || last.source !== "device" || !last.endedAt || lisbonDay(last.startedAt) !== lisbonDay(now)) return false;
+  await db.update(timeEntries).set({ endedAt: null, lastSeenAt: now }).where(eq(timeEntries.id, last.id));
+  return true;
 }
 
 async function clientAlert(db: Db, user: PublicUser, cur: typeof timeEntries.$inferSelect, now = new Date()) {

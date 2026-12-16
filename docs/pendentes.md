@@ -388,5 +388,5 @@ Ficheiros reais (dados de clientes): não entram no repositório. Estrutura obse
 - **Saldo (10/12):** o Leonardo confirma que o desconto é sempre a percentagem da comissão do ciclo original (nunca passa essa comissão). Se o pagamento seguinte for menor do que o desconto, o ecrã mostra «A receber» negativo — a confirmar com o Leonardo quando acontecer o primeiro caso real.
 - RUN/CB: «Valor do cliente» 0 fica só como informação; vendas antigas com contrato pela permanência; chargebacks a mais → lista «A reclamar à NOS» + Excel.
 - **Empresa ganha voltava a cair no Ligar** (ex.: NIF 516063995): as campanhas não excluíam empresas ganhas e a venda no «Em cliente» não tirava as tags. Corrigido: com venda em curso ou ativa fica fora das campanhas; volta só se todas as linhas caírem.
-- **Ponto:** começar a contar o tempo no primeiro toque do dia na app Android (resposta de 10/12) — por fazer.
+- **Ponto:** começar a contar o tempo no primeiro toque do dia na app Android (resposta de 10/12) — feito 16/12: abrir ou tocar na app abre o ponto; o login no computador continua o mesmo período (sem buraco).
 - Gestor Comercial: sem avisos de tempos, mantém o ponto (confirmado 10/12) — feito 16/12 (sem aviso de intervalo, de tempo em cliente nem de resultado tardio).

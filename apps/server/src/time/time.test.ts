@@ -41,6 +41,28 @@ describe.skipIf(!url)("estados e registo de ponto", () => {
     expect(s.entrada).not.toBeNull();
   });
 
+  it("16 dez: o ponto começa no 1.º toque do dia na app Android e conta sem buraco até ao login no computador", async () => {
+    const [cris] = await db.insert(users).values({ name: `cris ${tag}`, email: `cris-t${tag}@basecom.pt`, role: "sales", passwordHash: "x", mustChangePassword: false }).returning();
+    try {
+      expect(await heartbeat(db, toPublic(cris!), { source: "device" })).toBe("working");
+      // Toque há 40 min; a app ficou parada (o período fecha no último sinal).
+      await db.execute(sql`update time_entries set started_at = now() - interval '40 minutes', last_seen_at = now() - interval '40 minutes' where user_id = ${cris!.id}`);
+      await closeStale(db);
+      expect((await daySummary(db, cris!.id)).state).toBe(null);
+      // Login no computador: continua o mesmo período (a entrada é a do toque).
+      expect(await heartbeat(db, toPublic(cris!))).toBe("working");
+      const rows = await db.select().from(timeEntries).where(eq(timeEntries.userId, cris!.id));
+      expect(rows.length).toBe(1);
+      expect(Math.round((await daySummary(db, cris!.id)).seconds.working / 60)).toBe(40);
+      // Depois do computador, um toque já não reabre nada: o período está aberto e só renova o sinal.
+      await heartbeat(db, toPublic(cris!), { source: "device" });
+      expect((await db.select().from(timeEntries).where(eq(timeEntries.userId, cris!.id))).length).toBe(1);
+    } finally {
+      await db.delete(timeEntries).where(eq(timeEntries.userId, cris!.id));
+      await db.delete(users).where(eq(users.id, cris!.id));
+    }
+  });
+
   it("em intervalo não se marcam chamadas de campanha", async () => {
     const [co] = await db.insert(companies).values({ nif: `5${tag}99`, name: `T ${tag}`, nameKey: `t ${tag}`, accountType: "prospect" }).returning();
     await expect(startCall(db, toPublic(ana), { companyId: co!.id, entryId: "00000000-0000-0000-0000-000000000000", source: "new" })).rejects.toThrow(/intervalo/);

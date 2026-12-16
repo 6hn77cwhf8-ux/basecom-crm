@@ -80,6 +80,9 @@ class Api(private val ctx: Context) {
     fun meetingNif(nif: String): JSONObject = request("GET", "/device/meetings/nif/" + java.net.URLEncoder.encode(nif, "UTF-8"))
     fun createMeeting(m: JSONObject): JSONObject = request("POST", "/device/meetings", m)
 
+    /** 16/12/2026: o ponto começa no 1.º toque do dia na app; cada toque é um sinal de vida. */
+    fun touch() { request("POST", "/device/touch", JSONObject()) }
+
     /** Agenda do comercial emparelhado (09/12/2026). */
     fun agenda(): JSONObject = request("GET", "/device/agenda")
 
