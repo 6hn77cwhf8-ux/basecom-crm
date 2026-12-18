@@ -343,6 +343,8 @@ export async function listBackofficeFeedback(db: Db, user: PublicUser, f: { scop
       c.id as "companyId", c.name as company, c.nif, u.name as owner
     from backoffice_feedback b left join sale_lines l on l.id = b.line_id left join sales s on s.id = l.sale_id join companies c on c.id = b.company_id left join users u on u.id = s.owner_id
     where true
+      -- 18/12/2026 (Leonardo): linha com pendência da NOS aberta — só se vê a pendência (sem os comentários repetidos).
+      and not (b.kind = 'comment' and exists (select 1 from pendencies p where p.line_id = b.line_id and p.status = 'open' and p.type_id like 'nos_%'))
       ${f.scope === "sales" ? sql`and l.state in ('sold', 'activating')` : sql``}
       ${f.scope === "pendencies" ? sql`and exists (select 1 from pendencies p where p.line_id = l.id)` : sql``}
       ${f.lineId ? sql`and b.line_id = ${f.lineId}::uuid` : sql``}

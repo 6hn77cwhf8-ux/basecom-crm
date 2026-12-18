@@ -105,6 +105,17 @@ describe.skipIf(!url)("Importação de processos NOS", () => {
     // Segunda importação: o mesmo ficheiro não repete nada.
     expect((await importNosProcesses(db, toPublic(adm), file1, false)).summary.changes).toBe(0);
 
+    // 18/12: ainda Pendente, com comentário novo — atualiza a pendência (a mesma linha no feedback), sem «Comentário» nem histórico.
+    const file1b = await xlsx([
+      [a, "A", "Ana", "Pendente", "Novo NIF", P("1"), "4PRO", "Ler o Campo Observações", null, "falta doc assinado"],
+      [a, "A", "Ana", "Pendente", "Novo NIF", P("1"), "PASSE DESPORTO", "Ler o Campo Observações", null, "falta doc assinado"],
+    ]);
+    await importNosProcesses(db, toPublic(adm), file1b, true);
+    const fbA = (await db.execute(sql`select b.kind, b.text from backoffice_feedback b where b.line_id = ${(await lineOf(a)).id}::uuid`)).rows as { kind: string; text: string }[];
+    expect(fbA.filter((x) => x.kind === "comment")).toEqual([]);
+    expect(fbA.filter((x) => x.kind === "pendency_open").map((x) => x.text)).toEqual([`Pendência aberta: Pendente na NOS · Processo ${P("1")} · Ler o Campo Observações · falta doc assinado`]);
+    expect((await pendsOf((await lineOf(a)).id))[0]!.detail).toBe(`Processo ${P("1")} · Ler o Campo Observações · falta doc assinado`);
+
     // O processo pendente conclui: fecha a pendência da NOS e ativa.
     const file2 = await xlsx([[a, "A", "Ana", "Concluído", "Novo NIF", P("1"), "4PRO", "", "05/12/2026 09:00", "ok"]]);
     await importNosProcesses(db, toPublic(adm), file2, true);

@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { atLisbon, cycleForDate, DEFAULT_PENDENCY_TYPES, nosInstallSlot, nosSiteProcess, splitEqually, LINE_STATE_LABEL, lisbonDay, parseNosProcesses, pendencyDueDate, planNosProcess, type LineState, type NosProcess, type PlanLine, type PlanStep } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { auditLog, backofficeFeedback, companies, pendencies, tasks, saleLineEvents, saleLines, sales } from "../db/schema.js";
@@ -142,7 +142,13 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
       const rid = (id: string) => idMap.get(id) ?? id;
       if (newComment.length) {
         await tx.update(saleLines).set({ nosComment: comment }).where(inArray(saleLines.id, newComment.map((l) => l.id)));
-        for (const l of newComment)
+        // 18/12/2026 (Leonardo): linha com pendência da NOS (aberta ou a abrir agora) — o comentário vai para a pendência,
+        // sem linha «Comentário» repetida no feedback.
+        const pendLines = new Set([
+          ...open.filter((o) => o.typeId.startsWith("nos_") && !steps.some((s) => s.do === "resolvePendency" && s.pendencyId === o.id)).map((o) => o.lineId),
+          ...steps.flatMap((s) => (s.do === "openPendency" ? [s.lineId] : [])),
+        ]);
+        for (const l of newComment.filter((x) => !pendLines.has(x.id)))
           await tx.insert(backofficeFeedback).values({ lineId: l.id, companyId: l.companyId, process: p.process, kind: "comment", userId: user.id, text: `${p.stateText}: ${comment}` });
       }
       if (slotChange) {
@@ -171,6 +177,13 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
           await tx.insert(backofficeFeedback).values({ lineId: rid(l.id), companyId: l.companyId, process: p.process, kind: "pendency_open", userId: user.id, text: `Pendência aberta: ${type.label} · ${s.detail}` });
         } else if (s.do === "updatePendency") {
           await tx.update(pendencies).set({ detail: s.detail }).where(eq(pendencies.id, s.pendencyId));
+          // 18/12/2026 (Leonardo): atualiza a pendência no feedback (a mesma linha, sem histórico de alterações).
+          const [pd] = await tx.select({ lineId: pendencies.lineId, typeLabel: pendencies.typeLabel }).from(pendencies).where(eq(pendencies.id, s.pendencyId));
+          const fb = (await tx.select({ id: backofficeFeedback.id }).from(backofficeFeedback)
+            .where(and(eq(backofficeFeedback.lineId, pd!.lineId), eq(backofficeFeedback.kind, "pendency_open"))).orderBy(desc(backofficeFeedback.at)))[0];
+          const text = `Pendência aberta: ${pd!.typeLabel} · ${s.detail}`;
+          if (fb) await tx.update(backofficeFeedback).set({ text, at: now }).where(eq(backofficeFeedback.id, fb.id));
+          else await tx.insert(backofficeFeedback).values({ lineId: pd!.lineId, companyId: pendLine.get(s.pendencyId)!.companyId, process: p.process, kind: "pendency_open", userId: user.id, text });
         } else if (s.do === "resolvePendency") {
           const l = pendLine.get(s.pendencyId)!;
           await tx.update(pendencies).set({ status: "resolved", resolution: s.resolution, resolvedAt: now, resolvedBy: user.id }).where(eq(pendencies.id, s.pendencyId));
