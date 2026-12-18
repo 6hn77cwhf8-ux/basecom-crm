@@ -58,8 +58,10 @@ export const SETTINGS = {
       idleReturnMinutes: z.number().int().min(0).max(60).default(3),
       /** 07/12/2026: duração de uma reunião do Gestor Comercial no calendário (50 min). */
       meetingMinutes: z.number().int().min(10).max(240).default(50),
+      /** 18/12/2026 (Leonardo): oportunidade aberta de um colega tira a empresa do Ligar dos outros até X dias sem atividade. */
+      colleagueOppDays: z.number().int().min(1).max(365).default(30),
     }),
-    defaults: { resultSeconds: 15, nextCallSeconds: 10, campaignSwitchMinutes: 2, trainingMinutes: 5, breakMinutes: 24, dailyMinutes: 480, saturdayMinutes: 255, officeMinutes: 15, clientAlertMinutes: 10, callbackMaxMonths: 1, resultAlertSeconds: 100, shortCallSeconds: 5, nextCallLockSeconds: 3, idleReturnMinutes: 3, meetingMinutes: 50 },
+    defaults: { resultSeconds: 15, nextCallSeconds: 10, campaignSwitchMinutes: 2, trainingMinutes: 5, breakMinutes: 24, dailyMinutes: 480, saturdayMinutes: 255, officeMinutes: 15, clientAlertMinutes: 10, callbackMaxMonths: 1, resultAlertSeconds: 100, shortCallSeconds: 5, nextCallLockSeconds: 3, idleReturnMinutes: 3, meetingMinutes: 50, colleagueOppDays: 30 },
   },
   /** Importação da base de empresas (documento «Importação e reconciliação», decisões de 10 nov). */
   importBase: {

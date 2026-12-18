@@ -140,8 +140,8 @@ describe.skipIf(!url)("03 dez: tags prioritárias passam à frente de tudo", () 
     await db.execute(sql`update campaign_entries set assigned_to = ${ana.id}::uuid where company_id = ${withOpp}::uuid`);
     const [op] = await db.insert(opportunities).values({ companyId: withOpp, ownerId: admin.id, stage: "proposal", nosOp: "7654321" }).returning();
     expect((await nextEntry(db, toPublic(ana), kQ))?.company.id).not.toBe(withOpp);
-    // Perdida: volta a poder aparecer.
-    await db.update(opportunities).set({ stage: "lost", closedAt: new Date() }).where(eq(opportunities.id, op!.id));
+    // 30 dias sem atividade (Configurações): volta a poder aparecer.
+    await db.update(opportunities).set({ lastActivityAt: new Date(Date.now() - 31 * 86_400_000) }).where(eq(opportunities.id, op!.id));
     let got: string | undefined;
     for (let i = 0; i < 5 && got !== withOpp; i++) {
       const n = await nextEntry(db, toPublic(ana), kQ);

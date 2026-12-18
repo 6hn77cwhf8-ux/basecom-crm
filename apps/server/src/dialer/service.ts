@@ -41,9 +41,11 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
   const walletOk = sql`(c.owner_id is null or c.owner_id = ${user.id}::uuid)`;
   // 18/12/2026: enquanto um colega está «Em cliente» com a empresa, ela não aparece no Ligar de mais ninguém
   // (a reserva de 10 min acabava a meio de uma venda longa e a empresa caía a outro comercial).
-  // 18/12/2026 (Leonardo): uma oportunidade aberta de um colega também tira a empresa do Ligar dos outros.
+  const oppDays = (await getSetting(db, "timeLimits")).colleagueOppDays ?? 30;
+  // 18/12/2026 (Leonardo): uma oportunidade aberta de um colega também tira a empresa do Ligar dos outros,
+  // até X dias sem atividade (Configurações › Tempos; 30 por omissão).
   const notBusy = sql`(not exists (select 1 from time_entries te where te.company_id = c.id and te.state = 'client' and te.ended_at is null and te.user_id <> ${user.id}::uuid)
-    and not exists (select 1 from opportunities op where op.company_id = c.id and op.stage not in ('won', 'lost') and op.owner_id <> ${user.id}::uuid))`;
+    and not exists (select 1 from opportunities op where op.company_id = c.id and op.stage not in ('won', 'lost') and op.owner_id <> ${user.id}::uuid and op.last_activity_at > now() - make_interval(days => ${oppDays}::int)))`;
   const prio = (await getSetting(db, "tags")).priorityTags ?? [];
   // 10/12/2026: a fila «Recontactos» (recusas cujo prazo chegou) entra com as prioritárias, para qualquer comercial de atendimento.
   // 16/12/2026: a fila «Leads novos» (Carregador de leads) também.
