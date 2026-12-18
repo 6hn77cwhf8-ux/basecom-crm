@@ -106,7 +106,8 @@ describe.skipIf(!url)("Carregador de leads · empresa criada à mão (18/12/2026
       const loader = await mk("loader", "lead_loader"); const ana = await mk("ana", "sales");
       const a = await createCompany(t, loader, { nif: nif(`7${tag}1`), name: `Lead Manual ${tag}`, kind: "NN", phones: ["912345678"] });
       const b = await createCompany(t, ana, { nif: nif(`7${tag}2`), name: `Comercial Manual ${tag}`, kind: "NN", phones: ["912345679"] });
-      expect(await enqueueLeads(t)).toBeGreaterThanOrEqual(1);
+      // Numa base sem Administrador (CI), a campanha automática fica em nome de quem carregou (só nesta transação).
+      expect(await enqueueLeads(t, loader.id)).toBeGreaterThanOrEqual(1);
       const q = await t.execute(sql`select e.company_id from campaign_entries e join campaigns k on k.id = e.campaign_id
         where k.filters->>'system' = 'leads' and e.status = 'pending' and e.company_id in (${a.id}::uuid, ${b.id}::uuid)`);
       expect(q.rows.map((r) => r.company_id)).toEqual([a.id]);

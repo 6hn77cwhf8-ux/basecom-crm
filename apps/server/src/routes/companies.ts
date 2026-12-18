@@ -103,7 +103,7 @@ export async function companyRoutes(app: FastifyInstance, opts: { db: Db }) {
       tags: z.array(z.string().max(60)).max(30).optional(), rgu: z.record(z.enum(["VM", "DM", "IM", "VF", "DF", "IF", "TV", "IT", "Alarmes"]), z.number().int().min(0).max(10_000)).nullable().optional() }).parse(req.body);
     const r = await createCompany(db, req.user!, b);
     // 18/12/2026: criada à mão pelo Carregador de leads → entra logo no Ligar com prioridade (fila «Leads novos»).
-    if (req.user!.role === "lead_loader" && !r.existed) await (await import("../dialer/service.js")).enqueueLeads(db, req.user!.id);
+    if (req.user!.role === "lead_loader" && !r.existed) await (await import("../dialer/service.js")).enqueueLeads(db);
     // O Carregador de leads só fica a saber se a empresa já existia: não recebe a ficha.
     return req.user!.role === "lead_loader" ? { existed: r.existed } : r;
   });
