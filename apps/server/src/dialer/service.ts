@@ -773,13 +773,15 @@ export async function leadsCampaign(db: Db, byUserId: string) {
 }
 
 /**
- * 16/12/2026 (Administrador): tudo o que entra pelo Carregador de leads vai logo para o Ligar, com prioridade,
+ * 16/12/2026 (Administrador): tudo o que entra pelo Carregador de leads (Excel ou criada à mão) vai logo para o Ligar, com prioridade,
  * mesmo que não encaixe em nenhuma campanha ativa. Corre na gravação do Excel e de 10 em 10 minutos (apanha também
  * os lotes já carregados). Cada empresa entra uma vez: só as que nunca foram chamadas, com telefone válido,
  * não bloqueadas nem encerradas; lotes anulados ficam de fora.
  */
 export async function enqueueLeads(db: Db, fallbackUserId?: string) {
-  const due = (await db.execute(sql`select exists (select 1 from audit_log where action = 'importacao_leads') as y`)).rows[0] as { y: boolean };
+  // 18/12/2026: também as empresas criadas à mão pelo Carregador de leads (uma a uma, sem Excel) — antes só entravam os lotes.
+  const due = (await db.execute(sql`select exists (select 1 from audit_log where action = 'importacao_leads')
+    or exists (select 1 from audit_log a join users u on u.id = a.user_id where a.action = 'empresa_criada' and u.role = 'lead_loader') as y`)).rows[0] as { y: boolean };
   if (!due.y) return 0;
   const existing = (await db.execute(sql`select id from campaigns where filters->>'system' = 'leads' limit 1`)).rows[0] as { id: string } | undefined;
   let kId = existing?.id;
@@ -791,8 +793,9 @@ export async function enqueueLeads(db: Db, fallbackUserId?: string) {
     kId = await leadsCampaign(db, by);
   }
   const r = await db.execute(sql`insert into campaign_entries (campaign_id, company_id, assigned_to)
-    select ${kId}::uuid, c.id, c.owner_id from companies c join import_batches b on b.id = c.batch_id
-    where b.status = 'committed' and b.id::text in (select a.entity_id from audit_log a where a.action = 'importacao_leads' and a.entity_id is not null)
+    select ${kId}::uuid, c.id, c.owner_id from companies c left join import_batches b on b.id = c.batch_id
+    where ((b.status = 'committed' and b.id::text in (select a.entity_id from audit_log a where a.action = 'importacao_leads' and a.entity_id is not null))
+        or c.id::text in (select a.entity_id from audit_log a join users u on u.id = a.user_id where a.action = 'empresa_criada' and u.role = 'lead_loader' and a.entity_id is not null))
       and not c.do_not_contact and not c.inactive
       and exists (select 1 from company_contacts cc where cc.company_id = c.id and cc.kind = 'phone' and cc.status = 'valid')
       and not exists (select 1 from calls x where x.company_id = c.id)

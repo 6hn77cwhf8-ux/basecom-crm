@@ -90,3 +90,28 @@ describe.skipIf(!url)("Carregador de leads · Carregar Excel", () => {
     expect((await app.inject({ method: "GET", url: "/imports", headers: auth })).statusCode).toBe(403);
   });
 });
+
+describe.skipIf(!url)("Carregador de leads · empresa criada à mão (18/12/2026)", () => {
+  const { db, pool } = createDb(url ?? "postgres://x@localhost/x");
+  const tag = String(Date.now()).slice(-6);
+  afterAll(async () => { await pool.end(); });
+  it("entra logo na fila prioritária «Leads novos», como as do Excel; criada por um comercial, não", async () => {
+    const { createCompany } = await import("../companies/create.js");
+    const { enqueueLeads } = await import("../dialer/service.js");
+    const { toPublic } = await import("../auth/service.js");
+    // Tudo numa transação que se desfaz: os testes do Ligar, que correm ao mesmo tempo, nunca a veem.
+    await db.transaction(async (tx) => {
+      const t = tx as unknown as typeof db;
+      const mk = (nm: string, role: "lead_loader" | "sales") => t.insert(users).values({ name: `${nm} ${tag}`, email: `${nm}-man${tag}@basecom.pt`, role, passwordHash: "x", mustChangePassword: false }).returning().then((r) => toPublic(r[0]!));
+      const loader = await mk("loader", "lead_loader"); const ana = await mk("ana", "sales");
+      const a = await createCompany(t, loader, { nif: nif(`7${tag}1`), name: `Lead Manual ${tag}`, kind: "NN", phones: ["912345678"] });
+      const b = await createCompany(t, ana, { nif: nif(`7${tag}2`), name: `Comercial Manual ${tag}`, kind: "NN", phones: ["912345679"] });
+      expect(await enqueueLeads(t)).toBeGreaterThanOrEqual(1);
+      const q = await t.execute(sql`select e.company_id from campaign_entries e join campaigns k on k.id = e.campaign_id
+        where k.filters->>'system' = 'leads' and e.status = 'pending' and e.company_id in (${a.id}::uuid, ${b.id}::uuid)`);
+      expect(q.rows.map((r) => r.company_id)).toEqual([a.id]);
+      expect(await enqueueLeads(t)).toBe(0);
+      tx.rollback();
+    }).catch((e) => { if (!/rollback/i.test(String(e?.message ?? e))) throw e; });
+  });
+});
