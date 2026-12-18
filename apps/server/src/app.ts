@@ -30,7 +30,7 @@ export function buildApp(deps: { db: Db; encryptionKey: string; logger?: boolean
   const app = Fastify({ logger: deps.logger ?? false });
   // Erros com mensagens em português; detalhes técnicos só no registo do servidor.
   app.setErrorHandler((err, _req, reply) => {
-    if (err instanceof AuthError) return reply.code(err.status).send({ error: err.message });
+    if (err instanceof AuthError) return reply.code(err.status).send({ ...(err.extra ?? {}), error: err.message });
     if (err instanceof z.ZodError) return reply.code(400).send({ error: "Dados em falta ou inválidos." });
     app.log.error(err);
     return reply.code(500).send({ error: "Ocorreu um erro. Tente novamente." });

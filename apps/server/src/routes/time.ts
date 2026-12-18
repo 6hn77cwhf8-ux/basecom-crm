@@ -20,7 +20,7 @@ export async function timeRoutes(app: FastifyInstance, opts: { db: Db }) {
   });
   // Em cliente (proposta ou venda) sem chamada: empresa, tipo e OP; a oportunidade fica com a OP.
   app.post("/time/client", any, async (req) => {
-    const b = z.object({ companyId: z.string().uuid(), kind: z.enum(["proposal", "sale"]), opCode: z.string() }).parse(req.body);
+    const b = z.object({ companyId: z.string().uuid(), kind: z.enum(["proposal", "sale"]), opCode: z.string(), opChoice: z.enum(["change", "new"]).optional() }).parse(req.body);
     return startClient(db, req.user!, { ...b, withOpportunity: true });
   });
   app.post("/time/client/give-up", any, async (req) => {

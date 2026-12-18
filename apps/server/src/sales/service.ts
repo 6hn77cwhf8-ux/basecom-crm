@@ -126,6 +126,8 @@ export async function listSaleLines(db: Db, user: PublicUser, f: ListFilter = {}
   const missing = await db.execute(sql`select o.id, o.nos_op as "nosOp", o.closed_at as "closedAt", o.sold_types as "soldTypes", o.sold_value as "soldValue", c.id as "companyId", c.name as company, c.nif, u.name as owner, o.owner_id as "ownerId"
     from opportunities o join companies c on c.id = o.company_id join users u on u.id = o.owner_id
     where o.stage = 'won' and not exists (select 1 from sales s where s.opportunity_id = o.id) and o.closed_at > now() - interval '120 days'
+      -- 18/12/2026: registo repetido da mesma OP (já registada noutra oportunidade do mesmo cliente) não aparece.
+      and not (o.nos_op is not null and exists (select 1 from sales s2 join opportunities o2 on o2.id = s2.opportunity_id where o2.company_id = o.company_id and o2.nos_op = o.nos_op))
       ${owners ? sql`and o.owner_id in (${sql.join(owners.map((w) => sql`${w}::uuid`), sql`, `)})` : sql``}
       ${f.companyId ? sql`and o.company_id = ${f.companyId}::uuid` : sql``}
     order by o.closed_at desc limit 200`);

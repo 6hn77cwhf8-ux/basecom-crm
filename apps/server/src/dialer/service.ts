@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { orderPhones, DEFAULT_SCRIPTS, followUpLabel, type FollowUp, NSNR, callbackLimit, proposalValue, saleTypesError, type SaleTypes, lisbonDay, nboHead, nextContactFor, operatorRefusalNote, recentLoyalty, renderScript, spokenName, nextWorkingDayStart, nextWorkingMoment, refusalFloor, type OpportunityRules, type Outcome, type Reason } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { dropCampaignTagsOnSale, matchTags, removeTags } from "../companies/tags.js";
@@ -7,6 +7,7 @@ import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
 import { markFormerClient } from "../companies/status.js";
 import { callableNow, cancelPendingWork } from "../companies/cancel.js";
+import { opportunityForOp, type OpChoice } from "../opportunities/op.js";
 import { mobileFirst } from "../companies/phones.js";
 import { AFTER_PROPOSAL, applyL2B, checkL2B, isNN, type L2BInput } from "../companies/l2b.js";
 import { currentState, OP_CODE, setState, startClient, type WorkKind } from "../time/service.js";
@@ -376,6 +377,8 @@ export type ResultInput = {
   newDecisor?: { salutation?: string | null; name: string };
   /** Proposta enviada e Venda fechada: código da oportunidade na NOS (7 algarismos); a seguir começa o tempo «Em cliente». */
   opCode?: string;
+  /** 18/12/2026: resposta à pergunta «cliente com outra OP aberta» (alterar a OP ou nova oportunidade). */
+  opChoice?: OpChoice;
   /** Proposta enviada e Venda fechada: tipos de venda e valor de cada um (€/mês), para o Pipeline e a previsão de pontos. */
   saleTypes?: SaleTypes;
   /** Próxima ação (18 nov): follow-up por chamada, SMS, email ou WhatsApp, com a data em «at». */
@@ -546,9 +549,15 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
     const task = (type: string, dueAt: Date, description: string, assignedTo = taskOwner, opportunityId?: string) =>
       tx.insert(tasks).values({ companyId: co.id, type, assignedTo, dueAt, description, origin: "call", callId, opportunityId: opportunityId ?? null, createdBy: user.id });
     const opportunity = async (stage: string) => {
-      const open = (await tx.select().from(opportunities).where(and(eq(opportunities.companyId, co.id), sql`${opportunities.stage} not in ('won','lost')`)).orderBy(desc(opportunities.createdAt)))[0];
       const nosOp = workKind ? input.opCode!.trim() : undefined;
+      // 18/12/2026: a mesma OP nunca dá duas oportunidades; outra OP com uma aberta → pergunta (alterar ou nova).
+      const open = nosOp
+        ? await opportunityForOp(tx as unknown as Db, co.id, nosOp, user.id, input.opChoice)
+        : (await tx.select().from(opportunities).where(and(eq(opportunities.companyId, co.id), sql`${opportunities.stage} not in ('won','lost')`)).orderBy(desc(opportunities.createdAt)))[0];
       const value = input.saleTypes && !saleTypesError(input.saleTypes) ? { saleTypes: input.saleTypes, proposedValue: String(proposalValue(input.saleTypes)) } : {};
+      // Já Ganha com esta OP (ex.: venda fechada antes no Em cliente): fica como está, não se cria outra.
+      if (open && (open.stage === "won" || open.stage === "lost") && stage !== "won") return open.id;
+      if (open?.stage === "won") return open.id;
       if (open) { await tx.update(opportunities).set({ stage, services: input.services ?? open.services, lastActivityAt: now, ...(stage !== open.stage ? { stageChangedAt: now } : {}), ...(nosOp ? { nosOp } : {}), ...value }).where(eq(opportunities.id, open.id)); return open.id; }
       const [o] = await tx.insert(opportunities).values({ companyId: co.id, ownerId: co.ownerId ?? user.id, stage, services: input.services ?? null, nosOp: nosOp ?? null, ...value }).returning({ id: opportunities.id });
       return o!.id;
@@ -658,7 +667,7 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
           summary.push("Empresa conquistada para a sua carteira");
         }
         await cancelPendingWork(tx as unknown as Db, co.id, { exceptEntryId: entry?.id, allTasks: true });
-        await opportunity("won").then((id) => tx.update(opportunities).set({ closedAt: now, closedBy: user.id, closedVia: "call" }).where(eq(opportunities.id, id)));
+        await opportunity("won").then((id) => tx.update(opportunities).set({ closedAt: now, closedBy: user.id, closedVia: "call" }).where(and(eq(opportunities.id, id), isNull(opportunities.closedAt))));
         await setEntry({ status: "done" });
         break;
       }

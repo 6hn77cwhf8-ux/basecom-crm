@@ -1,3 +1,4 @@
+import { withOpChoice } from "./OpChoice";
 import type { ExteriorsTable, HolidayConfig, PendencyType, Product, SaleReasons } from "@basecom/shared";
 /** Endereço do servidor: local em desenvolvimento, crm.basecom.pt em produção. */
 // Ecrãs servidos pelo servidor em /app/ (atualização automática): a API é o próprio servidor.
@@ -267,7 +268,7 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new Error("Sem ligação ao servidor. Verifique a internet.");
   }
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error ?? "Ocorreu um erro. Tente novamente.");
+  if (!res.ok) { const e = new Error(body.error ?? "Ocorreu um erro. Tente novamente.") as Error & { data?: unknown }; e.data = body; throw e; }
   return body as T;
 }
 
@@ -358,7 +359,7 @@ export const api = {
   dialerRelease: (entryId: string) => call(`/dialer/entries/${entryId}/release`, { method: "POST", body: "{}" }),
   startCall: (b: { companyId: string; contactId?: string | null; entryId?: string | null; source: string; consultedNos?: boolean; phone?: string }) => call<{ id: string; startedAt: string; viaPhone: boolean; priorResultSeconds?: number }>("/calls", { method: "POST", body: JSON.stringify(b) }),
   endCall: (id: string) => call<{ endedAt: string }>(`/calls/${id}/end`, { method: "POST", body: "{}" }),
-  saveResult: (id: string, b: ResultInput) => call<{ outcome: string; resultSeconds: number; summary: string[]; clientWork: boolean; openTasks?: OpenTask[] }>(`/calls/${id}/result`, { method: "POST", body: JSON.stringify(b) })
+  saveResult: (id: string, b: ResultInput) => withOpChoice((opChoice) => call<{ outcome: string; resultSeconds: number; summary: string[]; clientWork: boolean; openTasks?: OpenTask[] }>(`/calls/${id}/result`, { method: "POST", body: JSON.stringify({ ...b, opChoice }) }))
     .then((r) => { if (r.openTasks?.length) try { window.dispatchEvent(new CustomEvent(OPEN_TASKS_EVENT, { detail: { outcome: r.outcome, tasks: r.openTasks } })); } catch { /* fora do navegador */ } return workChanged(r); }),
   agenda: (userId?: string) => call<{ tasks: AgendaTask[] }>(`/agenda${qs({ userId })}`).then((r) => r.tasks),
   notifications: () => call<{ unread: number; items: { id: string; kind: string; text: string; companyId: string | null; createdAt: string; read: boolean }[] }>("/notifications"),
@@ -375,7 +376,7 @@ export const api = {
   myDay: () => call<MyDay>("/me/day"),
   opportunities: (q: { ownerId?: string; closed?: boolean } = {}) => call<{ opportunities: Opportunity[] }>(`/opportunities${qs({ ownerId: q.ownerId, closed: q.closed ? "1" : undefined })}`).then((r) => r.opportunities),
   companyOpportunities: (id: string) => call<{ opportunities: { id: string; stage: string; stageLabel: string; services: string | null; createdAt: string; closedAt: string | null; lastActivityAt: string; nosOp: string | null; saleTypes?: Record<string, number> | null }[] }>(`/companies/${id}/opportunities`).then((r) => r.opportunities),
-  createOpportunity: (b: { companyId: string; stage?: string; services?: string; nosOp?: string; saleTypes?: Record<string, number> }) => call("/opportunities", { method: "POST", body: JSON.stringify(b) }),
+  createOpportunity: (b: { companyId: string; stage?: string; services?: string; nosOp?: string; saleTypes?: Record<string, number> }) => withOpChoice((opChoice) => call("/opportunities", { method: "POST", body: JSON.stringify({ ...b, opChoice }) })),
   submitToLead: (companyId: string, text: string) => call<{ ok: boolean; to: string }>(`/companies/${companyId}/submit-to-lead`, { method: "POST", body: JSON.stringify({ text }) }),
   meetings: (from: string, to: string) => call<{ meetings: MeetingRow[]; statuses: string[] }>(`/meetings?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`),
   meetingNif: (nif: string) => call<NifLookup>(`/meetings/nif/${nif}`),
@@ -420,7 +421,7 @@ export const api = {
 
   heartbeat: () => call<{ state: WorkState }>("/time/heartbeat", { method: "POST", body: "{}" }),
   setWorkState: (state: WorkState, userId?: string) => call<DaySummary>("/time/state", { method: "POST", body: JSON.stringify({ state, userId }) }),
-  startClient: (b: { companyId: string; kind: WorkKind; opCode: string }) => call<DaySummary>("/time/client", { method: "POST", body: JSON.stringify(b) }).then(workChanged),
+  startClient: (b: { companyId: string; kind: WorkKind; opCode: string }) => withOpChoice((opChoice) => call<DaySummary>("/time/client", { method: "POST", body: JSON.stringify({ ...b, opChoice }) })).then(workChanged),
   phoneAnswer: () => call<{ ok: boolean; id?: string }>("/phone/answer", { method: "POST", body: "{}" }),
   phoneCommand: (id: string) => call<{ status: string; error: string | null }>(`/phone/command/${id}`),
   phoneMute: (on: boolean) => call<{ ok: boolean; on: boolean }>("/phone/mute", { method: "POST", body: JSON.stringify({ on }) }),

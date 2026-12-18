@@ -1,4 +1,5 @@
 import { dropCampaignTagsOnSale } from "../companies/tags.js";
+import { opportunityForOp, type OpChoice } from "../opportunities/op.js";
 import { and, inArray, asc, desc, eq, gte, isNull, lt, or, sql } from "drizzle-orm";
 import { DEFAULT_PROPOSAL_CHANNELS, followUpLabel, type FollowUp, lisbonDay, nextWorkingMoment, pontoDay, proposalValue, saleTypesError, type SaleTypes } from "@basecom/shared";
 import type { Db } from "../db/client.js";
@@ -101,7 +102,7 @@ export async function setState(db: Db, actor: PublicUser, userId: string, state:
  * Começar trabalho em cliente (proposta ou venda): depois de uma chamada ou sem chamada.
  * A OP (7 algarismos) é obrigatória. Sem chamada, numa proposta, a oportunidade do CRM fica em «Proposta enviada» com a OP.
  */
-export async function startClient(db: Db, user: PublicUser, input: { companyId: string; kind: WorkKind; opCode: string; withOpportunity?: boolean }) {
+export async function startClient(db: Db, user: PublicUser, input: { companyId: string; kind: WorkKind; opCode: string; withOpportunity?: boolean; opChoice?: OpChoice }) {
   const op = input.opCode.trim();
   if (!OP_CODE.test(op)) throw new AuthError(400, "A OP tem 7 algarismos.");
   const co = await db.query.companies.findFirst({ where: eq(companies.id, input.companyId) });
@@ -119,8 +120,10 @@ export async function startClient(db: Db, user: PublicUser, input: { companyId: 
   }
   if (input.withOpportunity) {
     const now = new Date();
-    const open = (await db.select().from(opportunities).where(and(eq(opportunities.companyId, co.id), sql`${opportunities.stage} not in ('won','lost')`)).orderBy(sql`${opportunities.createdAt} desc`))[0];
-    if (open) {
+    // 18/12/2026: a mesma OP nunca dá duas oportunidades; outra OP com uma aberta → pergunta (alterar ou nova).
+    const open = await opportunityForOp(db, co.id, op, user.id, input.opChoice);
+    if (open && (open.stage === "won" || open.stage === "lost")) { /* já fechada com esta OP: não se mexe */ }
+    else if (open) {
       const stage = input.kind === "proposal" && ["interest", "survey"].includes(open.stage) ? "proposal" : open.stage;
       await db.update(opportunities).set({ nosOp: op, stage, lastActivityAt: now }).where(eq(opportunities.id, open.id));
     } else if (input.kind === "proposal") {

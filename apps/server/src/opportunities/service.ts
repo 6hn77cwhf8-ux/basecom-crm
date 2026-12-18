@@ -1,4 +1,5 @@
 import { and, desc, eq, sql } from "drizzle-orm";
+import { opportunityForOp, type OpChoice } from "./op.js";
 import { dropCampaignTagsOnSale } from "../companies/tags.js";
 import { cycleForDate, NSNR, proposalValue, recentLoyalty, saleTypesError, nosRevenue, OPPORTUNITY_STAGES, planProposalPoints, type SaleTypes, nextContactFor, nextWorkingMoment, operatorRefusalNote, opportunityAlert, refusalFloor, type OpportunityRules, type Reason } from "@basecom/shared";
 import type { Db } from "../db/client.js";
@@ -66,15 +67,28 @@ async function load(db: Db, user: PublicUser, id: string, anyOwner = false) {
 const note = (db: Db, companyId: string, userId: string, text: string) => db.insert(companyNotes).values({ companyId, kind: "note", userId, text });
 
 /** 14/12/2026: criada à mão na ficha, pede sempre a OP (7 algarismos), em qualquer etapa. */
-export async function createOpportunity(db: Db, user: PublicUser, input: { companyId: string; stage?: string; services?: string; nosOp?: string; saleTypes?: SaleTypes }) {
+export async function createOpportunity(db: Db, user: PublicUser, input: { companyId: string; stage?: string; services?: string; nosOp?: string; saleTypes?: SaleTypes; opChoice?: OpChoice }) {
   const co = await db.query.companies.findFirst({ where: eq(companies.id, input.companyId) });
   if (!co) throw new AuthError(404, "Empresa não encontrada.");
   if (co.ownerId && co.ownerId !== user.id && user.role !== "admin") throw new AuthError(403, "Esta empresa é de outra carteira.");
   const stage = input.stage ?? "interest";
   if (!OPEN.includes(stage)) throw new AuthError(400, "Etapa inválida.");
-  const open = await db.select({ id: opportunities.id }).from(opportunities).where(and(eq(opportunities.companyId, co.id), sql`${opportunities.stage} not in ('won', 'lost')`));
-  if (open.length) throw new AuthError(409, "Esta empresa já tem uma oportunidade em curso.");
   const op = input.nosOp?.trim() ? checkOp(null, input.nosOp) : null;
+  // 18/12/2026 (Leonardo): a mesma OP não cria outra oportunidade; outra OP com uma aberta → pergunta (alterar ou nova).
+  if (op) {
+    const same = await db.select({ id: opportunities.id, stage: opportunities.stage }).from(opportunities).where(and(eq(opportunities.companyId, co.id), eq(opportunities.nosOp, op)));
+    if (same.length) throw new AuthError(409, `Já existe uma oportunidade com a OP ${op} neste cliente.`);
+    const existing = await opportunityForOp(db, co.id, op, user.id, input.opChoice);
+    if (existing) {
+      // Aberta sem OP (fica com esta) ou «alterar a OP»: é esta oportunidade que se atualiza.
+      const v = input.saleTypes && !saleTypesError(input.saleTypes) ? { saleTypes: input.saleTypes, proposedValue: String(proposalValue(input.saleTypes)) } : {};
+      const [u] = await db.update(opportunities).set({ nosOp: op, lastActivityAt: new Date(), ...(input.services?.trim() ? { services: input.services.trim() } : {}), ...v }).where(eq(opportunities.id, existing.id)).returning();
+      return u!;
+    }
+  } else {
+    const open = await db.select({ id: opportunities.id }).from(opportunities).where(and(eq(opportunities.companyId, co.id), sql`${opportunities.stage} not in ('won', 'lost')`));
+    if (open.length) throw new AuthError(409, "Esta empresa já tem uma oportunidade em curso.");
+  }
   if (input.saleTypes) { const e = saleTypesError(input.saleTypes); if (e) throw new AuthError(400, e); }
   const value = input.saleTypes ? { saleTypes: input.saleTypes, proposedValue: String(proposalValue(input.saleTypes)) } : {};
   const [o] = await db.insert(opportunities).values({ companyId: co.id, ownerId: co.ownerId ?? user.id, stage, nosOp: op, services: input.services?.trim() || null, ...value }).returning();
