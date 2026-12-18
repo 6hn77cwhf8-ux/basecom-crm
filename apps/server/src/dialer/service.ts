@@ -39,6 +39,9 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
   // prioritárias (à hora definida nas regras de tentativas) até haver resultado ou esgotar.
   // 07/12/2026: as empresas da carteira de um colega não aparecem no Ligar (ficam só para o dono da carteira).
   const walletOk = sql`(c.owner_id is null or c.owner_id = ${user.id}::uuid)`;
+  // 18/12/2026: enquanto um colega está «Em cliente» com a empresa, ela não aparece no Ligar de mais ninguém
+  // (a reserva de 10 min acabava a meio de uma venda longa e a empresa caía a outro comercial).
+  const notBusy = sql`not exists (select 1 from time_entries te where te.company_id = c.id and te.state = 'client' and te.ended_at is null and te.user_id <> ${user.id}::uuid)`;
   const prio = (await getSetting(db, "tags")).priorityTags ?? [];
   // 10/12/2026: a fila «Recontactos» (recusas cujo prazo chegou) entra com as prioritárias, para qualquer comercial de atendimento.
   // 16/12/2026: a fila «Leads novos» (Carregador de leads) também.
@@ -54,6 +57,7 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
           and ${callableNow}
           and ${walletOk}
           and not exists (select 1 from campaign_entries o where o.company_id = e.company_id and o.id <> e.id and o.locked_by <> ${user.id}::uuid and o.locked_until > now())
+          and ${notBusy}
         -- 03 dez: dentro das prioritárias, o callback (ou follow-up) que já chegou à hora vem primeiro.
         order by (e.locked_by = ${user.id}::uuid and e.locked_until >= now()) desc nulls last,
                  (e.assigned_to = ${user.id}::uuid and e.next_at is not null and e.last_outcome in ('call_later', 'followup_call')) desc,
@@ -72,6 +76,7 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
         and (e.locked_until is null or e.locked_until < now() or e.locked_by = ${user.id}::uuid)
         and ${callableNow}
         and not exists (select 1 from campaign_entries o where o.company_id = e.company_id and o.id <> e.id and o.locked_by <> ${user.id}::uuid and o.locked_until > now())
+          and ${notBusy}
       order by e.next_at, e.id limit 1 for update of e skip locked)
     returning id`);
   const cbId = (cb.rows[0] as { id?: string } | undefined)?.id;
@@ -89,6 +94,7 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
         and ${walletOk}
         -- A mesma empresa pode estar em várias campanhas: nunca a dá a duas pessoas ao mesmo tempo.
         and not exists (select 1 from campaign_entries o where o.company_id = e.company_id and o.id <> e.id and o.locked_by <> ${user.id}::uuid and o.locked_until > now())
+          and ${notBusy}
       order by (e.locked_by = ${user.id}::uuid and e.locked_until >= now()) desc nulls last,
                -- Quarentena (todos os números sem resposta): só depois de todas as outras.
                e.quarantined,

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { inArray, sql } from "drizzle-orm";
 import { createDb } from "../db/client.js";
-import { campaignEntries, campaigns, companies, companyContacts, users } from "../db/schema.js";
+import { campaignEntries, campaigns, companies, companyContacts, timeEntries, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createCampaign } from "../campaigns/service.js";
 import { getSetting, setSetting } from "../settings.js";
@@ -37,6 +37,7 @@ describe.skipIf(!url)("03 dez: tags prioritárias passam à frente de tudo", () 
   afterAll(async () => {
     await setSetting(db, "tags", before, admin.id);
     await db.execute(sql`update settings set updated_by = null where updated_by = ${admin.id}::uuid`);
+    await db.delete(timeEntries).where(inArray(timeEntries.userId, [admin.id, ana.id]));
     await db.delete(campaigns).where(inArray(campaigns.id, campIds));
     await db.delete(companies).where(inArray(companies.id, coIds));
     await db.execute(sql`delete from audit_log where user_id in ${[admin.id, ana.id]}`);
@@ -107,5 +108,26 @@ describe.skipIf(!url)("03 dez: tags prioritárias passam à frente de tudo", () 
     const n = (await nextEntry(db, toPublic(ana), kO))!;
     expect(n.company.id).toBe(odd);
     expect(n.priority).toHaveLength(1);
+  });
+  it("18/12: enquanto um colega está «Em cliente» com a empresa (mesmo mais de 10 min), ela não cai no Ligar de outra comercial", async () => {
+    await db.execute(sql`update campaign_entries set locked_by = null, locked_until = null, status = 'done' where locked_by = ${ana.id}::uuid or (assigned_to = ${ana.id}::uuid and status = 'pending')`);
+    const busy = await company(7, `PB ${tag}`, [], null);
+    const kB = (await createCampaign(db, toPublic(admin), { name: `B ${tag}`, mode: "new", script: "", filters: { districts: [`PB ${tag}`] }, memberIds: [ana.id] })).id;
+    campIds.push(kB);
+    await setSetting(db, "tags", { ...(before as object), priorityTags: [] }, admin.id);
+    // A reserva do colega já acabou (11 min), mas ele continua Em cliente.
+    await db.execute(sql`update campaign_entries set assigned_to = ${ana.id}::uuid, locked_by = ${admin.id}::uuid, locked_until = now() - interval '1 minute' where company_id = ${busy}::uuid`);
+    const [te] = await db.insert(timeEntries).values({ userId: admin.id, state: "client", companyId: busy, opCode: "1234567", workKind: "sale", startedAt: new Date(Date.now() - 11 * 60_000) }).returning();
+    expect((await nextEntry(db, toPublic(ana), kB))?.company.id).not.toBe(busy);
+    // Fechou o Em cliente: volta a poder aparecer.
+    await db.update(timeEntries).set({ endedAt: new Date() }).where(eq(timeEntries.id, te!.id));
+    // (Outros ficheiros de testes, em paralelo, podem pôr empresas à frente: liberta-as e tenta de novo.)
+    let got: string | undefined;
+    for (let i = 0; i < 5 && got !== busy; i++) {
+      const n = await nextEntry(db, toPublic(ana), kB);
+      got = n?.company.id;
+      if (n && got !== busy) await db.execute(sql`update campaign_entries set locked_by = null, locked_until = null where id = ${n.entry.id}::uuid`);
+    }
+    expect(got).toBe(busy);
   });
 });
