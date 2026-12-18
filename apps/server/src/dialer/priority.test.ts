@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { inArray, sql } from "drizzle-orm";
 import { createDb } from "../db/client.js";
-import { campaignEntries, campaigns, companies, companyContacts, timeEntries, users } from "../db/schema.js";
+import { campaignEntries, campaigns, companies, companyContacts, opportunities, timeEntries, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createCampaign } from "../campaigns/service.js";
 import { getSetting, setSetting } from "../settings.js";
@@ -38,6 +38,7 @@ describe.skipIf(!url)("03 dez: tags prioritárias passam à frente de tudo", () 
     await setSetting(db, "tags", before, admin.id);
     await db.execute(sql`update settings set updated_by = null where updated_by = ${admin.id}::uuid`);
     await db.delete(timeEntries).where(inArray(timeEntries.userId, [admin.id, ana.id]));
+    await db.delete(opportunities).where(inArray(opportunities.companyId, coIds));
     await db.delete(campaigns).where(inArray(campaigns.id, campIds));
     await db.delete(companies).where(inArray(companies.id, coIds));
     await db.execute(sql`delete from audit_log where user_id in ${[admin.id, ana.id]}`);
@@ -129,5 +130,24 @@ describe.skipIf(!url)("03 dez: tags prioritárias passam à frente de tudo", () 
       if (n && got !== busy) await db.execute(sql`update campaign_entries set locked_by = null, locked_until = null where id = ${n.entry.id}::uuid`);
     }
     expect(got).toBe(busy);
+  });
+  it("18/12: empresa sem carteira com oportunidade aberta de um colega não cai no Ligar de outra comercial", async () => {
+    await db.execute(sql`update campaign_entries set locked_by = null, locked_until = null, status = 'done' where locked_by = ${ana.id}::uuid or (assigned_to = ${ana.id}::uuid and status = 'pending')`);
+    const withOpp = await company(8, `PQ ${tag}`, [], null);
+    const kQ = (await createCampaign(db, toPublic(admin), { name: `Q ${tag}`, mode: "new", script: "", filters: { districts: [`PQ ${tag}`] }, memberIds: [ana.id] })).id;
+    campIds.push(kQ);
+    await setSetting(db, "tags", { ...(before as object), priorityTags: [] }, admin.id);
+    await db.execute(sql`update campaign_entries set assigned_to = ${ana.id}::uuid where company_id = ${withOpp}::uuid`);
+    const [op] = await db.insert(opportunities).values({ companyId: withOpp, ownerId: admin.id, stage: "proposal", nosOp: "7654321" }).returning();
+    expect((await nextEntry(db, toPublic(ana), kQ))?.company.id).not.toBe(withOpp);
+    // Perdida: volta a poder aparecer.
+    await db.update(opportunities).set({ stage: "lost", closedAt: new Date() }).where(eq(opportunities.id, op!.id));
+    let got: string | undefined;
+    for (let i = 0; i < 5 && got !== withOpp; i++) {
+      const n = await nextEntry(db, toPublic(ana), kQ);
+      got = n?.company.id;
+      if (n && got !== withOpp) await db.execute(sql`update campaign_entries set locked_by = null, locked_until = null where id = ${n.entry.id}::uuid`);
+    }
+    expect(got).toBe(withOpp);
   });
 });
