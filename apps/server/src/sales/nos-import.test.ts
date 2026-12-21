@@ -6,7 +6,7 @@ import { createDb } from "../db/client.js";
 import { companies, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createOpportunity, winOpportunity } from "../opportunities/service.js";
-import { registerSale } from "./service.js";
+import { listBackofficeFeedback, registerSale } from "./service.js";
 import { importNosProcesses } from "./nos-import.js";
 
 const url = process.env.DATABASE_URL;
@@ -133,6 +133,13 @@ describe.skipIf(!url)("Importação de processos NOS", () => {
     expect(fb.map((x) => x.kind)).toEqual(expect.arrayContaining(["pendency_open", "pendency_resolved", "state", "comment"]));
     expect((await db.execute(sql`select count(*)::int as n from company_notes n join companies c on c.id = n.company_id where c.nif = ${a} and (n.text like '%NOS%' or n.text like '%processo%')`)).rows[0]).toMatchObject({ n: 0 });
     expect((await importNosProcesses(db, toPublic(adm), file3, false)).summary.changes).toBe(0);
+    // 21/12: sem histórico — a lista mostra só o feedback atual da linha (o comentário mais recente da NOS).
+    const coA = (await db.execute(sql`select id from companies where nif = ${a}`)).rows[0] as { id: string };
+    const list = (await listBackofficeFeedback(db, toPublic(adm), { companyId: coA.id })) as { lineId: string; text: string }[];
+    expect(list).toHaveLength(1);
+    expect(list[0]!.text).toBe("Concluído: cliente pediu 2.ª via da fatura");
+    // Ao abrir a linha vê-se tudo.
+    expect((await listBackofficeFeedback(db, toPublic(adm), { lineId: list[0]!.lineId })).length).toBeGreaterThan(1);
   });
 
   it("15 dez: o agendamento da instalação no comentário vai para a Agenda do comercial (uma tarefa; reagenda se mudar)", async () => {

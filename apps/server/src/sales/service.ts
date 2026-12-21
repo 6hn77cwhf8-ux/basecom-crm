@@ -339,7 +339,12 @@ export async function pendencyDeadlineAlerts(db: Db, now = new Date()) {
  */
 export async function listBackofficeFeedback(db: Db, user: PublicUser, f: { scope?: "sales" | "pendencies"; lineId?: string; companyId?: string } = {}) {
   const visible = await visibleUserIds(db, user);
-  const r = await db.execute(sql`select b.id, b.kind, b.text, b.process, b.at, b.line_id as "lineId", l.kind as "lineKind", l.product_name as "productName", l.option, l.quantity, l.state,
+  // 21/12/2026 (Leonardo): sem histórico — na lista fica só o feedback atual de cada linha (o mais recente; na mesma
+  // importação, a pendência aberta antes do comentário da NOS, e este antes da instalação agendada e dos estados).
+  // Ao abrir uma linha (lineId) vê-se tudo dessa linha.
+  const latest = !f.lineId;
+  const r = await db.execute(sql`select * from (select ${latest ? sql`distinct on (coalesce(b.line_id::text, b.id::text))` : sql``}
+      b.id, b.kind, b.text, b.process, b.at, b.line_id as "lineId", l.kind as "lineKind", l.product_name as "productName", l.option, l.quantity, l.state,
       c.id as "companyId", c.name as company, c.nif, u.name as owner
     from backoffice_feedback b left join sale_lines l on l.id = b.line_id left join sales s on s.id = l.sale_id join companies c on c.id = b.company_id left join users u on u.id = s.owner_id
     where true
@@ -350,6 +355,8 @@ export async function listBackofficeFeedback(db: Db, user: PublicUser, f: { scop
       ${f.lineId ? sql`and b.line_id = ${f.lineId}::uuid` : sql``}
       ${f.companyId ? sql`and b.company_id = ${f.companyId}::uuid` : sql``}
       ${visible ? sql`and s.owner_id in (${sql.join(visible.map((w) => sql`${w}::uuid`), sql`, `)})` : sql``}
-    order by b.at desc limit 500`);
+    ${latest ? sql`order by coalesce(b.line_id::text, b.id::text), b.at desc,
+      case when b.kind = 'pendency_open' then 0 when b.kind = 'comment' and b.text not like 'Instala%' and b.text not like 'Processo com%' then 1 when b.kind = 'comment' then 2 when b.kind = 'state' then 3 else 4 end, b.at desc` : sql``}
+    ) x order by x.at desc limit 500`);
   return r.rows;
 }
