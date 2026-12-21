@@ -151,6 +151,14 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
     const { n } = await call(bia, { outcomeId: "do_not_contact", comment: "Pediu por telefone" });
     expect((await db.query.companies.findFirst({ where: eq(companies.id, n.company.id) }))!.doNotContact).toBe(true);
     expect((await entryOf(n.company.id)).status).toBe("removed");
+    // 21/12: uma hora depois não volta ao Ligar de ninguém, e nem à mão se consegue ligar (só se regista a recebida).
+    await db.update(campaignEntries).set({ status: "pending", lockedBy: null, lockedUntil: null, nextAt: null }).where(eq(campaignEntries.companyId, n.company.id));
+    for (const u of [ana, bia, admin]) expect((await nextEntry(db, toPublic(u), campaignId))?.company.id).not.toBe(n.company.id);
+    await db.update(campaignEntries).set({ lockedBy: null, lockedUntil: null }).where(and(eq(campaignEntries.campaignId, campaignId), eq(campaignEntries.status, "pending")));
+    const e = await entryOf(n.company.id);
+    await expect(startCall(db, toPublic(ana), { companyId: n.company.id, contactId: n.phone?.id, entryId: e.id, source: "new" })).rejects.toThrow(/Não contactar/);
+    expect((await entryOf(n.company.id)).status).toBe("removed");
+    await expect(startCall(db, toPublic(ana), { companyId: n.company.id, contactId: n.phone?.id, source: "agenda" })).rejects.toThrow(/Não contactar/);
   });
   it("o Administrador trabalha qualquer campanha (matriz de permissões); um comercial de fora não", async () => {
     await db.update(campaignEntries).set({ lockedBy: null, lockedUntil: null, nextAt: null }).where(and(eq(campaignEntries.campaignId, campaignId), eq(campaignEntries.status, "pending")));

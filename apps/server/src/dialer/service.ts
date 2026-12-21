@@ -305,6 +305,15 @@ export async function startCall(db: Db, user: PublicUser, input: { companyId: st
   dialByDevice?: boolean;
   /** Chamada feita a partir de uma tarefa da Agenda: essa tarefa não entra na pergunta «fechar o agendamento seguinte». */
   taskId?: string }) {
+  // 21/12/2026: «Não contactar» (oposição) — nunca se liga, venha a empresa de onde vier (Ligar, Agenda, ficha, app).
+  // Só a chamada recebida (o cliente é que ligou) fica registada. O Administrador retira a marca na ficha, com motivo.
+  if (input.source !== "recebida") {
+    const dnc = await db.query.companies.findFirst({ where: eq(companies.id, input.companyId), columns: { doNotContact: true } });
+    if (dnc?.doNotContact) {
+      if (input.entryId) await db.update(campaignEntries).set({ status: "removed", lockedBy: null, lockedUntil: null }).where(and(eq(campaignEntries.companyId, input.companyId), eq(campaignEntries.status, "pending")));
+      throw new AuthError(409, "Empresa marcada «Não contactar»: não pode ligar. Passe à seguinte.");
+    }
+  }
   // Fora de «A trabalhar» não se marcam chamadas de campanha; depois de mudar de campanha, a chamada volta a pôr a trabalhar.
   if (input.entryId) {
     const st = await currentState(db, user.id);
