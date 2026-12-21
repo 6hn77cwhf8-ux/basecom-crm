@@ -92,6 +92,10 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
     // Empresa própria deste teste, com um só número. Liberta reservas e põe as outras para amanhã, só para isolar o caso.
     const solo = await company(90, 1);
     await db.insert(campaignEntries).values({ campaignId, companyId: solo });
+    // 21/12/2026: a mesma empresa à espera noutra campanha também sai (antes voltava ao Ligar «Sem telefone» e parava).
+    const kOther = await createCampaign(db, toPublic(admin), { name: `PDX ${tag}`, mode: "new", script: "", filters: { districts: [`nada ${tag}`] }, memberIds: [bia.id] });
+    campIds.push(kOther.id);
+    await db.insert(campaignEntries).values({ campaignId: kOther.id, companyId: solo });
     await db.update(campaignEntries).set({ lockedBy: null, lockedUntil: null }).where(eq(campaignEntries.campaignId, campaignId));
     await db.update(campaignEntries).set({ nextAt: new Date(Date.now() + 86400_000) }).where(and(eq(campaignEntries.campaignId, campaignId), sql`company_id <> ${solo}::uuid`, eq(campaignEntries.status, "pending")));
     let n;
@@ -100,6 +104,17 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
     expect(n.company.id).toBe(solo);
     expect((await entryOf(solo)).status).toBe("exhausted");
     expect((await db.select().from(companyContacts).where(eq(companyContacts.companyId, solo)))[0]!.status).toBe("incorrect");
+    expect((await db.select().from(campaignEntries).where(and(eq(campaignEntries.campaignId, kOther.id), eq(campaignEntries.companyId, solo))))[0]!.status).toBe("exhausted");
+    // E uma entrada que ainda esteja pendente numa empresa sem número válido nunca é servida.
+    await db.update(campaignEntries).set({ status: "pending", lockedBy: null, lockedUntil: null, nextAt: null }).where(eq(campaignEntries.companyId, solo));
+    await db.update(campaignEntries).set({ nextAt: new Date(Date.now() + 86400_000) }).where(and(inArray(campaignEntries.campaignId, [campaignId, kOther.id]), sql`company_id <> ${solo}::uuid`, eq(campaignEntries.status, "pending")));
+    try {
+      expect(await nextEntry(db, toPublic(bia), kOther.id)).toBeNull();
+      expect(await nextEntry(db, toPublic(bia), campaignId)).toBeNull();
+    } finally {
+      await db.update(campaignEntries).set({ status: "exhausted" }).where(eq(campaignEntries.companyId, solo));
+      await db.update(campaignEntries).set({ nextAt: null }).where(and(eq(campaignEntries.campaignId, campaignId), eq(campaignEntries.status, "pending")));
+    }
   });
 
   it("Recusa com motivo: sai da campanha e só volta depois do prazo", async () => {

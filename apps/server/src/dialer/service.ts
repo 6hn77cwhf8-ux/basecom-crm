@@ -46,6 +46,9 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
   // até X dias sem atividade (Configurações › Tempos; 30 por omissão).
   const notBusy = sql`(not exists (select 1 from time_entries te where te.company_id = c.id and te.state = 'client' and te.ended_at is null and te.user_id <> ${user.id}::uuid)
     and not exists (select 1 from opportunities op where op.company_id = c.id and op.stage not in ('won', 'lost') and op.owner_id <> ${user.id}::uuid and op.last_activity_at > now() - make_interval(days => ${oppDays}::int)))`;
+  // 21/12/2026: sem nenhum número válido (ex.: o único foi marcado «Número errado») a empresa não aparece no Ligar
+  // (antes aparecia «Sem telefone» e o Ligar ficava parado nela, sem forma de passar à seguinte).
+  const hasPhone = sql`exists (select 1 from company_contacts cc where cc.company_id = c.id and cc.kind = 'phone' and cc.status = 'valid')`;
   const prio = (await getSetting(db, "tags")).priorityTags ?? [];
   // 10/12/2026: a fila «Recontactos» (recusas cujo prazo chegou) entra com as prioritárias, para qualquer comercial de atendimento.
   // 16/12/2026: a fila «Leads novos» (Carregador de leads) também.
@@ -62,6 +65,7 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
           and ${walletOk}
           and not exists (select 1 from campaign_entries o where o.company_id = e.company_id and o.id <> e.id and o.locked_by <> ${user.id}::uuid and o.locked_until > now())
           and ${notBusy}
+          and ${hasPhone}
         -- 03 dez: dentro das prioritárias, o callback (ou follow-up) que já chegou à hora vem primeiro.
         order by (e.locked_by = ${user.id}::uuid and e.locked_until >= now()) desc nulls last,
                  (e.assigned_to = ${user.id}::uuid and e.next_at is not null and e.last_outcome in ('call_later', 'followup_call')) desc,
@@ -81,6 +85,7 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
         and ${callableNow}
         and not exists (select 1 from campaign_entries o where o.company_id = e.company_id and o.id <> e.id and o.locked_by <> ${user.id}::uuid and o.locked_until > now())
           and ${notBusy}
+          and ${hasPhone}
       order by e.next_at, e.id limit 1 for update of e skip locked)
     returning id`);
   const cbId = (cb.rows[0] as { id?: string } | undefined)?.id;
@@ -99,6 +104,7 @@ export async function nextEntry(db: Db, user: PublicUser, campaignId: string) {
         -- A mesma empresa pode estar em várias campanhas: nunca a dá a duas pessoas ao mesmo tempo.
         and not exists (select 1 from campaign_entries o where o.company_id = e.company_id and o.id <> e.id and o.locked_by <> ${user.id}::uuid and o.locked_until > now())
           and ${notBusy}
+          and ${hasPhone}
       order by (e.locked_by = ${user.id}::uuid and e.locked_until >= now()) desc nulls last,
                -- Quarentena (todos os números sem resposta): só depois de todas as outras.
                e.quarantined,
@@ -591,7 +597,12 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
       case "wrong_number":
         if (call.contactId) await tx.update(companyContacts).set({ status: "incorrect" }).where(eq(companyContacts.id, call.contactId));
         if (await anotherValidPhone()) { await setEntry({ nextAt: null }); summary.push("Próxima passagem usa o número seguinte"); }
-        else { await setEntry({ status: "exhausted" }); summary.push("Sem contacto válido"); }
+        else {
+          await setEntry({ status: "exhausted" });
+          // 21/12/2026: sem número válido, sai também das outras campanhas onde estava à espera (não volta ao Ligar «Sem telefone»).
+          await tx.update(campaignEntries).set({ status: "exhausted", lockedBy: null, lockedUntil: null }).where(and(eq(campaignEntries.companyId, co.id), eq(campaignEntries.status, "pending")));
+          summary.push("Sem contacto válido");
+        }
         break;
       case "call_later": {
         // Callbacks (17 nov): não vão para a Agenda; voltam à fila do mesmo comercial à hora marcada, à frente de tudo.
