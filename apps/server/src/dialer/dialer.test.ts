@@ -49,6 +49,8 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
   });
   afterAll(async () => {
     await db.delete(campaigns).where(inArray(campaigns.id, campIds));
+    // Campanha automática «Callbacks» criada por um destes utilizadores (base de dados vazia, como na verificação automática).
+    await db.delete(campaigns).where(inArray(campaigns.createdBy, [admin.id, ana.id, bia.id]));
     await db.execute(sql`delete from calls where user_id in ${[ana.id, bia.id]}`);
     await db.execute(sql`delete from time_entries where user_id in ${[ana.id, bia.id]}`);
     await db.delete(companies).where(inArray(companies.id, coIds));
