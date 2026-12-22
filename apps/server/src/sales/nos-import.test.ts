@@ -95,6 +95,19 @@ describe.skipIf(!url)("Importação de processos NOS", () => {
     expect(ls.map((l) => l.state)).toEqual(["activating", "active"]);
   });
 
+  it("22/12/2026: contador «Negócios» 1/2 com as duas linhas «Concluído» — só metade ativa", async () => {
+    const a = await soldLine();
+    const P = `P${tag}C`;
+    const H6 = ["NIF Cliente", "Nº Processo", "Estado Processo", "Tipo Movimento", "Concluído em", "Tarifário", "Negócios"];
+    const f = await xlsx([
+      [a, P, "Concluído", "Novo NIF", "04/12/2026 17:21", "3PRO", "1 de 2"],
+      [a, P, "Concluído", "Novo NIF", "04/12/2026 17:21", "4PRO", "1 de 2"],
+    ], H6);
+    await importNosProcesses(db, toPublic(adm), f, true);
+    const ls = (await db.execute(sql`select l.state from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id where c.nif = ${a} order by l.nos_site`)).rows as { state: string }[];
+    expect(ls.map((l) => l.state)).toEqual(["active", "activating"]);
+  });
+
   it("pré-visualiza sem mexer; grava; Pendente abre pendência que fecha quando conclui; Cancelado não cancela", async () => {
     const [a, b, c] = [await soldLine(), await soldLine(), await soldLine()];
     const P = (x: string) => `P${tag}${x}`;

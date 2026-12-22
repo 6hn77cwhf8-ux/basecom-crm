@@ -38,6 +38,22 @@ describe("leitura do ficheiro de processos", () => {
     expect(splitEqually(50.55, 2)).toEqual([25.27, 25.28]);
     expect(splitEqually(10, 3)).toEqual([3.33, 3.33, 3.34]);
   });
+  it("22/12/2026: o contador «Negócios» (1/2) manda, mesmo que as linhas digam todas Concluído", () => {
+    const H6 = ["Nº Processo", "NIF Cliente", "Estado Processo", "Tipo Movimento", "Tarifário", "Concluído em", "Negócios"];
+    const p = parseNosProcesses(H6, [
+      ["P1", "500000000", "Concluído", "Cross Selling", "3PRO", "22/12/2026 17:21", "1/2"],
+      ["P1", "500000000", "Concluído", "Cross Selling", "4PRO", "22/12/2026 17:21", "1/2"],
+    ]).processes[0]!;
+    expect(p.state).toBe("in_progress");
+    expect(p.sites.map((x) => [x.state, x.concludedOn])).toEqual([["concluded", "2026-12-22"], ["in_progress", null]]);
+    // Uma só linha no ficheiro, mas o portal diz 1/2: também divide.
+    const one = parseNosProcesses(H6, [["P2", "5", "Concluído", "Novo NIF", "4PRO", "22/12/2026 10:00", "1/2"]]).processes[0]!;
+    expect(one.sites.map((x) => x.state)).toEqual(["concluded", "in_progress"]);
+    // 2/2: concluído por inteiro; 0/1 com «Concluído»: não ativa.
+    expect(parseNosProcesses(H6, [["P3", "5", "Concluído", "Novo NIF", "4PRO", "22/12/2026 10:00", "2/2"], ["P3", "5", "Concluído", "Novo NIF", "3PRO", "22/12/2026 10:00", "2/2"]]).processes[0]!.state).toBe("concluded");
+    expect(parseNosProcesses(H6, [["P4", "5", "Concluído", "Novo NIF", "4PRO", "22/12/2026 10:00", "0/1"]]).processes[0]!.state).toBe("in_progress");
+  });
+
   it("22/12/2026: sem «Estado Negócio», um processo com linhas em estados diferentes divide-se por negócio", () => {
     const H5 = ["Processo", "NIF", "Estado", "Tipo Movimento", "Tarifário", "Concluído em", "Observações (negócio)"];
     const r = parseNosProcesses(H5, [

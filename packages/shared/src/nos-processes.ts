@@ -42,6 +42,8 @@ export const NOS_PROCESS_ALIASES: Partial<Record<keyof typeof NOS_PROCESS_COLUMN
  * e cada parte conta no ciclo em que a sua morada é concluída (por vezes sai partido em ciclos).
  */
 export const NOS_SITE_STATE_COLUMN = "Estado Negócio";
+/** Contador de negócios do portal (concluídos/total, ex.: «1/2»). */
+export const NOS_COUNT_COLUMNS = ["Negócios", "Negócios Concluídos", "Negócios (concluídos/total)"];
 
 /** Uma morada (negócio) de um processo. */
 export interface NosSite {
@@ -70,6 +72,8 @@ export interface NosProcess {
   tariffs: string[];
   /** Moradas (uma por linha do ficheiro), só quando o ficheiro traz «Estado Negócio». */
   sites: NosSite[];
+  /** Contador do portal (concluídos/total), quando o ficheiro o traz. */
+  negocios?: { done: number; total: number };
 }
 
 const norm = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/_/g, " ").trim().toLowerCase();
@@ -128,7 +132,35 @@ export function parseNosProcesses(headers: string[], rows: unknown[][], rules: N
       sites: siteIdx >= 0 ? [site(r)] : [],
     });
   }
+  // 22/12/2026 (Leonardo): o portal mostra os negócios concluídos/total («1/2»). Com essa coluna, manda o contador:
+  // só ficam concluídas tantas partes quantas o portal diz, mesmo que as linhas digam todas «Concluído».
+  const countIdx = headers.findIndex((x) => NOS_COUNT_COLUMNS.some((c) => norm(c) === norm(x)));
+  if (countIdx >= 0) {
+    const firstRow = new Map<string, unknown[]>();
+    for (const r of rows) { const k = get(r, "process"); if (k && !firstRow.has(k)) firstRow.set(k, r); }
+    for (const p of byProcess.values()) {
+      const m = /^\s*(\d+)\s*(?:\/|de)\s*(\d+)\s*$/i.exec(text(firstRow.get(p.process)?.[countIdx]));
+      if (!m) continue;
+      const done = Number(m[1]), total = Number(m[2]);
+      if (total < 1 || done > total) continue;
+      p.negocios = { done, total };
+      if (total === 1) { if (done === 0 && p.state === "concluded") p.state = "in_progress"; continue; }
+      const rest: NosProcessState = p.state === "pending" ? "pending" : p.state === "cancelled" && done === 0 ? "cancelled" : "in_progress";
+      const base = p.sites.length === total ? p.sites : Array.from({ length: total }, () => ({ state: p.state, stateText: p.stateText, concludedOn: p.concludedOn, substate: p.substate, notes: p.notes, tariff: "" }));
+      // As concluídas primeiro (as que o ficheiro já dá como concluídas, depois as restantes, até ao número do contador).
+      const order = base.map((x, i) => i).sort((a, b) => Number(base[b]!.state === "concluded") - Number(base[a]!.state === "concluded"));
+      const when = base.find((x) => x.concludedOn)?.concludedOn ?? p.concludedOn;
+      p.sites = base.map((x, i) => {
+        const isDone = order.indexOf(i) < done;
+        return isDone ? { ...x, state: "concluded" as const, stateText: "Concluído", concludedOn: x.concludedOn ?? when }
+          : { ...x, state: rest, stateText: rest === "pending" ? "Pendente" : rest === "cancelled" ? "Cancelado" : "Em Curso", concludedOn: null };
+      });
+      p.state = done === total ? "concluded" : rest;
+      p.stateText = done === total ? "Concluído" : `${rest === "pending" ? "Pendente" : rest === "cancelled" ? "Cancelado" : "Em Curso"} (${done}/${total})`;
+    }
+  }
   if (siteIdx < 0) for (const p of byProcess.values()) {
+    if (p.negocios) continue;
     const rs = rowsOf.get(p.process) ?? [];
     if (rs.length > 1 && new Set(rs.map((r) => stateOf(get(r, "state")) ?? get(r, "state"))).size > 1) {
       p.sites = rs.map((r) => site(r, idx.state));
