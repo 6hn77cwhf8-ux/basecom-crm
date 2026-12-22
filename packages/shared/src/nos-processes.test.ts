@@ -38,6 +38,19 @@ describe("leitura do ficheiro de processos", () => {
     expect(splitEqually(50.55, 2)).toEqual([25.27, 25.28]);
     expect(splitEqually(10, 3)).toEqual([3.33, 3.33, 3.34]);
   });
+  it("22/12/2026: sem «Estado Negócio», um processo com linhas em estados diferentes divide-se por negócio", () => {
+    const H5 = ["Processo", "NIF", "Estado", "Tipo Movimento", "Tarifário", "Concluído em", "Observações (negócio)"];
+    const r = parseNosProcesses(H5, [
+      ["P1", "500000000", "Em Curso", "Cross Selling", "3PRO", null, "Rua A, 26/12 13h 18h"],
+      ["P1", "500000000", "Concluído", "Cross Selling", "4PRO", "22/12/2026 17:21", "Rua B"],
+    ]).processes[0]!;
+    expect(r.state).toBe("in_progress");
+    expect(r.sites.map((x) => [x.state, x.concludedOn])).toEqual([["in_progress", null], ["concluded", "2026-12-22"]]);
+    // Linhas no mesmo estado (um tarifário por linha): continua um só processo, como antes.
+    const same = parseNosProcesses(H5, [["P2", "5", "Em Curso", "Novo NIF", "3PRO", null, ""], ["P2", "5", "Em Curso", "Novo NIF", "4PRO", null, ""]]).processes[0]!;
+    expect(same.sites).toEqual([]);
+  });
+
   it("16 dez: sem «Concluído em», a data de ativação é a «Data Instalação»", () => {
     const H4 = ["Processo", "NIF", "Estado", "Tipo Movimento", "Data Instalação"];
     const r = parseNosProcesses(H4, [["P1", "500000000", "Concluído", "Novo NIF", "09/12/2026"]]);

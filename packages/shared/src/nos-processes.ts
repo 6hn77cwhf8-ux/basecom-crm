@@ -97,13 +97,17 @@ export function parseNosProcesses(headers: string[], rows: unknown[][], rules: N
   // 16/12/2026 (Leonardo): a data de ativação é a que vier no processo — «Concluído em» ou, sem ela, «Data Instalação».
   const doneOn = (r: unknown[]) => (idx.concludedAt >= 0 ? nosDate(r[idx.concludedAt]) : null) ?? (idx.installedAt >= 0 ? nosDate(r[idx.installedAt]) : null);
   const siteIdx = headers.findIndex((x) => norm(x) === norm(NOS_SITE_STATE_COLUMN));
-  const site = (r: unknown[]): NosSite => {
-    const stateText = text(r[siteIdx]);
+  const site = (r: unknown[], col = siteIdx): NosSite => {
+    const stateText = text(r[col]);
     return { state: stateOf(stateText), stateText, concludedOn: doneOn(r),
       substate: get(r, "substate"), notes: [get(r, "notes"), get(r, "processNotes")].filter(Boolean).join(" · "), tariff: get(r, "tariff") };
   };
   const byProcess = new Map<string, NosProcess>();
+  // 22/12/2026 (Latincourage): sem «Estado Negócio», guardam-se as linhas de cada processo; se trouxerem estados diferentes,
+  // cada linha é um negócio (nunca se ativa o processo todo pelo estado da primeira linha).
+  const rowsOf = new Map<string, unknown[][]>();
   for (const r of rows) {
+    if (siteIdx < 0) { const k = get(r, "process"); if (k) rowsOf.set(k, [...(rowsOf.get(k) ?? []), r]); }
     const process = get(r, "process");
     if (!process) continue;
     const tariff = get(r, "tariff");
@@ -123,6 +127,15 @@ export function parseNosProcesses(headers: string[], rows: unknown[][], rules: N
       tariffs: tariff ? [tariff] : [],
       sites: siteIdx >= 0 ? [site(r)] : [],
     });
+  }
+  if (siteIdx < 0) for (const p of byProcess.values()) {
+    const rs = rowsOf.get(p.process) ?? [];
+    if (rs.length > 1 && new Set(rs.map((r) => stateOf(get(r, "state")) ?? get(r, "state"))).size > 1) {
+      p.sites = rs.map((r) => site(r, idx.state));
+      // O processo só está concluído quando todos os negócios estão; senão fica «Em Curso» (ou Pendente, se algum estiver).
+      const st = p.sites.map((x) => x.state);
+      p.state = st.every((x) => x === "concluded") ? "concluded" : st.includes("pending") ? "pending" : st.every((x) => x === "cancelled") ? "cancelled" : "in_progress";
+    }
   }
   return { processes: [...byProcess.values()], missing };
 }

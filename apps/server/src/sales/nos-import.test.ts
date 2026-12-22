@@ -80,6 +80,21 @@ describe.skipIf(!url)("Importação de processos NOS", () => {
     expect((await linesOf()).map((l) => [l.site, l.state, l.activatedOn, l.cycle])).toEqual([[1, "active", "2026-12-04", "C12/2026"], [2, "active", "2026-12-10", "C13/2026"]]);
   });
 
+  it("22/12/2026: ficheiro sem «Estado Negócio» com um negócio concluído e outro em curso — só ativa a parte concluída", async () => {
+    const a = await soldLine();
+    const P = `P${tag}L`;
+    const H5 = ["Processo", "NIF", "Cliente", "Estado", "Tipo Movimento", "Tarifário", "Concluído em", "Observações (negócio)"];
+    const f = await xlsx([
+      [P, a, "A", "Em Curso", "Novo NIF", "3PRO", null, "Rua A 26/12 13h 18h"],
+      [P, a, "A", "Concluído", "Novo NIF", "4PRO", "04/12/2026 17:21", "Rua B"],
+    ], H5);
+    const prev = await importNosProcesses(db, toPublic(adm), f, false);
+    expect(prev.processes[0]!.changes.join(" | ")).toMatch(/dividida em 2 moradas/);
+    await importNosProcesses(db, toPublic(adm), f, true);
+    const ls = (await db.execute(sql`select l.state from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id where c.nif = ${a} order by l.nos_site`)).rows as { state: string }[];
+    expect(ls.map((l) => l.state)).toEqual(["activating", "active"]);
+  });
+
   it("pré-visualiza sem mexer; grava; Pendente abre pendência que fecha quando conclui; Cancelado não cancela", async () => {
     const [a, b, c] = [await soldLine(), await soldLine(), await soldLine()];
     const P = (x: string) => `P${tag}${x}`;
