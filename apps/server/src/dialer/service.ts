@@ -478,8 +478,14 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
   const taskOwner = co.ownerId ?? user.id;
   const summary: string[] = [];
 
+  // 22/12/2026: esta chamada é o próprio follow-up (pelo Ligar à hora marcada ou pela tarefa da Agenda)? Então fecha o outro lado.
+  const fromTaskId = (call.details as { fromTaskId?: string } | null)?.fromTaskId ?? null;
+  const fromFuTask = fromTaskId ? (await db.query.tasks.findFirst({ where: eq(tasks.id, fromTaskId) }))?.origin === FOLLOWUP_ORIGIN : false;
+  const fuEntry = entry?.lastOutcome === "followup_call" && !!entry.nextAt && entry.nextAt.getTime() <= now.getTime() + 30 * 60_000;
+
   await db.transaction(async (tx) => {
     const t = tx as unknown as Db;
+    if (fromFuTask || fuEntry) await clearFollowUp(t, co.id, user.id, { tasks: true, entries: true, exceptEntryId: entry?.id });
     await tx.update(calls).set({
       endedAt, outcomeId: outcome.id, effect: future ? "future_date" : outcome.effect, reasonId: reason?.id ?? null, comment: input.comment?.trim() || null,
       details: { ...((call.details as Record<string, unknown> | null) ?? {}), date: input.date, at: input.at, forMe: input.forMe, nextAction: input.nextAction, followUp: input.followUp, services: input.services, decisorName: input.decisorName, competitor: input.competitor },
@@ -506,13 +512,13 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
     // Primeira chamada atendida: a empresa sai das outras campanhas onde estava por trabalhar (fica só nesta).
     if (entry && !NO_CONTACT.includes(outcome.effect)) {
       await tx.update(campaignEntries).set({ status: "removed", lockedBy: null, lockedUntil: null })
-        .where(and(eq(campaignEntries.companyId, co.id), eq(campaignEntries.status, "pending"), sql`${campaignEntries.id} <> ${entry.id}::uuid`));
+        .where(and(eq(campaignEntries.companyId, co.id), eq(campaignEntries.status, "pending"), sql`${campaignEntries.id} <> ${entry.id}::uuid`, sql`not ${futureFollowUp}`));
     }
     // 20 nov: resultado com conversa fora da campanha (ficha, chamada recebida): a empresa sai de todas as campanhas
     // (como se fosse no Ligar). Um callback ou follow-up criado neste resultado entra a seguir.
     if (!entry && !NO_CONTACT.includes(outcome.effect)) {
       await tx.update(campaignEntries).set({ status: "done", lastOutcome: outcome.id, lastAttemptAt: now, lockedBy: null, lockedUntil: null })
-        .where(and(eq(campaignEntries.companyId, co.id), eq(campaignEntries.status, "pending")));
+        .where(and(eq(campaignEntries.companyId, co.id), eq(campaignEntries.status, "pending"), sql`not ${futureFollowUp}`));
     }
     // 26 nov: nova conversa sem recusa (callback, interesse, proposta…): o prazo de uma recusa antiga deixa de valer.
     if (!NO_CONTACT.includes(outcome.effect) && !["not_interested", "company_closed", "do_not_contact", "redial", "discarded"].includes(outcome.effect) && co.campaignEligibleFrom)
@@ -682,7 +688,7 @@ export async function saveResult(db: Db, user: PublicUser, callId: string, input
         const oppId = await opportunity(stage);
         if (input.at && input.followUp) {
           // Follow-up chamada: volta à fila do comercial à hora marcada; SMS, email e WhatsApp: Agenda.
-          if (input.followUp === "call") { await queueFollowUp(tx as unknown as Db, co.id, user.id, nextWorkingMoment(new Date(input.at)), entry?.id); summary.push("Follow-up chamada na sua fila"); break; }
+          if (input.followUp === "call") { await queueFollowUp(tx as unknown as Db, co.id, user.id, nextWorkingMoment(new Date(input.at)), entry?.id, { callId, opportunityId: oppId }); summary.push("Follow-up chamada na sua fila e na Agenda"); break; }
           await task(followUpLabel(input.followUp), nextWorkingMoment(new Date(input.at)), followUpLabel(input.followUp), co.ownerId ?? user.id, oppId);
         }
         await setEntry({ status: "done" });
@@ -850,13 +856,37 @@ export async function callbacksCampaign(db: Db, byUserId: string) {
   return k!.id;
 }
 
-/** Follow-up chamada: a empresa volta à fila do comercial à hora marcada (na mesma entrada ou na campanha «Callbacks»). */
-export async function queueFollowUp(db: Db, companyId: string, userId: string, at: Date, entryId?: string | null) {
+/** Origem das tarefas «Follow-up chamada» criadas com o follow-up (Agenda + Ligar). */
+export const FOLLOWUP_ORIGIN = "followup_call";
+
+/**
+ * Follow-up chamada: a empresa volta à fila do comercial à hora marcada (na mesma entrada ou na campanha «Callbacks»).
+ * 22/12/2026 (Leonardo): também fica na Agenda (tarefa «Follow-up chamada»). Ligar por um dos lados fecha o outro;
+ * um follow-up novo substitui o que estava aberto.
+ */
+export async function queueFollowUp(db: Db, companyId: string, userId: string, at: Date, entryId?: string | null, opts: { callId?: string | null; opportunityId?: string | null } = {}) {
   if (entryId) {
     await db.update(campaignEntries).set({ status: "pending", assignedTo: userId, nextAt: at, lastOutcome: "followup_call", lockedBy: null, lockedUntil: null, lastAttemptAt: new Date() }).where(eq(campaignEntries.id, entryId));
-    return;
+  } else {
+    const kId = await callbacksCampaign(db, userId);
+    await db.update(campaignEntries).set({ status: "removed" }).where(and(eq(campaignEntries.campaignId, kId), eq(campaignEntries.companyId, companyId), eq(campaignEntries.status, "pending")));
+    await db.insert(campaignEntries).values({ campaignId: kId, companyId, assignedTo: userId, nextAt: at, lastOutcome: "followup_call", lastAttemptAt: new Date() });
   }
-  const kId = await callbacksCampaign(db, userId);
-  await db.update(campaignEntries).set({ status: "removed" }).where(and(eq(campaignEntries.campaignId, kId), eq(campaignEntries.companyId, companyId), eq(campaignEntries.status, "pending")));
-  await db.insert(campaignEntries).values({ campaignId: kId, companyId, assignedTo: userId, nextAt: at, lastOutcome: "followup_call", lastAttemptAt: new Date() });
+  await db.update(tasks).set({ status: "cancelled", doneAt: new Date() })
+    .where(and(eq(tasks.companyId, companyId), eq(tasks.assignedTo, userId), eq(tasks.origin, FOLLOWUP_ORIGIN), eq(tasks.status, "open")));
+  await db.insert(tasks).values({ companyId, type: "Follow-up chamada", assignedTo: userId, dueAt: at, description: "Follow-up da proposta: ligar ao cliente (também aparece no Ligar à hora marcada)",
+    origin: FOLLOWUP_ORIGIN, callId: opts.callId ?? null, opportunityId: opts.opportunityId ?? null, createdBy: userId });
 }
+
+/** Follow-up resolvido (feito ou cancelado num dos lados): sai do Ligar e/ou da Agenda. */
+export async function clearFollowUp(db: Db, companyId: string, userId: string, what: { entries?: boolean; tasks?: boolean; exceptEntryId?: string | null }) {
+  const now = new Date();
+  if (what.entries) await db.update(campaignEntries).set({ status: "done", lockedBy: null, lockedUntil: null })
+    .where(and(eq(campaignEntries.companyId, companyId), eq(campaignEntries.assignedTo, userId), eq(campaignEntries.status, "pending"), eq(campaignEntries.lastOutcome, "followup_call"),
+      ...(what.exceptEntryId ? [sql`${campaignEntries.id} <> ${what.exceptEntryId}::uuid`] : [])));
+  if (what.tasks) await db.update(tasks).set({ status: "done", doneAt: now })
+    .where(and(eq(tasks.companyId, companyId), eq(tasks.assignedTo, userId), eq(tasks.origin, FOLLOWUP_ORIGIN), eq(tasks.status, "open")));
+}
+
+/** Follow-up de chamada ainda por fazer (no Ligar): uma conversa nova não o apaga sozinha — o ecrã pergunta (22/12/2026). */
+const futureFollowUp = sql`coalesce(${campaignEntries.lastOutcome} = 'followup_call' and ${campaignEntries.nextAt} > now() + interval '30 minutes', false)`;

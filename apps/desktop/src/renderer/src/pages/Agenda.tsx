@@ -11,7 +11,7 @@ import { MessageDialog } from "./MessageDialog";
 import { CallFeedback } from "./CallFeedback";
 import { CalendarView, TaskPopover, type CalView } from "./Calendar";
 
-const ORIGIN: Record<string, string> = { call: "da chamada", manual: "manual", nos_install: "agendada pela NOS" };
+const ORIGIN: Record<string, string> = { call: "da chamada", manual: "manual", nos_install: "agendada pela NOS", followup_call: "da proposta" };
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("pt-PT", { hour: "2-digit", minute: "2-digit" });
 const day = (iso: string) => new Date(iso).toLocaleDateString("pt-PT", { weekday: "short", day: "2-digit", month: "2-digit" });
 /** «AAAA-MM-DDTHH:MM» local para um campo datetime-local. */

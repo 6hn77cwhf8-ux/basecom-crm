@@ -8,7 +8,7 @@ import type { Db } from "../db/client.js";
 import { auditLog, campaignEntries, campaigns, companies, companyContacts, companyNotes, meetings, opportunities, tasks, users } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
-import { startCall } from "../dialer/service.js";
+import { clearFollowUp, FOLLOWUP_ORIGIN, startCall } from "../dialer/service.js";
 import { daySummary } from "../time/service.js";
 import { incomingStats, receivedToday } from "../phone/service.js";
 import { listOpportunities, openProposalPoints } from "../opportunities/service.js";
@@ -72,6 +72,8 @@ export async function rescheduleTask(db: Db, user: PublicUser, id: string, dueAt
   const at = new Date(dueAt);
   if (at.getTime() < Date.now() - 60_000) throw new AuthError(400, "A nova data tem de ser futura.");
   await db.update(tasks).set({ dueAt: at }).where(eq(tasks.id, id));
+  // 22/12/2026: o follow-up de chamada também muda de hora no Ligar.
+  if (t.origin === FOLLOWUP_ORIGIN) await db.update(campaignEntries).set({ nextAt: at }).where(and(eq(campaignEntries.companyId, t.companyId), eq(campaignEntries.assignedTo, t.assignedTo), eq(campaignEntries.status, "pending"), eq(campaignEntries.lastOutcome, "followup_call")));
   // 14/12/2026: a Marcação ligada a esta tarefa acompanha (nova data e estado «Reagendada», se existir na lista).
   await syncMeeting(db, id, { at, status: /^reagend/i });
   await db.insert(companyNotes).values({ companyId: t.companyId, kind: "note", userId: user.id, text: `Tarefa «${t.type}» reagendada de ${fmt(t.dueAt)} para ${fmt(at)}. Justificação: ${reason.trim()}` });
@@ -85,6 +87,8 @@ export async function closeTask(db: Db, user: PublicUser, id: string, status: "d
   if (status === "cancelled" && (note ?? "").trim().length < 5) throw new AuthError(400, "Indique porque cancela a tarefa.");
   await db.update(tasks).set({ status, doneAt: new Date() }).where(eq(tasks.id, id));
   if (status === "cancelled") await syncMeeting(db, id, { status: /^cancelad/i });
+  // 22/12/2026: follow-up de chamada fechado na Agenda (feito ou cancelado, ex.: «Fechar o agendamento seguinte?») sai também do Ligar.
+  if (t.origin === FOLLOWUP_ORIGIN) await clearFollowUp(db, t.companyId, t.assignedTo, { entries: true });
   await db.insert(companyNotes).values({ companyId: t.companyId, kind: "note", userId: user.id, text: status === "done" ? `Tarefa terminada: ${note!.trim()}` : `Tarefa «${t.type}» cancelada: ${note!.trim()}` });
 }
 
@@ -97,7 +101,10 @@ export async function callFromTask(db: Db, user: PublicUser, id: string, opts: {
   const [phone] = await phonesToDial(db, t.companyId);
   const [entry] = await db.select({ id: campaignEntries.id }).from(campaignEntries).innerJoin(campaigns, eq(campaigns.id, campaignEntries.campaignId))
     .where(and(eq(campaignEntries.companyId, t.companyId), eq(campaignEntries.status, "pending"), eq(campaigns.status, "active"),
-      sql`(${campaignEntries.assignedTo} is null or ${campaignEntries.assignedTo} = ${user.id}::uuid)`)).limit(1);
+      sql`(${campaignEntries.assignedTo} is null or ${campaignEntries.assignedTo} = ${user.id}::uuid)`,
+      // 22/12/2026: a tarefa «Follow-up chamada» liga pela entrada do follow-up; outra tarefa não lhe mexe.
+      t.origin === FOLLOWUP_ORIGIN ? sql`true` : sql`not coalesce(${campaignEntries.lastOutcome} = 'followup_call' and ${campaignEntries.nextAt} > now(), false)`))
+    .orderBy(sql`coalesce(${campaignEntries.lastOutcome} = 'followup_call', false) desc`).limit(1);
   const c = await startCall(db, user, { companyId: t.companyId, contactId: phone?.id ?? null, entryId: entry?.id ?? null, source: "agenda", dialByDevice: opts.dialByDevice, taskId: id });
   return { callId: c.id, phone: phone ? { id: phone.id, value: phone.value, type: phone.phoneType } : null };
 }

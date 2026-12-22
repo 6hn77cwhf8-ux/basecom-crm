@@ -183,7 +183,7 @@ export async function endClient(db: Db, user: PublicUser, input?: CloseClientInp
       await tx.insert(companyNotes).values({ companyId, kind: "note", userId: user.id, at: now,
         text: `${isProposal ? "Proposta enviada" : "Venda"} · OP ${op} · ${types} · ${eur} €/mês${input.channel ? ` · por ${input.channel}` : ""}${input.comment?.trim() ? ` · ${input.comment.trim()}` : ""}` });
       // Follow-up (18 nov): chamada → fila do comercial; SMS, email e WhatsApp → Agenda.
-      if (input.at && input.followUp === "call") await queueFollowUp(tx as unknown as Db, companyId, user.id, nextWorkingMoment(new Date(input.at)));
+      if (input.at && input.followUp === "call") await queueFollowUp(tx as unknown as Db, companyId, user.id, nextWorkingMoment(new Date(input.at)), null, { opportunityId: opp!.id });
       else if (input.at && input.followUp) await tx.insert(tasks).values({ companyId, type: followUpLabel(input.followUp), assignedTo: co?.ownerId ?? user.id, dueAt: nextWorkingMoment(new Date(input.at)), description: followUpLabel(input.followUp), origin: "call", opportunityId: opp!.id, createdBy: user.id });
     });
   }

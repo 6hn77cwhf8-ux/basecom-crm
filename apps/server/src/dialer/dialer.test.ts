@@ -8,7 +8,8 @@ import { toPublic } from "../auth/service.js";
 import { createCampaign } from "../campaigns/service.js";
 import { scheduleFieldMeeting } from "./meeting.js";
 import { createMeetingByNif, listMeetings, lookupNif, meetingLose, meetingOpportunity, meetingProposal, meetingReschedule, updateMeeting } from "../meetings/service.js";
-import { endCall, skipEntry, myDialerCampaign, nextEntry, saveResult, setDialerCampaign, startCall, type ResultInput } from "./service.js";
+import { endCall, skipEntry, myDialerCampaign, nextEntry, queueFollowUp, saveResult, setDialerCampaign, startCall, type ResultInput } from "./service.js";
+import { callFromTask, closeTask, rescheduleTask } from "../agenda/service.js";
 
 const url = process.env.DATABASE_URL;
 
@@ -285,6 +286,46 @@ describe.skipIf(!url)("Power Dialer: consequências dos resultados", () => {
     const got = await db.select().from(notifications).where(and(eq(notifications.userId, admin.id), eq(notifications.kind, "result_late")));
     expect(got.length).toBe(1);
     expect(got[0]!.text).toContain(`ana ${tag}`);
+  });
+
+  it("22/12/2026: Follow-up chamada vai para a Agenda e para o Ligar; uma conversa nova pergunta; fechar um lado fecha o outro", async () => {
+    const fu = await company(91, 1);
+    const ana_ = toPublic(ana);
+    const fuTasks = () => db.select().from(tasks).where(and(eq(tasks.companyId, fu), eq(tasks.origin, "followup_call")));
+    const fuEntries = () => db.select().from(campaignEntries).where(and(eq(campaignEntries.companyId, fu), eq(campaignEntries.lastOutcome, "followup_call"), eq(campaignEntries.status, "pending")));
+    const talk = async (extra: { entryId?: string | null; taskId?: string } = {}) => {
+      const c = extra.taskId ? { id: (await callFromTask(db, ana_, extra.taskId)).callId } : await startCall(db, ana_, { companyId: fu, source: "current", entryId: extra.entryId ?? null });
+      await endCall(db, ana_, c.id);
+      return saveResult(db, ana_, c.id, { outcomeId: "decisor_absent" });
+    };
+    const at = new Date(Date.now() + 2 * 86400_000);
+    await queueFollowUp(db, fu, ana.id, at);
+    let t = (await fuTasks()).filter((x) => x.status === "open");
+    expect(t).toHaveLength(1);
+    expect(t[0]).toMatchObject({ type: "Follow-up chamada", assignedTo: ana.id });
+    expect(await fuEntries()).toHaveLength(1);
+    // Conversa nova antes da hora: o follow-up fica nos dois lados e o resultado pergunta por ele.
+    const r = await talk();
+    expect(r.openTasks.map((x) => x.id)).toContain(t[0]!.id);
+    expect(await fuEntries()).toHaveLength(1);
+    // Cancelado na pergunta (Agenda): sai também do Ligar.
+    await closeTask(db, ana_, t[0]!.id, "cancelled", "Cliente já respondeu");
+    expect(await fuEntries()).toHaveLength(0);
+    // Novo follow-up: reagendar na Agenda muda a hora no Ligar; ligar pela tarefa fecha a tarefa sem perguntar.
+    await queueFollowUp(db, fu, ana.id, at);
+    t = (await fuTasks()).filter((x) => x.status === "open");
+    const later = new Date(Date.now() + 3 * 86400_000);
+    await rescheduleTask(db, ana_, t[0]!.id, later.toISOString(), "Cliente pediu mais tarde");
+    expect((await fuEntries())[0]!.nextAt!.getTime()).toBe(later.getTime());
+    const r2 = await talk({ taskId: t[0]!.id });
+    expect(r2.openTasks.map((x) => x.id)).not.toContain(t[0]!.id);
+    expect((await fuTasks()).filter((x) => x.status === "open")).toHaveLength(0);
+    // Pelo Ligar à hora marcada: a tarefa da Agenda fecha-se sozinha.
+    await queueFollowUp(db, fu, ana.id, new Date(Date.now() + 60_000));
+    const e = (await fuEntries())[0]!;
+    await talk({ entryId: e.id });
+    expect((await fuTasks()).filter((x) => x.status === "open")).toHaveLength(0);
+    await db.update(campaignEntries).set({ status: "removed" }).where(and(eq(campaignEntries.companyId, fu), eq(campaignEntries.status, "pending")));
   });
 
   it("Empresa partilhada por duas campanhas: nunca vai a duas pessoas ao mesmo tempo; atendida, sai da outra campanha", async () => {
