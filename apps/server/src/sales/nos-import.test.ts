@@ -6,6 +6,7 @@ import { createDb } from "../db/client.js";
 import { companies, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createOpportunity, winOpportunity } from "../opportunities/service.js";
+import { processRecord } from "./nos-process-records.js";
 import { changeLineState, listBackofficeFeedback, registerSale } from "./service.js";
 import { importNosProcesses } from "./nos-import.js";
 
@@ -47,6 +48,8 @@ describe.skipIf(!url)("Importação de processos NOS", () => {
   afterAll(async () => {
     await db.delete(companies).where(inArray(companies.id, ids));
     await db.execute(sql`delete from audit_log where user_id in ${[ana.id, adm.id]}`);
+    await db.execute(sql`delete from nos_process_history where user_id in ${[ana.id, adm.id]}`);
+    await db.execute(sql`delete from nos_process_records where updated_by in ${[ana.id, adm.id]}`);
     await db.delete(users).where(inArray(users.id, [ana.id, adm.id]));
     await pool.end();
   });
@@ -126,6 +129,21 @@ describe.skipIf(!url)("Importação de processos NOS", () => {
     ], H7), true);
     const ls = (await db.execute(sql`select l.state from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id where c.nif = ${a} order by l.nos_site`)).rows as { state: string }[];
     expect(ls.map((x) => x.state)).toEqual(["activating", "active"]);
+    // Ficha do processo: o que o último ficheiro trouxe e o histórico das mudanças; o comercial vê a sua.
+    const f = await processRecord(db, toPublic(ana), P);
+    expect(f.fields).toContainEqual(["Estado Processo", "Em Curso"]);
+    expect(f.fields).toContainEqual(["Negócios", "1 de 2"]);
+    expect(f.deals.map((x) => [x.tariff, x.state])).toEqual([["3PRO", "Em Curso"], ["4PRO", "Concluido"]]);
+    expect(f.lines).toHaveLength(2);
+    expect(f.history).toHaveLength(2);
+    expect(f.history[0]!.changes).toContain("Estado Processo: Concluído → Em Curso");
+    expect(f.history[1]!.changes).toEqual(["Processo importado pela primeira vez."]);
+    // Importar o mesmo ficheiro outra vez não cria histórico.
+    await importNosProcesses(db, toPublic(adm), await xlsx([
+      [a, P, "Em Curso", "Novo NIF", null, "3PRO", "1 de 2", "Em Curso"],
+      [a, P, "Em Curso", "Novo NIF", "04/12/2026 17:21", "4PRO", "1 de 2", "Concluido"],
+    ], H7), true);
+    expect((await processRecord(db, toPublic(adm), P)).history).toHaveLength(2);
   });
 
   it("pré-visualiza sem mexer; grava; Pendente abre pendência que fecha quando conclui; Cancelado não cancela", async () => {

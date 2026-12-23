@@ -807,3 +807,25 @@ export const ticketEvents = pgTable("ticket_events", {
   kind: text("kind").notNull(),
   text: text("text").notNull(),
 }, (t) => [index("ticket_events_ticket_idx").on(t.ticketId)]);
+
+/**
+ * 23/12/2026 (Leonardo): ficha do processo NOS, como no portal — o que o último ficheiro importado trouxe
+ * (dados do processo e um negócio por linha). Só leitura: muda apenas com uma importação nova.
+ */
+export const nosProcessRecords = pgTable("nos_process_records", {
+  process: text("process").primaryKey(),
+  nif: text("nif"),
+  fields: jsonb("fields").notNull(),
+  deals: jsonb("deals").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedBy: uuid("updated_by").references(() => users.id),
+}, (t) => [index("nos_process_records_nif_idx").on(t.nif)]);
+
+/** Histórico da ficha: uma entrada por importação que mudou alguma coisa no processo. */
+export const nosProcessHistory = pgTable("nos_process_history", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  process: text("process").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  userId: uuid("user_id").references(() => users.id),
+  changes: jsonb("changes").notNull(),
+}, (t) => [index("nos_process_history_process_idx").on(t.process, t.at)]);

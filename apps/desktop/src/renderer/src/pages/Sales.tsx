@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { cycleForDate, servicesText } from "@basecom/shared";
-import { api, type BackofficeFeedback, type LineState, type NosImport, type Pendency, type SaleCatalog, type SaleLineRow, type ToRegister, type User } from "../api";
+import { api, type BackofficeFeedback, type LineState, type NosImport, type NosProcessSheet, type Pendency, type SaleCatalog, type SaleLineRow, type ToRegister, type User } from "../api";
 import { btn, btnDark, btnLink, c, card, Chip, ErrorText, Field, fmtDate, fmtEur, input, Kpi, nameCase, PageHeader, segItem, segWrap, td, th } from "../ui";
 import { Modal } from "./Wallet";
 import { ServicesPicker, servicesFrom, servicesToNumbers, type ServicesDraft } from "./ClientWork";
@@ -183,6 +183,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
   const [err, setErr] = useState("");
   const [register, setRegister] = useState<ToRegister | null>(null);
   const [svc, setSvc] = useState<SaleLineRow | null>(null);
+  const [proc, setProc] = useState<string | null>(null);
   const [change, setChange] = useState<{ lines: SaleLineRow[]; to: LineState } | null>(null);
   const [pend, setPend] = useState<SaleLineRow[] | null>(null);
   // 16 dez (Leonardo): uma venda com vários tipos (ex.: FID + XSell) aparece numa só linha; separa-se só a pedido.
@@ -283,7 +284,8 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
               const cycles = [...new Map(ls.filter((x) => x.cycle).map((x) => [`${x.cycle}${x.activatedOn}`, x])).values()];
               return (
               <tr key={key}>
-                <td style={{ ...td, minWidth: 190 }}><button style={{ ...btnLink, color: c.ink, fontWeight: 700, textAlign: "left" }} onClick={() => onOpenCompany(l.companyId)}>{nameCase(l.company)}</button><div style={{ fontSize: 12, color: c.muted }}>{l.nif}{l.nosOp ? ` · OP ${l.nosOp}` : ""}</div></td>
+                <td style={{ ...td, minWidth: 190 }}><button style={{ ...btnLink, color: c.ink, fontWeight: 700, textAlign: "left" }} onClick={() => onOpenCompany(l.companyId)}>{nameCase(l.company)}</button><div style={{ fontSize: 12, color: c.muted }}>{l.nif}{l.nosOp ? ` · OP ${l.nosOp}` : ""}</div>
+                  {[...new Set(ls.map((x) => x.nosProcess).filter(Boolean))].map((pr) => <button key={pr} style={{ ...btnLink, fontSize: 12, padding: 0 }} title="Abrir a ficha do processo" onClick={() => setProc(pr!)}>Processo {pr}</button>)}</td>
                 <td style={{ ...td, minWidth: 170 }}>{lineLabel(l)}<div style={{ fontSize: 12, color: c.muted }}>{l.contractMonths} meses{ls.map((x) => (x.previousMonthly ? ` · ${joined ? `${x.kind} ` : ""}antes ${fmtEur(x.previousMonthly)}` : "")).join("")}{ls.map((x) => (x.monthsLeft != null ? ` · faltavam ${x.monthsLeft} meses` : "")).join("")}{many && !joined ? ((l.nosSites ?? 0) > 1 ? ` · morada ${l.nosSite}/${l.nosSites}` : " · linha separada") : ""}</div>
                   {joined && sites.map((st, i) => <div key={i} style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 6 }} title="Moradas concluídas na NOS">
                     <span style={{ width: 70, height: 6, borderRadius: 3, background: c.selected, overflow: "hidden" }}><span style={{ display: "block", height: 6, width: `${(st.done / st.n) * 100}%`, background: c.ok }} /></span>
@@ -302,6 +304,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
         </table>}
       </section>
       {register && <SaleServicesDialog target={{ kind: "opp", opp: register }} onClose={() => setRegister(null)} onDone={() => { setRegister(null); load(); }} />}
+      {proc && <NosProcessDialog process={proc} onClose={() => setProc(null)} />}
       {svc && <SaleServicesDialog target={{ kind: "sale", line: svc }} onClose={() => setSvc(null)} onDone={() => { setSvc(null); load(); }} />}
       {del && <DeleteLineDialog line={del} onClose={() => setDel(null)} onDone={() => { setDel(null); load(); }} />}
       {change && cat && <StateDialog lines={change.lines} to={change.to} cat={cat} onClose={() => setChange(null)} onDone={() => { setChange(null); load(); }} />}
@@ -511,5 +514,53 @@ export function CompanySales({ companyId }: { companyId: string }) {
       )}
       {register && <SaleServicesDialog target={{ kind: "opp", opp: register }} onClose={() => setRegister(null)} onDone={() => { setRegister(null); load(); }} />}
     </div>
+  );
+}
+
+const DEAL_TONE = (s: string): "neutral" | "ok" | "warn" | "bad" => { const t = s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(); return t.startsWith("conclu") ? "ok" : t.startsWith("pend") ? "warn" : t.startsWith("cancel") || t.startsWith("anul") ? "bad" : "neutral"; };
+
+/** 23/12/2026 (Leonardo): ficha do processo NOS — o que o último ficheiro trouxe, os negócios, as linhas do CRM e o histórico. Só leitura. */
+export function NosProcessDialog({ process, onClose }: { process: string; onClose: () => void }) {
+  const [d, setD] = useState<NosProcessSheet | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => { api.nosProcess(process).then(setD).catch((e) => setErr(e.message)); }, [process]);
+  const f = new Map(d?.fields ?? []);
+  const done = d ? d.deals.filter((x) => DEAL_TONE(x.state) === "ok").length : 0;
+  const head = (k: string) => f.get(k) ?? "";
+  const main = ["Nº Processo", "Processo", "NIF Cliente", "Nome Cliente", "Estado Processo", "Negócios", "Tipo Movimento", "Comercial", "Data Criação Processo"];
+  return (
+    <Modal title={`Processo ${process}`} onClose={onClose} width={860}>
+      <ErrorText>{err}</ErrorText>
+      {!d && !err && <span style={{ color: c.muted }}>A carregar…</span>}
+      {d && <>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", marginTop: -8 }}>
+          {head("Estado Processo") && <Chip tone={DEAL_TONE(head("Estado Processo"))}>{head("Estado Processo")}</Chip>}
+          {d.deals.length > 0 && <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
+            <span style={{ width: 90, height: 6, borderRadius: 3, background: c.selected, overflow: "hidden" }}><span style={{ display: "block", height: 6, width: `${(done / d.deals.length) * 100}%`, background: c.ok }} /></span>
+            <b style={{ fontSize: 13 }}>{head("Negócios") || `${done}/${d.deals.length}`}</b><span style={{ fontSize: 13, color: c.muted }}>negócios concluídos</span></span>}
+          {d.updatedAt && <span style={{ fontSize: 12.5, color: c.muted, marginLeft: "auto" }}>Atualizado pela importação de {new Date(d.updatedAt).toLocaleString("pt-PT", { timeZone: "Europe/Lisbon", dateStyle: "short", timeStyle: "short" })}</span>}
+        </div>
+        {!d.fields.length && <span style={{ color: c.muted, fontSize: 13.5 }}>Ainda não há dados deste processo: aparecem na próxima importação dos processos da NOS.</span>}
+        {d.fields.length > 0 && <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "12px 18px" }}>
+          {[...main.filter((k) => f.has(k)), ...d.fields.map(([k]) => k).filter((k) => !main.includes(k))].map((k) => (
+            <div key={k} style={{ minWidth: 0 }}><div style={{ fontSize: 12, color: c.muted }}>{k}</div><div style={{ fontSize: 14, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{f.get(k)}</div></div>))}
+        </div>}
+        {d.deals.length > 0 && <div><h3 style={{ margin: "4px 0 8px", fontSize: 15 }}>Negócios</h3>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+            <thead><tr><th style={th}>#</th><th style={th}>Tarifário</th><th style={th}>Estado</th><th style={th}>Concluído em</th><th style={th}>Instalação</th><th style={th}>Subestado</th><th style={th}>Observações</th></tr></thead>
+            <tbody>{d.deals.map((x, i) => <tr key={i}><td style={td}>{i + 1}</td><td style={td}>{x.tariff || "—"}</td><td style={td}>{x.state ? <Chip tone={DEAL_TONE(x.state)}>{x.state}</Chip> : "—"}</td><td style={td}>{x.concludedAt || "—"}</td><td style={td}>{x.installedOn || "—"}</td><td style={td}>{x.substate || "—"}</td><td style={{ ...td, whiteSpace: "pre-wrap" }}>{x.notes || "—"}</td></tr>)}</tbody>
+          </table></div>}
+        {d.lines.length > 0 && <div><h3 style={{ margin: "4px 0 8px", fontSize: 15 }}>No CRM</h3>
+          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13.5 }}>
+            <thead><tr><th style={th}>Linha</th><th style={th}>Tipo</th><th style={{ ...th, textAlign: "right" }}>€/mês</th><th style={th}>Estado e ciclo</th><th style={th}>Comercial</th></tr></thead>
+            <tbody>{d.lines.map((l) => <tr key={l.id}><td style={td}>{l.productName}{(l.nosSites ?? 0) > 1 ? ` · morada ${l.nosSite}/${l.nosSites}` : ""}{l.nosOp ? <div style={{ fontSize: 12, color: c.muted }}>OP {l.nosOp}</div> : null}</td><td style={td}>{l.kind}</td><td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{fmtEur(l.monthly)}</td><td style={td}><Chip tone={STATE_TONE[l.state]}>{l.stateLabel}</Chip>{l.cycle && <div style={{ fontSize: 12, color: c.muted }}>{l.cycle}{l.activatedOn ? ` · ${fmtDate(l.activatedOn)}` : ""}</div>}</td><td style={td}>{l.owner}</td></tr>)}</tbody>
+          </table></div>}
+        {d.history.length > 0 && <div><h3 style={{ margin: "4px 0 8px", fontSize: 15 }}>Histórico das importações</h3>
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>{d.history.map((h, i) => <div key={i} style={{ borderLeft: `3px solid ${c.selected}`, paddingLeft: 10 }}>
+            <div style={{ fontSize: 12.5, color: c.muted }}>{new Date(h.at).toLocaleString("pt-PT", { timeZone: "Europe/Lisbon", dateStyle: "short", timeStyle: "short" })}{h.user ? ` · ${h.user}` : ""}</div>
+            {h.changes.map((t, j) => <div key={j} style={{ fontSize: 13.5 }}>{t}</div>)}</div>)}</div></div>}
+      </>}
+      <div style={{ display: "flex", justifyContent: "flex-end" }}><button style={btn} onClick={onClose}>Fechar</button></div>
+    </Modal>
   );
 }

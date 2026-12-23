@@ -270,3 +270,46 @@ export function nosInstallSlot(text: string, today: string): { date: string; fro
   }
   return best;
 }
+
+/** Colunas que são de cada negócio (o resto do ficheiro é do processo). */
+const DEAL_COLUMNS: Record<string, keyof NosDealRecord> = {
+  "Tarifário": "tariff", "Estado Negócio": "state", "Concluído em": "concludedAt", "Data Instalação": "installedOn",
+  "Subestado": "substate", "Subestado Negócio": "substate", "Observações": "notes", "Observações (negócio)": "notes",
+};
+
+export interface NosDealRecord { tariff: string; state: string; concludedAt: string; installedOn: string; substate: string; notes: string }
+export interface NosProcessRecord { process: string; fields: [string, string][]; deals: NosDealRecord[] }
+
+/** Texto de uma célula para a ficha: datas em dd/mm/aaaa (com a hora, se tiver). */
+export function nosCellText(v: unknown): string {
+  if (v instanceof Date && !Number.isNaN(v.getTime())) {
+    const iso = v.toISOString();
+    const d = `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+    return iso.slice(11, 16) === "00:00" ? d : `${d} ${iso.slice(11, 16)}`;
+  }
+  return text(v);
+}
+
+/**
+ * 23/12/2026 (Leonardo): a ficha do processo no CRM, como no portal — o que o ficheiro traz, tal e qual:
+ * os dados do processo (primeira linha) e um negócio por linha (tarifário, estado, conclusão, instalação, subestado, observações).
+ */
+export function nosProcessRecords(headers: string[], rows: unknown[][]): NosProcessRecord[] {
+  const pIdx = headers.findIndex((h) => ["Nº Processo", "Processo"].some((x) => norm(x) === norm(h)));
+  if (pIdx < 0) return [];
+  const dealCol = headers.map((h) => Object.entries(DEAL_COLUMNS).find(([k]) => norm(k) === norm(h))?.[1] ?? null);
+  const out = new Map<string, NosProcessRecord>();
+  for (const r of rows) {
+    const process = text(r[pIdx]);
+    if (!process) continue;
+    let rec = out.get(process);
+    if (!rec) {
+      rec = { process, fields: headers.map((h, i) => [h, dealCol[i] ? "" : nosCellText(r[i])] as [string, string]).filter(([h, v], i) => !dealCol[i] && h.trim() && v !== ""), deals: [] };
+      out.set(process, rec);
+    }
+    const d: NosDealRecord = { tariff: "", state: "", concludedAt: "", installedOn: "", substate: "", notes: "" };
+    headers.forEach((_, i) => { const k = dealCol[i]; if (k) { const v = nosCellText(r[i]); if (v) d[k] = d[k] ? `${d[k]} · ${v}` : v; } });
+    if (Object.values(d).some(Boolean)) rec.deals.push(d);
+  }
+  return [...out.values()];
+}

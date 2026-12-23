@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nosDate, nosSiteProcess, parseNosProcesses, planNosProcess, splitEqually, type NosProcess, type PlanLine } from "./nos-processes.js";
+import { nosDate, nosProcessRecords, nosSiteProcess, parseNosProcesses, planNosProcess, splitEqually, type NosProcess, type PlanLine } from "./nos-processes.js";
 
 // Dados inventados, com as mesmas colunas do export da NOS.
 const H = ["NIF Cliente", "Nome Cliente", "Comercial", "Estado Processo", "Tipo Movimento", "Nº Processo", "Tarifário", "Subestado", "Concluído em", "Observações"];
@@ -149,5 +149,18 @@ describe("agendamento da instalação no comentário da NOS (15/12/2026)", async
   it("janeiro visto em dezembro é do ano seguinte; sem janela não conta", () => {
     expect(nosInstallSlot("instalação 05/01 14h-18h", "2026-12-15")).toEqual({ date: "2027-01-05", from: "14:00", to: "18:00" });
     expect(nosInstallSlot("documento de 20/12", "2026-12-15")).toBeNull();
+  });
+
+  it("23/12/2026: ficha do processo — dados do processo e um negócio por linha, como vêm no ficheiro", () => {
+    const H = ["Nº Processo", "NIF Cliente", "Estado Processo", "Negócios", "Tarifário", "Estado Negócio", "Concluído em", "Data Instalação", "Observações"];
+    const [r] = nosProcessRecords(H, [
+      ["P1", "500000000", "Em Curso", "1 de 2", "3PRO", "Em Curso", null, new Date("2026-12-26T00:00:00Z"), "Rua A"],
+      ["P1", "500000000", "Em Curso", "1 de 2", "4PRO", "Concluido", new Date("2026-12-22T17:21:00Z"), null, "Rua B"],
+    ]);
+    expect(r!.fields).toEqual([["Nº Processo", "P1"], ["NIF Cliente", "500000000"], ["Estado Processo", "Em Curso"], ["Negócios", "1 de 2"]]);
+    expect(r!.deals).toEqual([
+      { tariff: "3PRO", state: "Em Curso", concludedAt: "", installedOn: "26/12/2026", substate: "", notes: "Rua A" },
+      { tariff: "4PRO", state: "Concluido", concludedAt: "22/12/2026 17:21", installedOn: "", substate: "", notes: "Rua B" },
+    ]);
   });
 });

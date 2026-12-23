@@ -5,6 +5,7 @@ import { auditLog, backofficeFeedback, companies, pendencies, tasks, saleLineEve
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
 import { readWorkbook } from "../imports/excel.js";
+import { saveProcessRecords } from "./nos-process-records.js";
 
 /** Resultado por processo, para o ecrã de importação (pré-visualização e gravação). */
 export interface NosProcessReport {
@@ -193,8 +194,11 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
     });
   }
 
+  // 23/12/2026: a ficha de cada processo (o que o ficheiro trouxe), com histórico das mudanças.
+  const records = apply ? await saveProcessRecords(db, user.id, sheet.headers, sheet.rows, (pr) => processes.find((x) => x.process === pr)?.nif ?? null) : 0;
   const summary = {
     processes: processes.length,
+    records,
     linked: reports.filter((r) => r.status === "linked").length,
     ignored: reports.filter((r) => r.status === "ignored").length,
     unknown: reports.filter((r) => r.status === "unknown").length,
