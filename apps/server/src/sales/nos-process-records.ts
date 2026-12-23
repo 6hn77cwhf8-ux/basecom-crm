@@ -1,9 +1,10 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { LINE_STATE_LABEL, nosProcessRecords as recordsOf, type LineState, type NosDealRecord } from "@basecom/shared";
+import { LINE_STATE_LABEL, nosStateOf, nosProcessRecords as recordsOf, type LineState, type NosDealRecord } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { nosProcessHistory, nosProcessRecords, saleLines, sales, users } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
-import { canSee } from "../teams/service.js";
+import { canSee, visibleUserIds } from "../teams/service.js";
+import { getSetting } from "../settings.js";
 
 type Fields = [string, string][];
 const dealName = (d: NosDealRecord, i: number) => `Negócio ${i + 1}${d.tariff ? ` (${d.tariff})` : ""}`;
@@ -68,4 +69,38 @@ export async function processRecord(db: Db, user: PublicUser, process: string) {
     lines: lines.map((l) => ({ ...l, stateLabel: LINE_STATE_LABEL[l.state as LineState] })),
     history: history.map((h) => ({ at: h.at, user: h.user, changes: h.changes as string[] })),
   };
+}
+
+/**
+ * 23/12/2026 (Leonardo): lista dos processos, como no portal. O Administrador vê todos (também os que não têm venda
+ * no CRM); os outros só os ligados a vendas que já veem.
+ */
+export async function listProcessRecords(db: Db, user: PublicUser, f: { q?: string; state?: string; crm?: "with" | "without" } = {}) {
+  const recs = await db.select().from(nosProcessRecords).orderBy(desc(nosProcessRecords.updatedAt)).limit(5000);
+  const links = recs.length ? await db.select({ process: saleLines.nosProcess, state: saleLines.state, ownerId: sales.ownerId, owner: users.name, companyId: sales.companyId })
+    .from(saleLines).innerJoin(sales, eq(sales.id, saleLines.saleId)).innerJoin(users, eq(users.id, sales.ownerId))
+    .where(inArray(saleLines.nosProcess, recs.map((r) => r.process))) : [];
+  const vis = await visibleUserIds(db, user);
+  const rules = await getSetting(db, "nosProcessRules");
+  const q = (f.q ?? "").trim().toLowerCase();
+  const rows = recs.map((r) => {
+    const fields = new Map(r.fields as Fields);
+    const get = (...ks: string[]) => ks.map((k) => fields.get(k)).find(Boolean) ?? "";
+    const deals = r.deals as NosDealRecord[];
+    const ls = links.filter((l) => l.process === r.process);
+    const stateText = get("Estado Processo", "Estado");
+    return {
+      process: r.process, nif: r.nif ?? get("NIF Cliente", "NIF"), name: get("Nome Cliente", "Cliente"), partnerOwner: get("Comercial"),
+      kindText: get("Tipo Movimento"), createdText: get("Data Criação Processo", "Data Criação"), stateText, state: stateText ? nosStateOf(stateText, rules) : null,
+      deals: deals.length, dealsDone: deals.filter((d) => nosStateOf(d.state, rules) === "concluded").length, counter: get("Negócios"),
+      nextInstall: deals.map((d) => d.installedOn).filter(Boolean).sort()[0] ?? "",
+      updatedAt: r.updatedAt, crmLines: ls.length, crmOwners: [...new Set(ls.map((l) => l.owner))], companyId: ls[0]?.companyId ?? null,
+      crmStates: [...new Set(ls.map((l) => LINE_STATE_LABEL[l.state as LineState]))],
+      visible: vis === null || ls.some((l) => vis.includes(l.ownerId)),
+    };
+  }).filter((r) => r.visible
+    && (!f.state || r.state === f.state)
+    && (!f.crm || (f.crm === "with" ? r.crmLines > 0 : r.crmLines === 0))
+    && (!q || `${r.process} ${r.nif} ${r.name} ${r.partnerOwner} ${r.crmOwners.join(" ")}`.toLowerCase().includes(q)));
+  return { processes: rows.map(({ visible: _v, ...r }) => r) };
 }

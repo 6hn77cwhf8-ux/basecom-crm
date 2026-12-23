@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
 import { opportunities } from "../db/schema.js";
 import { AuthError } from "../auth/service.js";
 import { canSee } from "../teams/service.js";
-import { processRecord } from "../sales/nos-process-records.js";
+import { listProcessRecords, processRecord } from "../sales/nos-process-records.js";
 import { changeLineState, deleteSaleLine, lineHistory, listBackofficeFeedback, listPendencies, listSaleLines, openPendency, registerFromWin, registerSale, resolvePendency, saleForOpportunity, setSaleServices } from "../sales/service.js";
 
 const money = z.number().min(0).max(100_000);
@@ -48,6 +48,10 @@ export async function salesRoutes(app: FastifyInstance, opts: { db: Db }) {
   app.get("/sales", any, async (req) => {
     const q = z.object({ state: z.enum(LINE_STATES).optional(), ownerId: z.string().uuid().optional(), q: z.string().max(80).optional(), companyId: z.string().uuid().optional() }).parse(req.query);
     return listSaleLines(db, req.user!, q);
+  });
+  app.get("/nos-processes", any, async (req) => {
+    const q = z.object({ q: z.string().max(80).optional(), state: z.enum(["concluded", "in_progress", "pending", "cancelled"]).optional(), crm: z.enum(["with", "without"]).optional() }).parse(req.query);
+    return listProcessRecords(db, req.user!, q);
   });
   app.get("/nos-processes/:process", any, async (req) => processRecord(db, req.user!, z.object({ process: z.string().trim().min(1).max(40) }).parse(req.params).process));
   app.get("/sale-lines/:id", any, async (req) => lineHistory(db, req.user!, id.parse(req.params).id));

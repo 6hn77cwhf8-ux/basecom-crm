@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { cycleForDate, servicesText } from "@basecom/shared";
-import { api, type BackofficeFeedback, type LineState, type NosImport, type NosProcessSheet, type Pendency, type SaleCatalog, type SaleLineRow, type ToRegister, type User } from "../api";
+import { api, type BackofficeFeedback, type LineState, type NosImport, type NosProcessSheet, type NosProcessRow, type Pendency, type SaleCatalog, type SaleLineRow, type ToRegister, type User } from "../api";
 import { btn, btnDark, btnLink, c, card, Chip, ErrorText, Field, fmtDate, fmtEur, input, Kpi, nameCase, PageHeader, segItem, segWrap, td, th } from "../ui";
 import { Modal } from "./Wallet";
 import { ServicesPicker, servicesFrom, servicesToNumbers, type ServicesDraft } from "./ClientWork";
@@ -192,7 +192,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
   const [nos, setNos] = useState(false);
   const [nosRun, setNosRun] = useState(false);
   const [claims, setClaims] = useState(false);
-  const [view, setView] = useState<"lines" | "feedback">("lines");
+  const [view, setView] = useState<"lines" | "feedback" | "processes">("lines");
   const load = () => api.sales().then(setData).catch((e) => setErr(e.message));
   useEffect(() => { load(); api.saleCatalog().then(setCat).catch(() => undefined); }, []);
   const cycle = cycleForDate(new Date()).label;
@@ -263,13 +263,14 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
           <div style={segWrap} role="tablist">
             <button role="tab" aria-selected={view === "lines"} style={segItem(view === "lines")} onClick={() => setView("lines")}>Linhas</button>
             <button role="tab" aria-selected={view === "feedback"} style={segItem(view === "feedback")} onClick={() => setView("feedback")}>Feedback do backoffice</button>
+            <button role="tab" aria-selected={view === "processes"} style={segItem(view === "processes")} onClick={() => setView("processes")}>Processos NOS</button>
           </div>
-          <input aria-label="Pesquisar vendas" style={{ ...input, flex: 1, minWidth: 220 }} placeholder="Pesquisar por NIF, empresa ou OP" value={q} onChange={(e) => setQ(e.target.value)} />
+          <input aria-label="Pesquisar vendas" style={{ ...input, flex: 1, minWidth: 220 }} placeholder={view === "processes" ? "Pesquisar por processo, NIF ou cliente" : "Pesquisar por NIF, empresa ou OP"} value={q} onChange={(e) => setQ(e.target.value)} />
           {view === "lines" && <div style={segWrap}>{FILTERS.map(([v, l]) => <button key={v} style={segItem(state === v)} onClick={() => setState(v)}>{l}</button>)}</div>}
           {view === "lines" && me.role !== "sales" && <select aria-label="Comercial" style={input} value={owner} onChange={(e) => setOwner(e.target.value)}><option value="">Todos os comerciais</option>{owners.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
           {view === "lines" && <span style={{ fontSize: 13, color: c.muted }}>{rowsShown.length} vendas</span>}
         </div>
-        {view === "feedback" ? <BackofficeFeedbackList scope="sales" q={q} onOpenCompany={onOpenCompany} /> : <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+        {view === "processes" ? <NosProcessList q={q} isAdmin={isAdmin} onOpen={setProc} onOpenCompany={onOpenCompany} /> : view === "feedback" ? <BackofficeFeedbackList scope="sales" q={q} onOpenCompany={onOpenCompany} /> : <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
           <thead><tr><th style={th}>Empresa</th><th style={th}>Linha</th><th style={th}>Tipo</th><th style={{ ...th, textAlign: "right" }}>€/mês</th><th style={{ ...th, textAlign: "right" }}>Valor</th><th style={th}>Estado e ciclo</th><th style={th}>Comercial</th><th style={th} /></tr></thead>
           <tbody>
             {rowsShown.map(({ key, lines: ls, joined, many }) => {
@@ -562,5 +563,45 @@ export function NosProcessDialog({ process, onClose }: { process: string; onClos
       </>}
       <div style={{ display: "flex", justifyContent: "flex-end" }}><button style={btn} onClick={onClose}>Fechar</button></div>
     </Modal>
+  );
+}
+
+const PROC_FILTERS: [string, string][] = [["", "Todos"], ["pending", "Pendentes"], ["in_progress", "Em curso"], ["concluded", "Concluídos"], ["cancelled", "Cancelados"]];
+const PROC_TONE: Record<string, "neutral" | "ok" | "warn" | "bad"> = { concluded: "ok", in_progress: "neutral", pending: "warn", cancelled: "bad" };
+
+/** 23/12/2026 (Leonardo): lista dos processos NOS, como no portal — estado, contador de negócios, instalação e ligação ao CRM. */
+function NosProcessList({ q, isAdmin, onOpen, onOpenCompany }: { q: string; isAdmin: boolean; onOpen: (p: string) => void; onOpenCompany: (id: string) => void }) {
+  const [state, setState] = useState("");
+  const [crm, setCrm] = useState("");
+  const [rows, setRows] = useState<NosProcessRow[] | null>(null);
+  const [err, setErr] = useState("");
+  useEffect(() => { const t = setTimeout(() => api.nosProcessList({ q, state, crm }).then((r) => setRows(r.processes)).catch((e) => setErr(e.message)), 250); return () => clearTimeout(t); }, [q, state, crm]);
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", padding: "0 18px" }}>
+        <div style={segWrap}>{PROC_FILTERS.map(([v, l]) => <button key={v} style={segItem(state === v)} onClick={() => setState(v)}>{l}</button>)}</div>
+        {isAdmin && <select aria-label="Venda no CRM" style={input} value={crm} onChange={(e) => setCrm(e.target.value)}><option value="">Com e sem venda no CRM</option><option value="with">Com venda no CRM</option><option value="without">Sem venda no CRM</option></select>}
+        <span style={{ fontSize: 13, color: c.muted }}>{rows ? `${rows.length} processos` : ""}</span>
+      </div>
+      <ErrorText>{err}</ErrorText>
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+        <thead><tr><th style={th}>Processo</th><th style={th}>Cliente</th><th style={th}>Tipo</th><th style={th}>Estado</th><th style={th}>Negócios</th><th style={th}>Instalação</th><th style={th}>No CRM</th><th style={th}>Comercial</th></tr></thead>
+        <tbody>
+          {(rows ?? []).map((r) => (
+            <tr key={r.process}>
+              <td style={td}><button style={{ ...btnLink, fontWeight: 700 }} onClick={() => onOpen(r.process)}>{r.process}</button>{r.createdText && <div style={{ fontSize: 12, color: c.muted }}>criado {r.createdText.slice(0, 10)}</div>}</td>
+              <td style={{ ...td, minWidth: 180 }}>{r.companyId ? <button style={{ ...btnLink, color: c.ink, fontWeight: 600, textAlign: "left" }} onClick={() => onOpenCompany(r.companyId!)}>{nameCase(r.name || r.nif)}</button> : nameCase(r.name || r.nif)}<div style={{ fontSize: 12, color: c.muted }}>{r.nif}</div></td>
+              <td style={td}>{r.kindText || "—"}</td>
+              <td style={td}>{r.stateText ? <Chip tone={r.state ? PROC_TONE[r.state] : "neutral"}>{r.stateText}</Chip> : "—"}</td>
+              <td style={td}>{r.deals > 0 ? <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span style={{ width: 54, height: 6, borderRadius: 3, background: c.selected, overflow: "hidden" }}><span style={{ display: "block", height: 6, width: `${(r.dealsDone / r.deals) * 100}%`, background: c.ok }} /></span><b style={{ fontSize: 12.5 }}>{r.dealsDone}/{r.deals}</b></span> : "—"}</td>
+              <td style={{ ...td, whiteSpace: "nowrap" }}>{r.nextInstall || "—"}</td>
+              <td style={td}>{r.crmLines ? r.crmStates.join(", ") : <span style={{ color: c.warn, fontWeight: 600 }}>Sem venda</span>}</td>
+              <td style={{ ...td, whiteSpace: "nowrap" }}>{r.crmOwners.join(", ") || r.partnerOwner || "—"}</td>
+            </tr>))}
+          {rows && !rows.length && <tr><td style={{ ...td, color: c.muted, textAlign: "center", padding: 28 }} colSpan={8}>Sem processos. Aparecem depois de importar o ficheiro dos processos da NOS.</td></tr>}
+          {!rows && !err && <tr><td style={{ ...td, color: c.muted, textAlign: "center", padding: 28 }} colSpan={8}>A carregar…</td></tr>}
+        </tbody>
+      </table>
+    </div>
   );
 }

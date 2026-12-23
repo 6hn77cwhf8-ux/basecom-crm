@@ -6,7 +6,7 @@ import { createDb } from "../db/client.js";
 import { companies, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createOpportunity, winOpportunity } from "../opportunities/service.js";
-import { processRecord } from "./nos-process-records.js";
+import { listProcessRecords, processRecord } from "./nos-process-records.js";
 import { changeLineState, listBackofficeFeedback, registerSale } from "./service.js";
 import { importNosProcesses } from "./nos-import.js";
 
@@ -144,6 +144,13 @@ describe.skipIf(!url)("Importação de processos NOS", () => {
       [a, P, "Em Curso", "Novo NIF", "04/12/2026 17:21", "4PRO", "1 de 2", "Concluido"],
     ], H7), true);
     expect((await processRecord(db, toPublic(adm), P)).history).toHaveLength(2);
+    // Lista dos processos: o comercial vê o seu; um processo sem venda no CRM só o Administrador vê.
+    await importNosProcesses(db, toPublic(adm), await xlsx([[a, `${P}X`, "Pendente", "Novo NIF", null, "4PRO", "0 de 1", "Pendente"]], H7), true);
+    const mine = (await listProcessRecords(db, toPublic(ana), { q: P })).processes;
+    expect(mine.map((x) => x.process)).toEqual([P]);
+    expect(mine[0]).toMatchObject({ state: "in_progress", deals: 2, dealsDone: 1, counter: "1 de 2", crmLines: 2 });
+    expect((await listProcessRecords(db, toPublic(adm), { q: P, crm: "without" })).processes.map((x) => x.process)).toEqual([`${P}X`]);
+    expect((await listProcessRecords(db, toPublic(adm), { q: P, state: "pending" })).processes.map((x) => x.process)).toEqual([`${P}X`]);
   });
 
   it("pré-visualiza sem mexer; grava; Pendente abre pendência que fecha quando conclui; Cancelado não cancela", async () => {

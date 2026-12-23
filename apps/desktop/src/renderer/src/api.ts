@@ -15,6 +15,10 @@ export type SaleCatalog = {
 export type SaleLineDraft = { kind: "NN" | "FID" | "XSell" | "Upsell"; productId: string; option?: string | null; quantity: number; monthly: number; previousMonthly?: number | null; contractMonths: 24 | 36; monthsLeft?: number | null };
 export type LineState = "sold" | "activating" | "active" | "deactivated" | "cancelled" | "not_activated";
 /** 23/12/2026: ficha do processo NOS (só leitura), como no portal. */
+export type NosProcessRow = {
+  process: string; nif: string; name: string; partnerOwner: string; kindText: string; createdText: string; stateText: string; state: "concluded" | "in_progress" | "pending" | "cancelled" | null;
+  deals: number; dealsDone: number; counter: string; nextInstall: string; updatedAt: string; crmLines: number; crmOwners: string[]; crmStates: string[]; companyId: string | null;
+};
 export type NosProcessSheet = {
   process: string; fields: [string, string][]; updatedAt: string | null;
   deals: { tariff: string; state: string; concludedAt: string; installedOn: string; substate: string; notes: string }[];
@@ -406,6 +410,7 @@ export const api = {
   saleOf: (opportunityId: string) => call<{ sale: { id: string; lines: (Omit<SaleLineDraft, "monthly" | "previousMonthly"> & { monthly: string; previousMonthly: string | null; state: LineState })[] } | null }>(`/opportunities/${opportunityId}/sale`).then((r) => r.sale),
   backofficeFeedback: (q: { scope?: "sales" | "pendencies"; lineId?: string; companyId?: string } = {}) => call<{ feedback: BackofficeFeedback[] }>(`/backoffice-feedback${qs(q)}`).then((r) => r.feedback),
   sales: (q: { state?: string; ownerId?: string; q?: string; companyId?: string } = {}) => call<{ lines: SaleLineRow[]; toRegister: ToRegister[] }>(`/sales${qs(q)}`),
+  nosProcessList: (f: { q?: string; state?: string; crm?: string }) => call<{ processes: NosProcessRow[] }>(`/nos-processes?${new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][])}`),
   nosProcess: (process: string) => call<NosProcessSheet>(`/nos-processes/${encodeURIComponent(process)}`),
   lineHistory: (id: string) => call<{ events: { fromState: string | null; toState: string; reason: string | null; note: string | null; at: string; user: string | null }[]; pendencies: { id: string; typeLabel: string; status: string; openedOn: string; dueOn: string | null; resolution: string | null }[] }>(`/sale-lines/${id}`),
   /** 12 dez: só o Administrador; motivo obrigatório. */

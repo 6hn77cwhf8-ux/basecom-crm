@@ -313,3 +313,8 @@ export function nosProcessRecords(headers: string[], rows: unknown[][]): NosProc
   }
   return [...out.values()];
 }
+
+/** Estado de um texto do portal («Concluido», «Em Curso», …) pelas regras configuradas; null se não for conhecido. */
+export function nosStateOf(text: string, rules: NosProcessRules = DEFAULT_NOS_PROCESS_RULES): NosProcessState | null {
+  return Object.entries(rules.states).find(([k]) => norm(k) === norm(text))?.[1] ?? null;
+}
