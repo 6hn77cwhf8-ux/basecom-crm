@@ -152,6 +152,13 @@ export async function previewCampaign(db: Db, f: CampaignFilters, memberIds: str
   return r.rows[0] as { matching: number; total: number; clients: number; in_wallet: number; blocked: number; sold: number; cooldown: number; no_phone: number; other_wallet: number; other_campaign: number };
 }
 
+/** Erro de chave estrangeira por a campanha já não existir (código 23503 do PostgreSQL, ligado a campaign_entries.campaign_id). */
+export function campaignGone(e: unknown): boolean {
+  for (let x = e as { code?: string; constraint?: string; cause?: unknown } | undefined, i = 0; x && i < 5; x = x.cause as typeof x, i++)
+    if (x.code === "23503" && x.constraint === "campaign_entries_campaign_id_campaigns_id_fk") return true;
+  return false;
+}
+
 /** Acrescenta à campanha as empresas elegíveis que ainda não estão nela. */
 async function fillEntries(db: Db, campaignId: string, f: CampaignFilters, memberIds: string[], batchId?: string) {
   // Trazer de outras campanhas: as entradas por trabalhar (não reservadas a ninguém) saem das outras campanhas.
@@ -242,7 +249,12 @@ export async function refillActiveCampaigns(db: Db, batchId?: string) {
     if ((k.filters as { system?: string } | null)?.system) continue;
     const members = (await db.select({ id: campaignMembers.userId }).from(campaignMembers).where(eq(campaignMembers.campaignId, k.id))).map((m) => m.id);
     const f = filtersSchema.parse(k.filters);
-    added += await fillEntries(db, k.id, batchId ? f : { ...f, takeFromOtherCampaigns: false }, members, batchId);
+    try {
+      added += await fillEntries(db, k.id, batchId ? f : { ...f, takeFromOtherCampaigns: false }, members, batchId);
+    } catch (e) {
+      // 23/12/2026: a campanha foi apagada entretanto (entre a leitura e o preenchimento) — salta-se, as outras continuam.
+      if (!campaignGone(e)) throw e;
+    }
   }
   return added;
 }

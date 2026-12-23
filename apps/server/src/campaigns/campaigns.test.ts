@@ -4,7 +4,7 @@ import { createDb } from "../db/client.js";
 import { calls, campaignEntries, campaigns, companies, companyContacts, opportunities, saleLines, sales, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createCompany } from "../companies/create.js";
-import { createCampaign, createMyCampaign, listCampaigns, previewCampaign, previewMyCampaign, refillActiveCampaigns, refreshCampaign, repeatMyCampaign, updateCampaign, updateMyCampaign } from "./service.js";
+import { campaignGone, createCampaign, createMyCampaign, listCampaigns, previewCampaign, previewMyCampaign, refillActiveCampaigns, refreshCampaign, repeatMyCampaign, updateCampaign, updateMyCampaign } from "./service.js";
 
 const url = process.env.DATABASE_URL;
 
@@ -218,5 +218,10 @@ describe.skipIf(!url)("campanhas: que empresas entram", () => {
     await updateMyCampaign(db, toPublic(ana), mine.id, { status: "ended" });
     const end = await db.select().from(campaignEntries).where(eq(campaignEntries.campaignId, mine.id));
     expect(end.filter((x) => x.status === "pending").length).toBe(0);
+  });
+  it("23/12/2026: uma campanha apagada a meio do acerto automático é saltada, sem erro", async () => {
+    const err = await db.execute(sql`insert into campaign_entries (campaign_id, company_id) values (gen_random_uuid(), gen_random_uuid())`).catch((e: unknown) => e);
+    expect(campaignGone(err)).toBe(true);
+    expect(campaignGone(new Error("outro erro"))).toBe(false);
   });
 });
