@@ -1,5 +1,5 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { addWorkingDays, cleanServices, cycleForDate, servicesText, isIncompleteFid, LINE_STATE_LABEL, lineTransitionError, lineValue, lisbonDay, pendencyDueDate, saleLineError, type LineState, type SaleLineInput } from "@basecom/shared";
+import { addWorkingDays, cleanServices, cycleForDate, cycleIndexOf, servicesText, isIncompleteFid, LINE_STATE_LABEL, lineTransitionError, lineValue, lisbonDay, pendencyDueDate, saleLineError, type LineState, type SaleLineInput } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { auditLog, commissionSnapshots, companies, companyNotes, notifications, opportunities, pendencies, saleLineEvents, saleLines, sales, walletChanges } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
@@ -112,7 +112,8 @@ export async function listSaleLines(db: Db, user: PublicUser, f: ListFilter = {}
   const owners = f.ownerId ? [f.ownerId] : visible;
   const q = f.q?.trim();
   const r = await db.execute(sql`select l.id, l.kind, l.product_name as "productName", l.option, l.quantity, l.monthly, l.previous_monthly as "previousMonthly",
-      l.contract_months as "contractMonths", l.months_left as "monthsLeft", l.value, l.state, l.state_reason as "stateReason", l.activated_on as "activatedOn", l.cycle,
+      l.contract_months as "contractMonths", l.months_left as "monthsLeft", l.value, l.state, l.state_reason as "stateReason", l.activated_on as "activatedOn", l.cycle, l.commission_cycle as "commissionCycle",
+      exists (select 1 from nos_run_lines rl join nos_run_imports ri on ri.id = rl.import_id where rl.sale_line_id = l.id and ri.status = 'committed') as "fromRun",
       l.submitted_at as "submittedAt", l.created_at as "createdAt", l.nos_process as "nosProcess", l.nos_site as "nosSite", l.nos_sites as "nosSites", s.id as "saleId", s.wallet_kind as "walletKind", s.nos_op as "nosOp", s.owner_id as "ownerId", s.services, l.product_id as "productId", u.name as owner,
       c.id as "companyId", c.name as company, c.nif,
       (select count(*)::int from pendencies p where p.line_id = l.id and p.status = 'open') as "openPendencies"
@@ -167,15 +168,18 @@ export async function changeLineState(db: Db, user: PublicUser, lineId: string, 
   const now = new Date();
   const undo = from === "active" && to === "activating";
   // Desfazer uma ativação: não se mexe num ciclo já apurado (congelado) — aí entra como chargeback.
-  if (undo && line.cycle && (await db.select({ c: commissionSnapshots.cycle }).from(commissionSnapshots).where(eq(commissionSnapshots.cycle, line.cycle))).length)
-    throw new AuthError(409, `O ciclo ${line.cycle} já está apurado nas comissões: não se pode desfazer esta ativação (use Chargeback).`);
+  // «Até ao RUN manda o CRM; depois do RUN manda o RUN»: uma linha com valor do RUN já não volta atrás (corrige-se com o RUN/CB).
+  if (undo && (await db.execute(sql`select 1 from nos_run_lines rl join nos_run_imports ri on ri.id = rl.import_id where rl.sale_line_id = ${lineId}::uuid and ri.status = 'committed' limit 1`)).rows.length)
+    throw new AuthError(409, "Esta linha já tem o valor do RUN da NOS: não se pode desfazer a ativação (anule o RUN ou use Chargeback).");
+  if (undo && (line.commissionCycle ?? line.cycle) && (await db.select({ c: commissionSnapshots.cycle }).from(commissionSnapshots).where(eq(commissionSnapshots.cycle, (line.commissionCycle ?? line.cycle)!))).length)
+    throw new AuthError(409, `O ciclo ${line.commissionCycle ?? line.cycle} já está apurado nas comissões: não se pode desfazer esta ativação (use Chargeback).`);
   if (to === "active" && input.activatedOn! > lisbonDay(now)) throw new AuthError(400, "A data de ativação não pode ser no futuro.");
   await db.transaction(async (tx) => {
     await tx.update(saleLines).set({
       state: to, updatedAt: now,
       ...(to === "activating" && !undo ? { submittedAt: now } : {}),
-      ...(undo ? { activatedOn: null, cycle: null } : {}),
-      ...(to === "active" ? { activatedOn: input.activatedOn!, cycle: cycleForDate(new Date(`${input.activatedOn}T12:00:00Z`)).label } : {}),
+      ...(undo ? { activatedOn: null, cycle: null, commissionCycle: null } : {}),
+      ...(to === "active" ? { activatedOn: input.activatedOn!, cycle: cycleForDate(new Date(`${input.activatedOn}T12:00:00Z`)).label, commissionCycle: null } : {}),
       ...(input.reason ? { stateReason: input.reason } : {}),
     }).where(eq(saleLines.id, lineId));
     await tx.insert(saleLineEvents).values({ lineId, fromState: from, toState: to, reason: input.reason ?? null, note: input.note?.trim() || null, userId: user.id });
@@ -364,4 +368,33 @@ export async function listBackofficeFeedback(db: Db, user: PublicUser, f: { scop
       case when b.kind = 'pendency_open' then 0 when b.kind = 'comment' and b.text not like 'Instala%' and b.text not like 'Processo com%' then 1 when b.kind = 'comment' then 2 when b.kind = 'state' then 3 else 4 end, b.at desc` : sql``}
     ) x order by x.at desc limit 500`);
   return r.rows;
+}
+
+/**
+ * 23/12/2026 (Leonardo): por exceção, o Administrador põe uma linha Ativa a contar noutro ciclo das comissões, com justificação.
+ * O ciclo da NOS (data de ativação) fica igual: é por ele que o RUN e os chargebacks continuam a ligar-se.
+ * Não mexe em ciclos já apurados (congelados) nem passa para ciclos futuros. cycle = null volta ao ciclo da ativação.
+ */
+export async function setCommissionCycle(db: Db, user: PublicUser, lineId: string, cycle: string | null, note: string) {
+  if (user.role !== "admin") throw new AuthError(403, "Só o Administrador muda o ciclo de uma linha.");
+  if (note.trim().length < 5) throw new AuthError(400, "Escreva a justificação.");
+  const { line, sale } = await loadLine(db, user, lineId);
+  if (line.state !== "active" || !line.cycle) throw new AuthError(400, "Só se muda o ciclo de uma linha Ativa.");
+  const from = line.commissionCycle ?? line.cycle;
+  const target = cycle && cycle !== line.cycle ? cycle : null;
+  const to = target ?? line.cycle;
+  if (to === from) throw new AuthError(400, "A linha já conta nesse ciclo.");
+  const ti = cycleIndexOf(to);
+  if (ti === null) throw new AuthError(400, "Ciclo inválido (ex.: C13/2026).");
+  if (ti > cycleIndexOf(cycleForDate(new Date()).label)!) throw new AuthError(400, "Não pode pôr a linha num ciclo futuro.");
+  const frozen = (await db.select({ c: commissionSnapshots.cycle }).from(commissionSnapshots).where(inArray(commissionSnapshots.cycle, [from, to]))).map((x) => x.c);
+  if (frozen.length) throw new AuthError(409, `O ciclo ${frozen.join(" e ")} já está apurado nas comissões: não se pode mudar.`);
+  const text = `Ciclo das comissões: ${from} → ${to}${target ? " (exceção)" : " (ciclo da ativação)"} · ${note.trim()}`;
+  await db.transaction(async (tx) => {
+    await tx.update(saleLines).set({ commissionCycle: target, updatedAt: new Date() }).where(eq(saleLines.id, lineId));
+    await tx.insert(saleLineEvents).values({ lineId, fromState: "active", toState: "active", reason: "Mudança de ciclo", note: text, userId: user.id });
+    await tx.insert(companyNotes).values({ companyId: sale.companyId, kind: "note", userId: user.id, text: `Linha ${lineText(line)} (${line.kind}): ${text}` });
+    await tx.insert(auditLog).values({ userId: user.id, action: "linha_ciclo", entity: "company", entityId: sale.companyId, details: `${lineText(line)}: ${from} → ${to} · ${note.trim()}` });
+  });
+  return { ok: true, cycle: to };
 }

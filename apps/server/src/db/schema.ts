@@ -539,6 +539,8 @@ export const saleLines = pgTable("sale_lines", {
   activatedOn: date("activated_on"),
   /** Ciclo da data de ativação (ex.: C13/2026): é aí que a linha conta. */
   cycle: text("cycle"),
+  /** 23/12/2026 (Leonardo): ciclo das comissões por exceção do Administrador (com justificação). Vazio = ciclo da ativação. */
+  commissionCycle: text("commission_cycle"),
   /** Nº do processo na NOS (ligado pela importação do ficheiro de processos). */
   nosProcess: text("nos_process"),
   /** 15/12/2026: último comentário da NOS (subestado + observações) já registado na ficha. */

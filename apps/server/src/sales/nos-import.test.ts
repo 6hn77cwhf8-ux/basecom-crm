@@ -7,7 +7,8 @@ import { companies, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createOpportunity, winOpportunity } from "../opportunities/service.js";
 import { listProcessRecords, processRecord } from "./nos-process-records.js";
-import { changeLineState, listBackofficeFeedback, registerSale } from "./service.js";
+import { cycleInput } from "../commissions/service.js";
+import { changeLineState, setCommissionCycle, listBackofficeFeedback, registerSale } from "./service.js";
 import { importNosProcesses } from "./nos-import.js";
 
 const url = process.env.DATABASE_URL;
@@ -151,6 +152,31 @@ describe.skipIf(!url)("Importação de processos NOS", () => {
     expect(mine[0]).toMatchObject({ state: "in_progress", deals: 2, dealsDone: 1, counter: "1 de 2", crmLines: 2 });
     expect((await listProcessRecords(db, toPublic(adm), { q: P, crm: "without" })).processes.map((x) => x.process)).toEqual([`${P}X`]);
     expect((await listProcessRecords(db, toPublic(adm), { q: P, state: "pending" })).processes.map((x) => x.process)).toEqual([`${P}X`]);
+  });
+
+  it("23/12/2026: ciclo por exceção — o Administrador põe uma linha Ativa a contar noutro ciclo, com justificação", async () => {
+    const a = await soldLine();
+    const P = `P${tag}C`;
+    const dbg = await importNosProcesses(db, toPublic(adm), await xlsx([[a, P, "Concluído", "Novo NIF", "04/12/2026 10:00", "4PRO"]], ["NIF Cliente", "Nº Processo", "Estado Processo", "Tipo Movimento", "Concluído em", "Tarifário"]), true);
+    expect(dbg.summary.changes).toBe(1);
+    // (as vendas de teste partilham a OP: lê-se a linha pelo processo)
+    const byProc = async () => (await db.execute(sql`select l.id, l.state, l.cycle, l.commission_cycle as "commissionCycle", c.nif from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id where l.nos_process = ${P}`)).rows[0] as { id: string; state: string; cycle: string; commissionCycle: string | null; nif: string };
+    const l = await byProc();
+    expect(l).toMatchObject({ state: "active", cycle: "C12/2026" });
+    const inCycle = async (c: string) => [...(await cycleInput(db, c)).people.values()].flatMap((p) => p.lines).filter((x) => x.nif === l.nif).length;
+    const c12 = await inCycle("C12/2026"), c13 = await inCycle("C13/2026");
+    expect(c12).toBeGreaterThan(0);
+    await expect(setCommissionCycle(db, toPublic(ana), l.id, "C13/2026", "Atraso da NOS")).rejects.toThrow(/Administrador/);
+    await expect(setCommissionCycle(db, toPublic(adm), l.id, "C13/2026", "")).rejects.toThrow(/justificação/);
+    await expect(setCommissionCycle(db, toPublic(adm), l.id, "C02/2027", "Atraso da NOS")).rejects.toThrow(/futuro/);
+    await setCommissionCycle(db, toPublic(adm), l.id, "C13/2026", "Atraso da NOS");
+    expect(await byProc()).toMatchObject({ cycle: "C12/2026", commissionCycle: "C13/2026" });
+    expect(await inCycle("C12/2026")).toBe(c12 - 1);
+    expect(await inCycle("C13/2026")).toBe(c13 + 1);
+    // Volta ao ciclo da ativação.
+    await setCommissionCycle(db, toPublic(adm), l.id, "C12/2026", "Afinal fica no ciclo da ativação");
+    expect(await byProc()).toMatchObject({ commissionCycle: null });
+    expect(await inCycle("C12/2026")).toBe(c12);
   });
 
   it("pré-visualiza sem mexer; grava; Pendente abre pendência que fecha quando conclui; Cancelado não cancela", async () => {

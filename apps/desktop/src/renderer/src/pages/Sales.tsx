@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { cycleForDate, servicesText } from "@basecom/shared";
+import { cycleForDate, cycleFromIndex, cycleIndexOf, servicesText } from "@basecom/shared";
 import { api, type BackofficeFeedback, type LineState, type NosImport, type NosProcessSheet, type NosProcessRow, type Pendency, type SaleCatalog, type SaleLineRow, type ToRegister, type User } from "../api";
 import { btn, btnDark, btnLink, c, card, Chip, ErrorText, Field, fmtDate, fmtEur, input, Kpi, nameCase, PageHeader, segItem, segWrap, td, th } from "../ui";
 import { Modal } from "./Wallet";
@@ -184,6 +184,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
   const [register, setRegister] = useState<ToRegister | null>(null);
   const [svc, setSvc] = useState<SaleLineRow | null>(null);
   const [proc, setProc] = useState<string | null>(null);
+  const [cyc, setCyc] = useState<SaleLineRow[] | null>(null);
   const [change, setChange] = useState<{ lines: SaleLineRow[]; to: LineState } | null>(null);
   const [pend, setPend] = useState<SaleLineRow[] | null>(null);
   // 16 dez (Leonardo): uma venda com vários tipos (ex.: FID + XSell) aparece numa só linha; separa-se só a pedido.
@@ -216,7 +217,9 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
       if ((l.state === "sold" && (mine || isAdmin)) || (l.state === "activating" && isAdmin)) a.push(["Cancelar", () => setChange({ lines: ls, to: "cancelled" })]);
       if (l.state === "active" && isAdmin) a.push(["Chargeback", () => setChange({ lines: ls, to: "deactivated" })]);
       // 23/12/2026: desfazer uma ativação errada (justificação obrigatória).
-      if (l.state === "active" && isAdmin) a.push(["Voltar a Em ativação", () => setChange({ lines: ls, to: "activating" })]);
+      if (l.state === "active" && isAdmin && !ls.some((x) => x.fromRun)) a.push(["Voltar a Em ativação", () => setChange({ lines: ls, to: "activating" })]);
+      // 23/12/2026: ciclo das comissões por exceção (Administrador, com justificação).
+      if (l.state === "active" && isAdmin) a.push(["Mudar ciclo", () => setCyc(ls)]);
       if (l.state === "sold" || l.state === "activating") a.push(["Pendência", () => setPend(ls)]);
     }
     if (mine || isAdmin) a.push(["Serviços", () => setSvc(l)]);
@@ -282,7 +285,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
               const procs = [...new Set(ls.filter((x) => (x.nosSites ?? 0) > 1).map((x) => x.nosProcess!))];
               const sites = procs.map((pr) => { const all2 = all.filter((x) => x.nosProcess === pr && (x.nosSites ?? 0) > 1); return { n: all2[0]!.nosSites!, done: all2.filter((x) => x.state === "active").length }; });
               const kinds = [...new Map(ls.map((x) => [`${x.kind}${x.walletKind}`, x])).values()];
-              const cycles = [...new Map(ls.filter((x) => x.cycle).map((x) => [`${x.cycle}${x.activatedOn}`, x])).values()];
+              const cycles = [...new Map(ls.filter((x) => x.cycle).map((x) => [`${x.commissionCycle ?? x.cycle}${x.activatedOn}`, x])).values()];
               return (
               <tr key={key}>
                 <td style={{ ...td, minWidth: 190 }}><button style={{ ...btnLink, color: c.ink, fontWeight: 700, textAlign: "left" }} onClick={() => onOpenCompany(l.companyId)}>{nameCase(l.company)}</button><div style={{ fontSize: 12, color: c.muted }}>{l.nif}{l.nosOp ? ` · OP ${l.nosOp}` : ""}</div>
@@ -293,8 +296,8 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
                     <b style={{ fontSize: 12 }}>{st.done}/{st.n}</b><span style={{ fontSize: 12, color: c.muted }}>moradas</span></div>)}</td>
                 <td style={td}><span style={{ display: "inline-flex", gap: 4, flexWrap: "wrap" }}>{kinds.map((x) => <Chip key={x.id}>{x.kind}{x.walletKind === "FC" ? " · FC" : ""}</Chip>)}</span></td>
                 <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" }}>{fmtEur(sum((x) => x.monthly))}{joined && <div style={{ fontSize: 12, color: c.muted }}>{ls.map((x) => fmtEur(x.monthly)).join(" + ")}</div>}</td>
-                <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 700, whiteSpace: "nowrap" }}>{fmtEur(sum((x) => x.value))}</td>
-                <td style={td}>{states.map((st) => <div key={st}><Chip tone={STATE_TONE[st]}>{STATE_LABEL[st]}{states.length > 1 ? ` · ${ls.filter((x) => x.state === st).map((x) => ((x.nosSites ?? 0) > 1 ? `${x.kind} morada ${x.nosSite}` : x.kind)).join(", ")}` : ""}</Chip></div>)}{pend > 0 && <div style={{ fontSize: 12, color: c.warn, fontWeight: 700 }}>{pend} pendência{pend > 1 ? "s" : ""}</div>}{[...new Set(ls.map((x) => x.stateReason).filter(Boolean))].map((r) => <div key={r} style={{ fontSize: 12, color: c.muted }}>{r}</div>)}{cycles.map((x) => <div key={x.id} style={{ fontSize: 12, color: c.muted, whiteSpace: "nowrap" }}>{x.cycle} · {fmtDate(x.activatedOn!)}</div>)}</td>
+                <td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 700, whiteSpace: "nowrap" }}>{fmtEur(sum((x) => x.value))}<div style={{ fontSize: 11.5, fontWeight: 500, color: c.muted }} title={ls.some((x) => x.fromRun) ? "Valor da Receita Ponderada do RUN da NOS" : "Valor calculado pelo CRM até chegar o RUN"}>{ls.some((x) => x.fromRun) ? "valor do RUN" : "valor do CRM"}</div></td>
+                <td style={td}>{states.map((st) => <div key={st}><Chip tone={STATE_TONE[st]}>{STATE_LABEL[st]}{states.length > 1 ? ` · ${ls.filter((x) => x.state === st).map((x) => ((x.nosSites ?? 0) > 1 ? `${x.kind} morada ${x.nosSite}` : x.kind)).join(", ")}` : ""}</Chip></div>)}{pend > 0 && <div style={{ fontSize: 12, color: c.warn, fontWeight: 700 }}>{pend} pendência{pend > 1 ? "s" : ""}</div>}{[...new Set(ls.map((x) => x.stateReason).filter(Boolean))].map((r) => <div key={r} style={{ fontSize: 12, color: c.muted }}>{r}</div>)}{cycles.map((x) => <div key={x.id} style={{ fontSize: 12, color: x.commissionCycle ? c.warn : c.muted, whiteSpace: "nowrap" }} title={x.commissionCycle ? `Exceção do Administrador: a ativação é do ${x.cycle}` : undefined}>{x.commissionCycle ?? x.cycle} · {fmtDate(x.activatedOn!)}{x.commissionCycle ? ` · exceção (NOS ${x.cycle})` : ""}</div>)}</td>
                 <td style={{ ...td, whiteSpace: "nowrap" }}>{l.owner}</td>
                 <td style={{ ...td, whiteSpace: "nowrap", textAlign: "right", paddingRight: 18 }}><RowActions items={actions(ls, joined, many)} /></td>
               </tr>
@@ -305,6 +308,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
         </table>}
       </section>
       {register && <SaleServicesDialog target={{ kind: "opp", opp: register }} onClose={() => setRegister(null)} onDone={() => { setRegister(null); load(); }} />}
+      {cyc && <CycleDialog lines={cyc} onClose={() => setCyc(null)} onDone={() => { setCyc(null); load(); }} />}
       {proc && <NosProcessDialog process={proc} onClose={() => setProc(null)} />}
       {svc && <SaleServicesDialog target={{ kind: "sale", line: svc }} onClose={() => setSvc(null)} onDone={() => { setSvc(null); load(); }} />}
       {del && <DeleteLineDialog line={del} onClose={() => setDel(null)} onDone={() => { setDel(null); load(); }} />}
@@ -603,5 +607,31 @@ function NosProcessList({ q, isAdmin, onOpen, onOpenCompany }: { q: string; isAd
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** 23/12/2026 (Leonardo): por exceção, a linha conta noutro ciclo das comissões. O ciclo da NOS (ativação) não muda. */
+function CycleDialog({ lines, onClose, onDone }: { lines: SaleLineRow[]; onClose: () => void; onDone: () => void }) {
+  const l = lines[0]!;
+  const now = cycleIndexOf(cycleForDate(new Date()).label)!;
+  const options = Array.from({ length: 6 }, (_, i) => cycleFromIndex(now - i).label);
+  const current = l.commissionCycle ?? l.cycle!;
+  const [to, setTo] = useState(options.find((o) => o !== current) ?? "");
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal title={`Mudar ciclo · ${lineLabel(l)}`} onClose={onClose}>
+      <span style={{ fontSize: 13, color: c.muted, marginTop: -8 }}>{nameCase(l.company)} · ativada a {fmtDate(l.activatedOn!)} (ciclo da NOS {l.cycle}) · conta agora em <b>{current}</b></span>
+      <span style={{ fontSize: 12.5, color: c.muted }}>Exceção: a linha passa a contar nas comissões do ciclo escolhido. O RUN e os chargebacks continuam ligados ao ciclo da NOS. Ciclos já apurados não se mudam.</span>
+      <Field label="Contar no ciclo"><select aria-label="Ciclo" style={input} value={to} onChange={(e) => setTo(e.target.value)}>
+        {options.filter((o) => o !== current).map((o) => <option key={o} value={o}>{o}{o === l.cycle ? " (ciclo da ativação)" : ""}</option>)}</select></Field>
+      <Field label="Justificação · obrigatória"><input style={input} autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="Ex.: a NOS ativou no ciclo seguinte por atraso de instalação" /></Field>
+      <ErrorText>{err}</ErrorText>
+      <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+        <button style={btn} onClick={onClose}>Voltar</button>
+        <button style={btnDark} disabled={!to || note.trim().length < 5 || busy} onClick={async () => { setBusy(true); try { for (const x of lines) await api.setLineCycle(x.id, to === x.cycle ? null : to, note.trim()); onDone(); } catch (e) { setErr((e as Error).message); setBusy(false); } }}>Confirmar</button>
+      </div>
+    </Modal>
   );
 }

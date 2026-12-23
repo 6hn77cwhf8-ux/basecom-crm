@@ -1,0 +1,1 @@
+ALTER TABLE "sale_lines" ADD COLUMN "commission_cycle" text;

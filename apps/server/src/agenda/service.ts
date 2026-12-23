@@ -161,10 +161,10 @@ export async function cycleBilling(db: Db, now = new Date()) {
       count(*) filter (where l.state not in ('cancelled', 'not_activated') and (s.created_at at time zone 'Europe/Lisbon')::date between ${day(c.start)}::date and ${day(c.end)}::date)::int as sold_lines,
       coalesce(sum(l.monthly) filter (where l.state not in ('cancelled', 'not_activated') and (s.created_at at time zone 'Europe/Lisbon')::date between ${day(c.start)}::date and ${day(c.end)}::date), 0)::float as sold_monthly,
       coalesce(sum(l.value) filter (where l.state not in ('cancelled', 'not_activated') and (s.created_at at time zone 'Europe/Lisbon')::date between ${day(c.start)}::date and ${day(c.end)}::date), 0)::float as sold_value,
-      count(distinct s.id) filter (where l.state = 'active' and l.cycle = ${c.label})::int as active_sales,
-      count(*) filter (where l.state = 'active' and l.cycle = ${c.label})::int as active_lines,
-      coalesce(sum(l.monthly) filter (where l.state = 'active' and l.cycle = ${c.label}), 0)::float as active_monthly,
-      coalesce(sum(l.value) filter (where l.state = 'active' and l.cycle = ${c.label}), 0)::float as active_value
+      count(distinct s.id) filter (where l.state = 'active' and coalesce(l.commission_cycle, l.cycle) = ${c.label})::int as active_sales,
+      count(*) filter (where l.state = 'active' and coalesce(l.commission_cycle, l.cycle) = ${c.label})::int as active_lines,
+      coalesce(sum(l.monthly) filter (where l.state = 'active' and coalesce(l.commission_cycle, l.cycle) = ${c.label}), 0)::float as active_monthly,
+      coalesce(sum(l.value) filter (where l.state = 'active' and coalesce(l.commission_cycle, l.cycle) = ${c.label}), 0)::float as active_value
     from sale_lines l join sales s on s.id = l.sale_id`);
   const x = r.rows[0] as Record<string, number>;
   return {

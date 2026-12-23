@@ -35,3 +35,10 @@ export function cycleForDate(date: Date): Cycle {
   const days = Math.floor((toUtcDay(date) - ANCHOR) / DAY_MS);
   return cycleFromIndex(Math.floor(days / CYCLE_DAYS));
 }
+
+/** Posição de um ciclo pelo rótulo (C01/2026 → 0); null se o rótulo não for válido. */
+export function cycleIndexOf(label: string): number | null {
+  const m = /^C(\d{1,2})\/(\d{4})$/.exec(label.trim());
+  if (!m || Number(m[1]) < 1 || Number(m[1]) > CYCLES_PER_YEAR) return null;
+  return (Number(m[2]) - 2026) * CYCLES_PER_YEAR + Number(m[1]) - 1;
+}

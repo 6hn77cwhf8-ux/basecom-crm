@@ -35,14 +35,15 @@ export async function chargebackAdjustment(db: Db, cbLineId: string, cb: CbLine,
   const months = ((cycleIndex(cbCycle) - cycleIndex(cb.originCycle)) * 28) / 30.4375;
   if (months > MAX_MONTHS) return { skipped: `mais de ${MAX_MONTHS} meses depois da venda` };
   // Linhas do CRM desta venda: as ligadas pelo RUN do ciclo original (mesmo NIF e tipo).
-  const lines = (await db.execute(sql`select distinct l.id, l.value, s.wallet_kind as wallet, s.owner_id as "ownerId", u.role, u.active, c.name
+  const lines = (await db.execute(sql`select distinct l.id, l.value, coalesce(l.commission_cycle, l.cycle) as "commCycle", s.wallet_kind as wallet, s.owner_id as "ownerId", u.role, u.active, c.name
     from nos_run_lines r join nos_run_imports i on i.id = r.import_id and i.status = 'committed'
     join sale_lines l on l.id = r.sale_line_id join sales s on s.id = l.sale_id join users u on u.id = s.owner_id join companies c on c.id = s.company_id
     where r.nif = ${cb.nif} and r.cycle = ${cb.originCycle} and r.kind = ${cb.kind} and l.state = 'active' and l.cycle = ${cb.originCycle}`)).rows as
-    { id: string; value: string; wallet: "NC" | "FC"; ownerId: string; role: string; active: boolean; name: string }[];
+    { id: string; value: string; commCycle: string; wallet: "NC" | "FC"; ownerId: string; role: string; active: boolean; name: string }[];
   const line = lines.find((l) => l.active && (l.role === "sales" || l.role === "team_lead"));
   if (!line) return { skipped: lines.length ? "venda de quem não recebe comissão" : "venda não encontrada no CRM" };
-  const { planOf, result } = await cycleResults(db, cb.originCycle);
+  // 23/12/2026: se o Administrador pôs a linha a contar noutro ciclo (exceção), recalcula-se esse ciclo.
+  const { planOf, result } = await cycleResults(db, line.commCycle);
   const plan = planOf(line.ownerId);
   const res = result[line.ownerId];
   if (!res || res.total <= 0) return { skipped: "sem comissão nesse ciclo" };

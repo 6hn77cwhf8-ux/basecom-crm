@@ -60,7 +60,7 @@ export async function cycleInput(db: Db, cycle: string, now = new Date()) {
   const { plan, fieldPlan, fieldIds, plans, planOf } = await commissionPlans(db);
   const r = await db.execute(sql`select l.kind, l.value, s.wallet_kind as wallet, c.nif, s.owner_id as "ownerId", u.name, u.active
     from sale_lines l join sales s on s.id = l.sale_id join companies c on c.id = s.company_id join users u on u.id = s.owner_id
-    where l.state = 'active' and l.cycle = ${cycle} and u.active and u.role in ('sales', 'team_lead')`);
+    where l.state = 'active' and coalesce(l.commission_cycle, l.cycle) = ${cycle} and u.active and u.role in ('sales', 'team_lead')`);
   const people: People = new Map();
   for (const x of r.rows as { kind: SaleKind; value: string; wallet: "NC" | "FC"; nif: string | null; ownerId: string; name: string; active: boolean }[]) {
     const p = people.get(x.ownerId) ?? { name: x.name, active: x.active, lines: [] };
@@ -87,7 +87,7 @@ export async function cycleInput(db: Db, cycle: string, now = new Date()) {
 export async function nosMultipliersForCycle(db: Db, cycle: string) {
   const cfg = await getSetting(db, "nosRevenue");
   const r = await db.execute(sql`select coalesce(sum(l.value * case when s.wallet_kind = 'FC' then 0.5 else 1 end), 0) as nn
-    from sale_lines l join sales s on s.id = l.sale_id where l.state = 'active' and l.cycle = ${cycle} and l.kind = 'NN'`);
+    from sale_lines l join sales s on s.id = l.sale_id where l.state = 'active' and coalesce(l.commission_cycle, l.cycle) = ${cycle} and l.kind = 'NN'`);
   const companyNN = Math.round(Number((r.rows[0] as { nn: string }).nn) * 100) / 100;
   const { NN, XSell, FID, Upsell, plans } = cfg;
   return { ...nosMultipliersFor(cycle, companyNN, { NN, XSell, FID, Upsell }, plans), companyNN };

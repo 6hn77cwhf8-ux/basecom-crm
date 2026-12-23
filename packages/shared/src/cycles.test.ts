@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cycleForDate } from "./cycles.js";
+import { cycleForDate, cycleFromIndex, cycleIndexOf } from "./cycles.js";
 
 const d = (s: string) => new Date(`${s}T12:00:00Z`);
 const day = (x: Date) => x.toISOString().slice(0, 10);
@@ -26,5 +26,12 @@ describe("cycleForDate", () => {
   });
   it("depois do C13/2026 vem o C1/2027 (pressuposto a confirmar)", () => {
     expect(cycleForDate(d("2027-01-04")).label).toBe("C01/2027");
+  });
+  it("cycleIndexOf: rótulo → posição (23/12/2026)", () => {
+    expect(cycleIndexOf("C01/2026")).toBe(0);
+    expect(cycleIndexOf("C13/2026")).toBe(12);
+    expect(cycleIndexOf("C1/2027")).toBe(13);
+    expect(cycleIndexOf("C14/2026")).toBeNull();
+    expect(cycleFromIndex(cycleIndexOf("C07/2027")!).label).toBe("C07/2027");
   });
 });

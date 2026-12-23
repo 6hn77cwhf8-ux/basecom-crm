@@ -9,7 +9,7 @@ import { opportunities } from "../db/schema.js";
 import { AuthError } from "../auth/service.js";
 import { canSee } from "../teams/service.js";
 import { listProcessRecords, processRecord } from "../sales/nos-process-records.js";
-import { changeLineState, deleteSaleLine, lineHistory, listBackofficeFeedback, listPendencies, listSaleLines, openPendency, registerFromWin, registerSale, resolvePendency, saleForOpportunity, setSaleServices } from "../sales/service.js";
+import { changeLineState, deleteSaleLine, lineHistory, listBackofficeFeedback, listPendencies, listSaleLines, openPendency, registerFromWin, registerSale, resolvePendency, saleForOpportunity, setCommissionCycle, setSaleServices } from "../sales/service.js";
 
 const money = z.number().min(0).max(100_000);
 const lineSchema = z.object({
@@ -58,6 +58,10 @@ export async function salesRoutes(app: FastifyInstance, opts: { db: Db }) {
   app.post("/sale-lines/:id/state", any, async (req) => {
     const b = z.object({ to: z.enum(LINE_STATES), reason: z.string().max(80).nullable().optional(), note: z.string().max(500).nullable().optional(), activatedOn: z.string().date().nullable().optional() }).parse(req.body);
     return changeLineState(db, req.user!, id.parse(req.params).id, b.to, b);
+  });
+  app.post("/sale-lines/:id/cycle", any, async (req) => {
+    const b = z.object({ cycle: z.string().max(10).nullable(), note: z.string().max(500) }).parse(req.body);
+    return setCommissionCycle(db, req.user!, id.parse(req.params).id, b.cycle, b.note);
   });
   app.delete("/sale-lines/:id", any, async (req) => deleteSaleLine(db, req.user!, id.parse(req.params).id, z.object({ reason: z.string().trim().min(1).max(500) }).parse(req.body).reason));
   app.post("/sale-lines/:id/pendencies", any, async (req) => {
