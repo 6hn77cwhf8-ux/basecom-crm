@@ -51,6 +51,10 @@ describe("estados da linha (Fluxos, fluxo 3)", () => {
     expect(lineTransitionError("activating", "not_activated", ok)).toMatch(/motivo/);
     expect(lineTransitionError("active", "deactivated", { ...ok, reasonId: "Falta de pagamento" })).toBeNull();
     expect(lineTransitionError("sold", "active", ok)).toMatch(/Não é possível/);
+    // 23/12/2026: desfazer uma ativação errada — só o Administrador e com justificação.
+    expect(lineTransitionError("active", "activating", { ...ok, isAdmin: false, note: "Processo 1/2" })).toMatch(/Administrador/);
+    expect(lineTransitionError("active", "activating", ok)).toMatch(/justificação/);
+    expect(lineTransitionError("active", "activating", { ...ok, note: "Processo 1 de 2 na NOS" })).toBeNull();
   });
 });
 

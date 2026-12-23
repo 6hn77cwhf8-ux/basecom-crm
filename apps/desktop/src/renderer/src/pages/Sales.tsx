@@ -54,14 +54,16 @@ function StateDialog({ lines, to, cat, onClose, onDone }: { lines: SaleLineRow[]
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [err, setErr] = useState("");
   const reasons = to === "cancelled" || to === "not_activated" || to === "deactivated" ? cat.reasons[to] : [];
-  const ok = (!reasons.length || (!!reason && (reason !== "Outro" || note.trim()))) && (to !== "active" || !!date);
+  const undo = line.state === "active" && to === "activating";
+  const ok = (!reasons.length || (!!reason && (reason !== "Outro" || note.trim()))) && (to !== "active" || !!date) && (!undo || note.trim().length >= 5);
   return (
     <Modal title={`${STATE_LABEL[to]} · ${lineLabel(line)}`} onClose={onClose}>
       <span style={{ fontSize: 13, color: c.muted, marginTop: -8 }}>{nameCase(line.company)} · {lines.map((l) => `${l.kind} ${fmtEur(l.monthly)}/mês`).join(" + ")}</span>
       {to === "active" && <Field label="Data de ativação · conta no ciclo desta data"><input type="date" aria-label="Data de ativação" style={input} value={date} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDate(e.target.value)} />{date && <span style={{ fontSize: 12, color: c.muted }}>Ciclo {cycleForDate(new Date(`${date}T12:00:00Z`)).label}</span>}</Field>}
       {reasons.length > 0 && <Field label="Motivo · obrigatório"><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>{reasons.map((r) => <button key={r} onClick={() => setReason(r)} style={{ ...btn, height: 32, fontSize: 12.5, background: reason === r ? c.button : c.fill, color: reason === r ? c.onInk : c.ink }}>{r}</button>)}</div></Field>}
       {reason === "Má atuação comercial" && <span style={{ fontSize: 12, color: c.muted }}>Serve só para análise; não mexe na comissão. Subcategorias: {cat.reasons.badConduct.join(" · ")} (escreva na nota).</span>}
-      <Field label={reason === "Outro" ? "Nota · obrigatória" : "Nota (opcional)"}><input style={input} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+      {undo && <span style={{ fontSize: 12.5, color: c.muted }}>Desfaz a ativação: a linha deixa de contar no ciclo {line.cycle ?? ""} e volta a Em ativação. A importação seguinte da NOS volta a ativá-la (por partes, se o processo tiver vários negócios).</span>}
+      <Field label={undo ? "Justificação · obrigatória" : reason === "Outro" ? "Nota · obrigatória" : "Nota (opcional)"}><input style={input} value={note} onChange={(e) => setNote(e.target.value)} /></Field>
       <ErrorText>{err}</ErrorText>
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
         <button style={btn} onClick={onClose}>Voltar</button>
@@ -212,6 +214,8 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
       if (l.state === "activating" && isAdmin) a.push(["Não ativada", () => setChange({ lines: ls, to: "not_activated" })]);
       if ((l.state === "sold" && (mine || isAdmin)) || (l.state === "activating" && isAdmin)) a.push(["Cancelar", () => setChange({ lines: ls, to: "cancelled" })]);
       if (l.state === "active" && isAdmin) a.push(["Chargeback", () => setChange({ lines: ls, to: "deactivated" })]);
+      // 23/12/2026: desfazer uma ativação errada (justificação obrigatória).
+      if (l.state === "active" && isAdmin) a.push(["Voltar a Em ativação", () => setChange({ lines: ls, to: "activating" })]);
       if (l.state === "sold" || l.state === "activating") a.push(["Pendência", () => setPend(ls)]);
     }
     if (mine || isAdmin) a.push(["Serviços", () => setSvc(l)]);

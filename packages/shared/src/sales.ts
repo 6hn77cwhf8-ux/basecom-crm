@@ -66,7 +66,8 @@ export const LINE_STATE_LABEL: Record<LineState, string> = {
 export const LINE_TRANSITIONS: Record<LineState, LineState[]> = {
   sold: ["activating", "cancelled"],
   activating: ["active", "cancelled", "not_activated"],
-  active: ["deactivated"],
+  // 23/12/2026 (Leonardo): o Administrador desfaz uma ativação errada (ex.: processo 1/2 ativado por inteiro), com justificação.
+  active: ["deactivated", "activating"],
   deactivated: [],
   cancelled: [],
   not_activated: [],
@@ -75,9 +76,10 @@ export const LINE_TRANSITIONS: Record<LineState, LineState[]> = {
 export const STATE_NEEDS_REASON: LineState[] = ["cancelled", "not_activated", "deactivated"];
 
 export type LineStateError = string | null;
-export function lineTransitionError(from: LineState, to: LineState, opts: { isAdmin: boolean; openPendencies: number; reasonId?: string | null; activatedOn?: string | null }): LineStateError {
+export function lineTransitionError(from: LineState, to: LineState, opts: { isAdmin: boolean; openPendencies: number; reasonId?: string | null; activatedOn?: string | null; note?: string | null }): LineStateError {
   if (!LINE_TRANSITIONS[from].includes(to)) return `Não é possível passar de «${LINE_STATE_LABEL[from]}» a «${LINE_STATE_LABEL[to]}».`;
   if (!opts.isAdmin && !(from === "sold" && (to === "activating" || to === "cancelled"))) return "Só o Administrador muda este estado.";
+  if (from === "active" && to === "activating" && (opts.note ?? "").trim().length < 5) return "Escreva a justificação para desfazer a ativação.";
   if (to === "active" && opts.openPendencies > 0) return "Há uma pendência aberta: resolva-a antes de ativar.";
   if (to === "active" && !opts.activatedOn) return "Indique a data de ativação.";
   if (STATE_NEEDS_REASON.includes(to) && !opts.reasonId) return "Escolha o motivo.";

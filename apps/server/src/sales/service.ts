@@ -1,7 +1,7 @@
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { addWorkingDays, cleanServices, cycleForDate, servicesText, isIncompleteFid, LINE_STATE_LABEL, lineTransitionError, lineValue, lisbonDay, pendencyDueDate, saleLineError, type LineState, type SaleLineInput } from "@basecom/shared";
 import type { Db } from "../db/client.js";
-import { auditLog, companies, companyNotes, notifications, opportunities, pendencies, saleLineEvents, saleLines, sales, walletChanges } from "../db/schema.js";
+import { auditLog, commissionSnapshots, companies, companyNotes, notifications, opportunities, pendencies, saleLineEvents, saleLines, sales, walletChanges } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { getSetting } from "../settings.js";
 import { canSee, visibleUserIds } from "../teams/service.js";
@@ -159,17 +159,22 @@ export async function changeLineState(db: Db, user: PublicUser, lineId: string, 
   const isAdmin = user.role === "admin";
   if (!isAdmin && sale.ownerId !== user.id) throw new AuthError(403, "Só o comercial da venda ou o Administrador mudam o estado.");
   const open = (await db.select({ id: pendencies.id }).from(pendencies).where(and(eq(pendencies.lineId, lineId), eq(pendencies.status, "open")))).length;
-  const err = lineTransitionError(from, to, { isAdmin, openPendencies: open, reasonId: input.reason, activatedOn: input.activatedOn });
+  const err = lineTransitionError(from, to, { isAdmin, openPendencies: open, reasonId: input.reason, activatedOn: input.activatedOn, note: input.note });
   if (err) throw new AuthError(400, err);
   const cfg = await getSetting(db, "sales");
   if (input.reason && to !== "activating" && to !== "active" && !(cfg.reasons[to as "cancelled" | "not_activated" | "deactivated"] ?? []).includes(input.reason)) throw new AuthError(400, "Escolha um motivo da lista.");
   if (input.reason === "Outro" && !input.note?.trim()) throw new AuthError(400, "No motivo «Outro», escreva a descrição.");
   const now = new Date();
+  const undo = from === "active" && to === "activating";
+  // Desfazer uma ativação: não se mexe num ciclo já apurado (congelado) — aí entra como chargeback.
+  if (undo && line.cycle && (await db.select({ c: commissionSnapshots.cycle }).from(commissionSnapshots).where(eq(commissionSnapshots.cycle, line.cycle))).length)
+    throw new AuthError(409, `O ciclo ${line.cycle} já está apurado nas comissões: não se pode desfazer esta ativação (use Chargeback).`);
   if (to === "active" && input.activatedOn! > lisbonDay(now)) throw new AuthError(400, "A data de ativação não pode ser no futuro.");
   await db.transaction(async (tx) => {
     await tx.update(saleLines).set({
       state: to, updatedAt: now,
-      ...(to === "activating" ? { submittedAt: now } : {}),
+      ...(to === "activating" && !undo ? { submittedAt: now } : {}),
+      ...(undo ? { activatedOn: null, cycle: null } : {}),
       ...(to === "active" ? { activatedOn: input.activatedOn!, cycle: cycleForDate(new Date(`${input.activatedOn}T12:00:00Z`)).label } : {}),
       ...(input.reason ? { stateReason: input.reason } : {}),
     }).where(eq(saleLines.id, lineId));
