@@ -485,6 +485,13 @@ export const api = {
   nosRuns: () => call<{ runs: NosRunSaved[] }>("/nos-runs"),
   nosClaims: () => call<{ claims: NosClaim[] }>("/nos-claims").then((r) => r.claims),
   updateNosClaim: (id: string, status: "open" | "resolved", note: string | null) => call<{ ok: true }>(`/nos-claims/${id}`, { method: "POST", body: JSON.stringify({ status, note }) }),
+  exportNosProcesses: async (f: { q?: string; state?: string; crm?: string }) => {
+    const res = await fetch(`${API_URL}/nos-processes.xlsx?${new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][])}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Não foi possível exportar.");
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a"); a.href = url; a.download = "Processos NOS.xlsx"; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
   exportNosClaims: async () => {
     const res = await fetch(`${API_URL}/nos-claims.xlsx`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Não foi possível exportar.");

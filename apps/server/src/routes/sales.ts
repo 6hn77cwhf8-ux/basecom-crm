@@ -8,7 +8,7 @@ import { eq } from "drizzle-orm";
 import { opportunities } from "../db/schema.js";
 import { AuthError } from "../auth/service.js";
 import { canSee } from "../teams/service.js";
-import { listProcessRecords, processRecord } from "../sales/nos-process-records.js";
+import { listProcessRecords, nosProcessesXlsx, processRecord } from "../sales/nos-process-records.js";
 import { changeLineState, deleteSaleLine, lineHistory, listBackofficeFeedback, listPendencies, listSaleLines, openPendency, registerFromWin, registerSale, resolvePendency, saleForOpportunity, setCommissionCycle, setSaleServices } from "../sales/service.js";
 
 const money = z.number().min(0).max(100_000);
@@ -49,10 +49,11 @@ export async function salesRoutes(app: FastifyInstance, opts: { db: Db }) {
     const q = z.object({ state: z.enum(LINE_STATES).optional(), ownerId: z.string().uuid().optional(), q: z.string().max(80).optional(), companyId: z.string().uuid().optional() }).parse(req.query);
     return listSaleLines(db, req.user!, q);
   });
-  app.get("/nos-processes", any, async (req) => {
-    const q = z.object({ q: z.string().max(80).optional(), state: z.enum(["concluded", "in_progress", "pending", "cancelled"]).optional(), crm: z.enum(["with", "without"]).optional() }).parse(req.query);
-    return listProcessRecords(db, req.user!, q);
-  });
+  const procFilter = z.object({ q: z.string().max(80).optional(), state: z.enum(["concluded", "in_progress", "pending", "cancelled"]).optional(), crm: z.enum(["with", "without"]).optional() });
+  app.get("/nos-processes", any, async (req) => listProcessRecords(db, req.user!, procFilter.parse(req.query)));
+  // 23/12/2026: exportar a lista (com os filtros) para Excel, um negócio por linha.
+  app.get("/nos-processes.xlsx", any, async (req, reply) => reply.header("content-type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    .header("content-disposition", 'attachment; filename="Processos NOS.xlsx"').send(await nosProcessesXlsx(db, req.user!, procFilter.parse(req.query))));
   app.get("/nos-processes/:process", any, async (req) => processRecord(db, req.user!, z.object({ process: z.string().trim().min(1).max(40) }).parse(req.params).process));
   app.get("/sale-lines/:id", any, async (req) => lineHistory(db, req.user!, id.parse(req.params).id));
   app.post("/sale-lines/:id/state", any, async (req) => {

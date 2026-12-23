@@ -586,6 +586,7 @@ function NosProcessList({ q, isAdmin, onOpen, onOpenCompany }: { q: string; isAd
         <div style={segWrap}>{PROC_FILTERS.map(([v, l]) => <button key={v} style={segItem(state === v)} onClick={() => setState(v)}>{l}</button>)}</div>
         {isAdmin && <select aria-label="Venda no CRM" style={input} value={crm} onChange={(e) => setCrm(e.target.value)}><option value="">Com e sem venda no CRM</option><option value="with">Com venda no CRM</option><option value="without">Sem venda no CRM</option></select>}
         <span style={{ fontSize: 13, color: c.muted }}>{rows ? `${rows.length} processos` : ""}</span>
+        <button style={{ ...btn, marginLeft: "auto" }} disabled={!rows?.length} title="Um negócio por linha, com os filtros escolhidos" onClick={() => api.exportNosProcesses({ q, state, crm }).catch((e) => setErr(e.message))}>Exportar Excel</button>
       </div>
       <ErrorText>{err}</ErrorText>
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>

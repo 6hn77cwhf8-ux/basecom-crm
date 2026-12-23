@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { LINE_STATE_LABEL, nosStateOf, nosProcessRecords as recordsOf, type LineState, type NosDealRecord } from "@basecom/shared";
 import type { Db } from "../db/client.js";
-import { nosProcessHistory, nosProcessRecords, saleLines, sales, users } from "../db/schema.js";
+import { auditLog, nosProcessHistory, nosProcessRecords, saleLines, sales, users } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { canSee, visibleUserIds } from "../teams/service.js";
 import { getSetting } from "../settings.js";
@@ -103,4 +103,40 @@ export async function listProcessRecords(db: Db, user: PublicUser, f: { q?: stri
     && (!f.crm || (f.crm === "with" ? r.crmLines > 0 : r.crmLines === 0))
     && (!q || `${r.process} ${r.nif} ${r.name} ${r.partnerOwner} ${r.crmOwners.join(" ")}`.toLowerCase().includes(q)));
   return { processes: rows.map(({ visible: _v, ...r }) => r) };
+}
+
+/**
+ * 23/12/2026 (Leonardo): exporta a lista dos processos (com os filtros escolhidos) para Excel, um negócio por linha —
+ * as mesmas colunas do ficheiro «Negócios» (pode voltar a ser importado), mais o estado no CRM.
+ */
+export async function nosProcessesXlsx(db: Db, user: PublicUser, f: { q?: string; state?: string; crm?: "with" | "without" } = {}) {
+  const ExcelJS = (await import("exceljs")).default;
+  const { processes } = await listProcessRecords(db, user, f);
+  const recs = new Map(processes.length ? (await db.select().from(nosProcessRecords).where(inArray(nosProcessRecords.process, processes.map((p) => p.process)))).map((r) => [r.process, r]) : []);
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet("Negócios");
+  ws.columns = [
+    ["Nº Processo", 13], ["NIF Cliente", 12], ["Nome Cliente", 36], ["Comercial", 22], ["Estado Processo", 15], ["Tipo Movimento", 20], ["Negócios", 10],
+    ["Tarifário", 14], ["Estado Negócio", 15], ["Concluído em", 17], ["Data Instalação", 15], ["Subestado", 16], ["Observações", 40], ["Notas (processo)", 40],
+    ["Data Criação Processo", 19], ["Estado no CRM", 22], ["Comercial no CRM", 22], ["Atualizado no CRM", 17],
+  ].map(([header, width]) => ({ header: header as string, key: header as string, width: width as number }));
+  ws.getRow(1).font = { bold: true };
+  ws.views = [{ state: "frozen", ySplit: 1 }];
+  const pt = (d: Date) => d.toLocaleString("pt-PT", { timeZone: "Europe/Lisbon", dateStyle: "short", timeStyle: "short" });
+  for (const p of processes) {
+    const r = recs.get(p.process);
+    const fields = new Map((r?.fields ?? []) as Fields);
+    const deals = (r?.deals ?? []) as NosDealRecord[];
+    const base = {
+      "Nº Processo": p.process, "NIF Cliente": p.nif, "Nome Cliente": p.name, "Comercial": p.partnerOwner, "Estado Processo": p.stateText, "Tipo Movimento": p.kindText,
+      "Negócios": p.counter, "Notas (processo)": fields.get("Notas (processo)") ?? "", "Data Criação Processo": p.createdText,
+      "Estado no CRM": p.crmLines ? p.crmStates.join(", ") : "Sem venda", "Comercial no CRM": p.crmOwners.join(", "), "Atualizado no CRM": pt(new Date(p.updatedAt)),
+    };
+    for (const d of deals.length ? deals : [null]) ws.addRow({ ...base, ...(d ? {
+      "Tarifário": d.tariff, "Estado Negócio": d.state, "Concluído em": d.concludedAt, "Data Instalação": d.installedOn, "Subestado": d.substate, "Observações": d.notes,
+    } : {}) });
+  }
+  ws.autoFilter = { from: "A1", to: "R1" };
+  await db.insert(auditLog).values({ userId: user.id, action: "exportacao_processos_nos", details: `${processes.length} processos${f.state ? ` · ${f.state}` : ""}${f.crm ? ` · ${f.crm}` : ""}${f.q ? ` · «${f.q}»` : ""}` });
+  return Buffer.from(await wb.xlsx.writeBuffer());
 }

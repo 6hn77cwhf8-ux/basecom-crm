@@ -1,12 +1,14 @@
 /** Importação do ficheiro de processos da NOS (07/12/2026). Dados inventados. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import ExcelJS from "exceljs";
+import { parseNosProcesses } from "@basecom/shared";
+import { readWorkbook } from "../imports/excel.js";
 import { inArray, sql } from "drizzle-orm";
 import { createDb } from "../db/client.js";
 import { companies, users } from "../db/schema.js";
 import { toPublic } from "../auth/service.js";
 import { createOpportunity, winOpportunity } from "../opportunities/service.js";
-import { listProcessRecords, processRecord } from "./nos-process-records.js";
+import { listProcessRecords, nosProcessesXlsx, processRecord } from "./nos-process-records.js";
 import { cycleInput } from "../commissions/service.js";
 import { changeLineState, setCommissionCycle, listBackofficeFeedback, registerSale } from "./service.js";
 import { importNosProcesses } from "./nos-import.js";
@@ -152,6 +154,12 @@ describe.skipIf(!url)("Importação de processos NOS", () => {
     expect(mine[0]).toMatchObject({ state: "in_progress", deals: 2, dealsDone: 1, counter: "1 de 2", crmLines: 2 });
     expect((await listProcessRecords(db, toPublic(adm), { q: P, crm: "without" })).processes.map((x) => x.process)).toEqual([`${P}X`]);
     expect((await listProcessRecords(db, toPublic(adm), { q: P, state: "pending" })).processes.map((x) => x.process)).toEqual([`${P}X`]);
+    // Exportar: um negócio por linha, com as colunas do ficheiro «Negócios» — volta a ler-se igual.
+    const buf = await nosProcessesXlsx(db, toPublic(ana), { q: P });
+    const sheets = await readWorkbook(buf);
+    const back = parseNosProcesses(sheets[0]!.headers, sheets[0]!.rows).processes;
+    expect(back.map((x) => [x.process, x.stateText, x.sites.map((y) => y.state)])).toEqual([[P, "Em Curso (1/2)", ["in_progress", "concluded"]]]);
+    expect(sheets[0]!.headers).toContain("Estado no CRM");
   });
 
   it("23/12/2026: ciclo por exceção — o Administrador põe uma linha Ativa a contar noutro ciclo, com justificação", async () => {
