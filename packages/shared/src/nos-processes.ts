@@ -153,6 +153,8 @@ export function parseNosProcesses(headers: string[], rows: unknown[][], rules: N
       p.sites = base.map((x, i) => {
         const isDone = order.indexOf(i) < done;
         return isDone ? { ...x, state: "concluded" as const, stateText: "Concluído", concludedOn: x.concludedOn ?? when }
+          // Por concluir: fica o estado do próprio negócio (se o ficheiro o trouxer); só um «Concluído» que o contador desmente muda.
+          : x.state && x.state !== "concluded" && p.sites.length === total ? { ...x, concludedOn: null }
           : { ...x, state: rest, stateText: rest === "pending" ? "Pendente" : rest === "cancelled" ? "Cancelado" : "Em Curso", concludedOn: null };
       });
       p.state = done === total ? "concluded" : rest;

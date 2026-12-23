@@ -52,6 +52,10 @@ describe("leitura do ficheiro de processos", () => {
     // 2/2: concluído por inteiro; 0/1 com «Concluído»: não ativa.
     expect(parseNosProcesses(H6, [["P3", "5", "Concluído", "Novo NIF", "4PRO", "22/12/2026 10:00", "2/2"], ["P3", "5", "Concluído", "Novo NIF", "3PRO", "22/12/2026 10:00", "2/2"]]).processes[0]!.state).toBe("concluded");
     expect(parseNosProcesses(H6, [["P4", "5", "Concluído", "Novo NIF", "4PRO", "22/12/2026 10:00", "0/1"]]).processes[0]!.state).toBe("in_progress");
+    // Com «Estado Negócio», cada negócio por concluir mantém o seu estado (Em Curso + Pendente, «0 de 2»).
+    const H7 = [...H6, "Estado Negócio"];
+    const mix = parseNosProcesses(H7, [["P5", "5", "Pendente", "Novo NIF", "4PRO", null, "0 de 2", "Em Curso"], ["P5", "5", "Pendente", "Novo NIF", "3PRO", null, "0 de 2", "Pendente"]]).processes[0]!;
+    expect(mix.sites.map((x) => x.state)).toEqual(["in_progress", "pending"]);
   });
 
   it("22/12/2026: sem «Estado Negócio», um processo com linhas em estados diferentes divide-se por negócio", () => {
