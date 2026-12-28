@@ -75,11 +75,11 @@ export async function processRecord(db: Db, user: PublicUser, process: string) {
  * 23/12/2026 (Leonardo): lista dos processos, como no portal. O Administrador vê todos (também os que não têm venda
  * no CRM); os outros só os ligados a vendas que já veem.
  */
-export type ProcessFilter = { q?: string; state?: string; crm?: "with" | "without"; saleCycle?: string; activationCycle?: string; kind?: string; ownerId?: string };
+export type ProcessFilter = { q?: string; state?: string; crm?: "with" | "without"; saleCycle?: string; activationCycle?: string; kind?: string; ownerId?: string; minValue?: number; maxValue?: number };
 export async function listProcessRecords(db: Db, user: PublicUser, f: ProcessFilter = {}) {
   const recs = await db.select().from(nosProcessRecords).orderBy(desc(nosProcessRecords.updatedAt)).limit(5000);
   const links = recs.length ? await db.select({ process: saleLines.nosProcess, state: saleLines.state, ownerId: sales.ownerId, owner: users.name, companyId: sales.companyId,
-    kind: saleLines.kind, createdAt: saleLines.createdAt, cycle: saleLines.cycle, commissionCycle: saleLines.commissionCycle })
+    kind: saleLines.kind, createdAt: saleLines.createdAt, cycle: saleLines.cycle, commissionCycle: saleLines.commissionCycle, monthly: saleLines.monthly })
     .from(saleLines).innerJoin(sales, eq(sales.id, saleLines.saleId)).innerJoin(users, eq(users.id, sales.ownerId))
     .where(inArray(saleLines.nosProcess, recs.map((r) => r.process))) : [];
   const vis = await visibleUserIds(db, user);
@@ -103,7 +103,7 @@ export async function listProcessRecords(db: Db, user: PublicUser, f: ProcessFil
     const activationCycles = ls.length ? activeCycles : state === "concluded" || lastDone ? [cyc(lastDone)].filter((c): c is string => !!c) : [];
     return {
       process: r.process, nif: r.nif ?? get("NIF Cliente", "NIF"), name: get("Nome Cliente", "Cliente"), partnerOwner: get("Comercial"),
-      kindText, kind: ls[0]?.kind ?? nosKindOf(kindText, rules), saleCycle, activationCycles, ownerIds: [...new Set(ls.map((l) => l.ownerId))],
+      kindText, kind: ls[0]?.kind ?? nosKindOf(kindText, rules), saleCycle, activationCycles, monthly: ls.length ? Math.round(ls.reduce((a, l) => a + Number(l.monthly ?? 0), 0) * 100) / 100 : null, ownerIds: [...new Set(ls.map((l) => l.ownerId))],
       createdText: get("Data Criação Processo", "Data Criação"), stateText, state,
       deals: deals.length, dealsDone: deals.filter((d) => nosStateOf(d.state, rules) === "concluded").length, counter: get("Negócios"),
       nextInstall: deals.map((d) => d.installedOn).filter(Boolean).sort()[0] ?? "",
@@ -118,6 +118,8 @@ export async function listProcessRecords(db: Db, user: PublicUser, f: ProcessFil
     && (!f.saleCycle || r.saleCycle === f.saleCycle)
     && (!f.activationCycle || r.activationCycles.includes(f.activationCycle))
     && (!f.ownerId || r.ownerIds.includes(f.ownerId))
+    && (f.minValue == null || (r.monthly != null && r.monthly >= f.minValue))
+    && (f.maxValue == null || (r.monthly != null && r.monthly <= f.maxValue))
     && (!q || `${r.process} ${r.nif} ${r.name} ${r.partnerOwner} ${r.crmOwners.join(" ")}`.toLowerCase().includes(q)));
   return { processes: rows.map(({ visible: _v, ownerIds: _o, ...r }) => r) };
 }

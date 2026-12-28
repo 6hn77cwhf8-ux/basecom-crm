@@ -585,25 +585,37 @@ function NosProcessList({ q, isAdmin, owners, onOpen, onOpenCompany }: { q: stri
   const [ownerId, setOwnerId] = useState("");
   const nowIdx = cycleIndexOf(cycleForDate(new Date()).label)!;
   const cycleOpts = Array.from({ length: 10 }, (_, i) => cycleFromIndex(nowIdx - i).label);
-  const f = { q, state, crm, saleCycle, activationCycle, kind, ownerId };
+  const [minValue, setMinValue] = useState("");
+  const [maxValue, setMaxValue] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
+  const num = (v: string) => (v.trim() ? String(Number(v.replace(/\./g, "").replace(",", "."))) : undefined);
+  const f = { q, state, crm, saleCycle, activationCycle, kind, ownerId, minValue: num(minValue), maxValue: num(maxValue) };
+  const active = [saleCycle, activationCycle, kind, ownerId, crm, minValue, maxValue].filter(Boolean).length;
+  const clear = () => { setSaleCycle(""); setActivationCycle(""); setKind(""); setOwnerId(""); setCrm(""); setMinValue(""); setMaxValue(""); };
   const [rows, setRows] = useState<NosProcessRow[] | null>(null);
   const [err, setErr] = useState("");
-  useEffect(() => { const t = setTimeout(() => api.nosProcessList(f).then((r) => setRows(r.processes)).catch((e) => setErr(e.message)), 250); return () => clearTimeout(t); }, [q, state, crm, saleCycle, activationCycle, kind, ownerId]);
+  useEffect(() => { const t = setTimeout(() => api.nosProcessList(f).then((r) => setRows(r.processes)).catch((e) => setErr(e.message)), 250); return () => clearTimeout(t); }, [q, state, crm, saleCycle, activationCycle, kind, ownerId, minValue, maxValue]);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", padding: "0 18px" }}>
         <div style={segWrap}>{PROC_FILTERS.map(([v, l]) => <button key={v} style={segItem(state === v)} onClick={() => setState(v)}>{l}</button>)}</div>
-        <div style={segWrap}>{KIND_FILTERS.map(([v, l]) => <button key={v} style={segItem(kind === v)} onClick={() => setKind(v)}>{l}</button>)}</div>
-        <select aria-label="Ciclo de venda" style={input} value={saleCycle} onChange={(e) => setSaleCycle(e.target.value)}><option value="">Ciclo de venda: todos</option>{cycleOpts.map((x) => <option key={x} value={x}>Venda em {x}</option>)}</select>
-        <select aria-label="Ciclo de ativação" style={input} value={activationCycle} onChange={(e) => setActivationCycle(e.target.value)}><option value="">Ciclo de ativação: todos</option>{cycleOpts.map((x) => <option key={x} value={x}>Ativação em {x}</option>)}</select>
-        {owners.length > 0 && <select aria-label="Comercial" style={input} value={ownerId} onChange={(e) => setOwnerId(e.target.value)}><option value="">Todos os comerciais</option>{owners.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
-        {isAdmin && <select aria-label="Venda no CRM" style={input} value={crm} onChange={(e) => setCrm(e.target.value)}><option value="">Com e sem venda no CRM</option><option value="with">Com venda no CRM</option><option value="without">Sem venda no CRM</option></select>}
+        <button style={{ ...btn, ...(active ? { borderColor: c.accent, color: c.accent } : {}) }} aria-expanded={showFilters} onClick={() => setShowFilters((x) => !x)}>Filtros{active ? ` (${active})` : ""}</button>
+        {active > 0 && <button style={btnLink} onClick={clear}>Limpar filtros</button>}
         <span style={{ fontSize: 13, color: c.muted }}>{rows ? `${rows.length} processos` : ""}</span>
         <button style={{ ...btn, marginLeft: "auto" }} disabled={!rows?.length} title="Um negócio por linha, com os filtros escolhidos" onClick={() => api.exportNosProcesses(f).catch((e) => setErr(e.message))}>Exportar Excel</button>
       </div>
+      {showFilters && <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", margin: "0 18px", padding: 12, borderRadius: 12, background: c.fill }}>
+          <div style={segWrap}>{KIND_FILTERS.map(([v, l]) => <button key={v} style={segItem(kind === v)} onClick={() => setKind(v)}>{l}</button>)}</div>
+          <select aria-label="Ciclo de venda" style={input} value={saleCycle} onChange={(e) => setSaleCycle(e.target.value)}><option value="">Ciclo de venda: todos</option>{cycleOpts.map((x) => <option key={x} value={x}>Venda em {x}</option>)}</select>
+          <select aria-label="Ciclo de ativação" style={input} value={activationCycle} onChange={(e) => setActivationCycle(e.target.value)}><option value="">Ciclo de ativação: todos</option>{cycleOpts.map((x) => <option key={x} value={x}>Ativação em {x}</option>)}</select>
+          {owners.length > 0 && <select aria-label="Comercial" style={input} value={ownerId} onChange={(e) => setOwnerId(e.target.value)}><option value="">Todos os comerciais</option>{owners.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
+          {isAdmin && <select aria-label="Venda no CRM" style={input} value={crm} onChange={(e) => setCrm(e.target.value)}><option value="">Com e sem venda no CRM</option><option value="with">Com venda no CRM</option><option value="without">Sem venda no CRM</option></select>}
+          <input aria-label="Mensalidade mínima" style={{ ...input, width: 190 }} inputMode="decimal" placeholder="Mensalidade de (€)" value={minValue} onChange={(e) => setMinValue(e.target.value)} />
+          <input aria-label="Mensalidade máxima" style={{ ...input, width: 150 }} inputMode="decimal" placeholder="até (€)" value={maxValue} onChange={(e) => setMaxValue(e.target.value)} />
+        </div>}
       <ErrorText>{err}</ErrorText>
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
-        <thead><tr><th style={th}>Processo</th><th style={th}>Cliente</th><th style={th}>Tipo</th><th style={th}>Estado</th><th style={th}>Negócios</th><th style={th}>Instalação</th><th style={th}>No CRM</th><th style={th}>Comercial</th></tr></thead>
+        <thead><tr><th style={th}>Processo</th><th style={th}>Cliente</th><th style={th}>Tipo</th><th style={th}>Estado</th><th style={th}>Negócios</th><th style={th}>Instalação</th><th style={th}>No CRM</th><th style={{ ...th, textAlign: "right" }}>Mensalidade</th><th style={th}>Comercial</th></tr></thead>
         <tbody>
           {(rows ?? []).map((r) => (
             <tr key={r.process}>
@@ -614,6 +626,7 @@ function NosProcessList({ q, isAdmin, owners, onOpen, onOpenCompany }: { q: stri
               <td style={td}>{r.deals > 0 ? <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span style={{ width: 54, height: 6, borderRadius: 3, background: c.selected, overflow: "hidden" }}><span style={{ display: "block", height: 6, width: `${(r.dealsDone / r.deals) * 100}%`, background: c.ok }} /></span><b style={{ fontSize: 12.5 }}>{r.dealsDone}/{r.deals}</b></span> : "—"}</td>
               <td style={{ ...td, whiteSpace: "nowrap" }}>{r.nextInstall || "—"}</td>
               <td style={td}>{r.crmLines ? r.crmStates.join(", ") : <span style={{ color: c.warn, fontWeight: 600 }}>Sem venda</span>}</td>
+              <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>{r.monthly != null ? fmtEur(r.monthly) : "—"}</td>
               <td style={{ ...td, whiteSpace: "nowrap" }}>{r.crmOwners.join(", ") || r.partnerOwner || "—"}</td>
             </tr>))}
           {rows && !rows.length && <tr><td style={{ ...td, color: c.muted, textAlign: "center", padding: 28 }} colSpan={8}>Sem processos. Aparecem depois de importar o ficheiro dos processos da NOS.</td></tr>}
