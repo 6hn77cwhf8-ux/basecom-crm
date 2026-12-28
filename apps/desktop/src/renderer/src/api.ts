@@ -23,7 +23,8 @@ export type NosProcessSheet = {
   process: string; fields: [string, string][]; updatedAt: string | null;
   deals: { tariff: string; state: string; concludedAt: string; installedOn: string; substate: string; notes: string }[];
   lines: { id: string; state: LineState; stateLabel: string; kind: string; monthly: string; cycle: string | null; activatedOn: string | null; nosSite: number | null; nosSites: number | null; productName: string; owner: string; nosOp: string | null }[];
-  history: { at: string; user: string | null; changes: string[] }[];
+  lastChange: { at: string; user: string | null; changes: string[] } | null;
+  feedback: { at: string; kind: string; text: string; user: string | null }[];
 };
 export type SaleLineRow = { id: string; kind: string; productName: string; option: string | null; quantity: number; monthly: string; previousMonthly: string | null; contractMonths: number; monthsLeft: number | null; value: string; state: LineState; stateReason: string | null; activatedOn: string | null; cycle: string | null; commissionCycle?: string | null; fromRun?: boolean; submittedAt: string | null; createdAt: string; nosProcess?: string | null; nosSite?: number | null; nosSites?: number | null; saleId: string; walletKind: string; nosOp: string | null; ownerId: string; services: Record<string, number> | null; productId: string; owner: string; companyId: string; company: string; nif: string; openPendencies: number };
 export type ToRegister = { id: string; nosOp: string | null; closedAt: string; soldTypes: Record<string, number> | null; soldValue: string | null; companyId: string; company: string; nif: string; owner: string; ownerId: string };

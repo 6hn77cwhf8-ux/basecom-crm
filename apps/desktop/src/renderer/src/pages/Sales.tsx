@@ -193,7 +193,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
   const [nos, setNos] = useState(false);
   const [nosRun, setNosRun] = useState(false);
   const [claims, setClaims] = useState(false);
-  const [view, setView] = useState<"lines" | "feedback" | "processes">("processes");
+  const [view, setView] = useState<"lines" | "processes">("processes");
   const load = () => api.sales().then(setData).catch((e) => setErr(e.message));
   useEffect(() => { load(); api.saleCatalog().then(setCat).catch(() => undefined); }, []);
   const cycle = cycleForDate(new Date()).label;
@@ -266,14 +266,13 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
           <div style={segWrap} role="tablist">
             <button role="tab" aria-selected={view === "processes"} style={segItem(view === "processes")} onClick={() => setView("processes")}>Processos NOS</button>
             <button role="tab" aria-selected={view === "lines"} style={segItem(view === "lines")} onClick={() => setView("lines")}>Linhas</button>
-            <button role="tab" aria-selected={view === "feedback"} style={segItem(view === "feedback")} onClick={() => setView("feedback")}>Feedback do backoffice</button>
           </div>
           <input aria-label="Pesquisar vendas" style={{ ...input, flex: 1, minWidth: 220 }} placeholder={view === "processes" ? "Pesquisar por processo, NIF ou cliente" : "Pesquisar por NIF, empresa ou OP"} value={q} onChange={(e) => setQ(e.target.value)} />
           {view === "lines" && <div style={segWrap}>{FILTERS.map(([v, l]) => <button key={v} style={segItem(state === v)} onClick={() => setState(v)}>{l}</button>)}</div>}
           {view === "lines" && me.role !== "sales" && <select aria-label="Comercial" style={input} value={owner} onChange={(e) => setOwner(e.target.value)}><option value="">Todos os comerciais</option>{owners.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
           {view === "lines" && <span style={{ fontSize: 13, color: c.muted }}>{rowsShown.length} vendas</span>}
         </div>
-        {view === "processes" ? <NosProcessList q={q} isAdmin={isAdmin} owners={me.role === "sales" ? [] : owners} onOpen={setProc} onOpenCompany={onOpenCompany} /> : view === "feedback" ? <BackofficeFeedbackList scope="sales" q={q} onOpenCompany={onOpenCompany} /> : <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+        {view === "processes" ? <NosProcessList q={q} isAdmin={isAdmin} owners={me.role === "sales" ? [] : owners} onOpen={setProc} onOpenCompany={onOpenCompany} /> : <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
           <thead><tr><th style={th}>Empresa</th><th style={th}>Linha</th><th style={th}>Tipo</th><th style={{ ...th, textAlign: "right" }}>€/mês</th><th style={{ ...th, textAlign: "right" }}>Valor</th><th style={th}>Estado e ciclo</th><th style={th}>Comercial</th><th style={th} /></tr></thead>
           <tbody>
             {rowsShown.map(({ key, lines: ls, joined, many }) => {
@@ -560,10 +559,12 @@ export function NosProcessDialog({ process, onClose }: { process: string; onClos
             <thead><tr><th style={th}>Linha</th><th style={th}>Tipo</th><th style={{ ...th, textAlign: "right" }}>€/mês</th><th style={th}>Estado e ciclo</th><th style={th}>Comercial</th></tr></thead>
             <tbody>{d.lines.map((l) => <tr key={l.id}><td style={td}>{l.productName}{(l.nosSites ?? 0) > 1 ? ` · morada ${l.nosSite}/${l.nosSites}` : ""}{l.nosOp ? <div style={{ fontSize: 12, color: c.muted }}>OP {l.nosOp}</div> : null}</td><td style={td}>{l.kind}</td><td style={{ ...td, textAlign: "right", fontVariantNumeric: "tabular-nums" }}>{fmtEur(l.monthly)}</td><td style={td}><Chip tone={STATE_TONE[l.state]}>{l.stateLabel}</Chip>{l.cycle && <div style={{ fontSize: 12, color: c.muted }}>{l.cycle}{l.activatedOn ? ` · ${fmtDate(l.activatedOn)}` : ""}</div>}</td><td style={td}>{l.owner}</td></tr>)}</tbody>
           </table></div>}
-        {d.history.length > 0 && <div><h3 style={{ margin: "4px 0 8px", fontSize: 15 }}>Histórico das importações</h3>
-          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>{d.history.map((h, i) => <div key={i} style={{ borderLeft: `3px solid ${c.selected}`, paddingLeft: 10 }}>
-            <div style={{ fontSize: 12.5, color: c.muted }}>{new Date(h.at).toLocaleString("pt-PT", { timeZone: "Europe/Lisbon", dateStyle: "short", timeStyle: "short" })}{h.user ? ` · ${h.user}` : ""}</div>
-            {h.changes.map((t, j) => <div key={j} style={{ fontSize: 13.5 }}>{t}</div>)}</div>)}</div></div>}
+        <div><h3 style={{ margin: "4px 0 8px", fontSize: 15 }}>Feedback do backoffice</h3>
+          {!d.feedback.length && <span style={{ color: c.muted, fontSize: 13.5 }}>Ainda sem feedback.</span>}
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>{d.feedback.map((x, i) => <div key={i} style={{ borderLeft: `3px solid ${c.selected}`, paddingLeft: 10 }}>
+            <div style={{ fontSize: 12.5, color: c.muted }}>{new Date(x.at).toLocaleString("pt-PT", { timeZone: "Europe/Lisbon", dateStyle: "short", timeStyle: "short" })}{x.user ? ` · ${x.user}` : ""}</div>
+            <div style={{ fontSize: 13.5 }}>{FB_KIND[x.kind as keyof typeof FB_KIND] && <Chip tone={FB_KIND[x.kind as keyof typeof FB_KIND][1]}>{FB_KIND[x.kind as keyof typeof FB_KIND][0]}</Chip>} <span style={{ whiteSpace: "pre-wrap" }}>{x.text}</span></div></div>)}</div></div>
+        {d.lastChange && <div style={{ fontSize: 12.5, color: c.muted }}>Última alteração na importação: {new Date(d.lastChange.at).toLocaleString("pt-PT", { timeZone: "Europe/Lisbon", dateStyle: "short", timeStyle: "short" })}{d.lastChange.user ? ` · ${d.lastChange.user}` : ""} — {d.lastChange.changes.join(" · ")}</div>}
       </>}
       <div style={{ display: "flex", justifyContent: "flex-end" }}><button style={btn} onClick={onClose}>Fechar</button></div>
     </Modal>

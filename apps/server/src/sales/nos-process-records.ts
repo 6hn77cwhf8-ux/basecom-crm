@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
 import { cycleForDate, LINE_STATE_LABEL, nosDate, nosKindOf, nosStateOf, nosProcessRecords as recordsOf, type LineState, type NosDealRecord } from "@basecom/shared";
 import type { Db } from "../db/client.js";
-import { auditLog, nosProcessHistory, nosProcessRecords, saleLines, sales, users } from "../db/schema.js";
+import { auditLog, backofficeFeedback, nosProcessHistory, nosProcessRecords, saleLines, sales, users } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { canSee, visibleUserIds } from "../teams/service.js";
 import { getSetting } from "../settings.js";
@@ -60,14 +60,18 @@ export async function processRecord(db: Db, user: PublicUser, process: string) {
   }
   const [rec] = await db.select().from(nosProcessRecords).where(eq(nosProcessRecords.process, process));
   const history = await db.select({ at: nosProcessHistory.at, user: users.name, changes: nosProcessHistory.changes }).from(nosProcessHistory)
-    .leftJoin(users, eq(users.id, nosProcessHistory.userId)).where(and(eq(nosProcessHistory.process, process))).orderBy(desc(nosProcessHistory.at)).limit(100);
+    .leftJoin(users, eq(users.id, nosProcessHistory.userId)).where(and(eq(nosProcessHistory.process, process))).orderBy(desc(nosProcessHistory.at)).limit(1);
+  // 28/12/2026 (Leonardo): o feedback do backoffice fica dentro da ficha do processo; das importações só interessa a última.
+  const feedback = await db.select({ at: backofficeFeedback.at, kind: backofficeFeedback.kind, text: backofficeFeedback.text, user: users.name }).from(backofficeFeedback)
+    .leftJoin(users, eq(users.id, backofficeFeedback.userId)).where(eq(backofficeFeedback.process, process)).orderBy(desc(backofficeFeedback.at)).limit(200);
   return {
     process,
     fields: (rec?.fields ?? []) as Fields,
     deals: (rec?.deals ?? []) as NosDealRecord[],
     updatedAt: rec?.updatedAt ?? null,
     lines: lines.map((l) => ({ ...l, stateLabel: LINE_STATE_LABEL[l.state as LineState] })),
-    history: history.map((h) => ({ at: h.at, user: h.user, changes: h.changes as string[] })),
+    lastChange: history[0] ? { at: history[0].at, user: history[0].user, changes: history[0].changes as string[] } : null,
+    feedback,
   };
 }
 

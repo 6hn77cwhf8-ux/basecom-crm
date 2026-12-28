@@ -138,15 +138,15 @@ describe.skipIf(!url)("Importação de processos NOS", () => {
     expect(f.fields).toContainEqual(["Negócios", "1 de 2"]);
     expect(f.deals.map((x) => [x.tariff, x.state])).toEqual([["3PRO", "Em Curso"], ["4PRO", "Concluido"]]);
     expect(f.lines).toHaveLength(2);
-    expect(f.history).toHaveLength(2);
-    expect(f.history[0]!.changes).toContain("Estado Processo: Concluído → Em Curso");
-    expect(f.history[1]!.changes).toEqual(["Processo importado pela primeira vez."]);
+    expect(f.lastChange!.changes).toContain("Estado Processo: Concluído → Em Curso");
+    expect(f.feedback.length).toBeGreaterThan(0);
+    const at = f.lastChange!.at;
     // Importar o mesmo ficheiro outra vez não cria histórico.
     await importNosProcesses(db, toPublic(adm), await xlsx([
       [a, P, "Em Curso", "Novo NIF", null, "3PRO", "1 de 2", "Em Curso"],
       [a, P, "Em Curso", "Novo NIF", "04/12/2026 17:21", "4PRO", "1 de 2", "Concluido"],
     ], H7), true);
-    expect((await processRecord(db, toPublic(adm), P)).history).toHaveLength(2);
+    expect((await processRecord(db, toPublic(adm), P)).lastChange!.at).toEqual(at);
     // Lista dos processos: o comercial vê o seu; um processo sem venda no CRM só o Administrador vê.
     await importNosProcesses(db, toPublic(adm), await xlsx([[a, `${P}X`, "Pendente", "Novo NIF", null, "4PRO", "0 de 1", "Pendente"]], H7), true);
     const mine = (await listProcessRecords(db, toPublic(ana), { q: P })).processes;
