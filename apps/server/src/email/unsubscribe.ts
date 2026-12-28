@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, inArray, or } from "drizzle-orm";
 import { decrypt, encrypt } from "../auth/crypto.js";
 import type { Db } from "../db/client.js";
 import { auditLog, companies, companyNotes, emailOptOuts, emailProspects } from "../db/schema.js";
@@ -26,16 +26,34 @@ export function readUnsubscribeToken(keyB64: string, token: string): Target | nu
   } catch { return null; }
 }
 
-/** Regista o pedido e marca a empresa «Não contactar por email». Repetir o pedido não faz nada de novo. */
+/**
+ * Regista o pedido e marca «Não contactar por email» a empresa da ligação e todas as que usam o mesmo endereço.
+ * Repetir o pedido não faz nada de novo.
+ */
 export async function optOutOfEmail(db: Db, t: Target) {
   await db.transaction(async (tx) => {
     await tx.insert(emailOptOuts).values(t).onConflictDoNothing();
-    const [co] = await tx.select({ id: companies.id, doNotEmail: companies.doNotEmail }).from(companies).where(eq(companies.nif, t.nif)).for("update");
-    if (!co) return;
-    await tx.update(emailProspects).set({ state: "opted_out", updatedAt: new Date() }).where(eq(emailProspects.companyId, co.id));
-    if (co.doNotEmail) return;
-    await tx.update(companies).set({ doNotEmail: true, updatedAt: new Date() }).where(eq(companies.id, co.id));
-    await tx.insert(companyNotes).values({ companyId: co.id, kind: "note", text: "Pediu para não receber mais emails (ligação de cancelamento). Marcada «Não contactar por email»." });
-    await tx.insert(auditLog).values({ action: "nao_contactar_email_marcado", entity: "company", entityId: co.id, details: "Ligação de cancelamento" });
+    await markOptedOut(tx, [t], "Pediu para não receber mais emails (ligação de cancelamento). Marcada «Não contactar por email».", "Ligação de cancelamento");
   });
+}
+
+type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+
+/**
+ * Marca as empresas destes pedidos (pelo NIF ou pelo endereço): «Não contactar por email», sequência parada,
+ * nota no histórico (uma vez por empresa) e registo na auditoria. Usada pelo cancelamento e pela importação.
+ */
+export async function markOptedOut(tx: Tx, targets: Target[], note: string, why: string) {
+  if (!targets.length) return;
+  const nifs = [...new Set(targets.map((x) => x.nif))], emails = [...new Set(targets.map((x) => x.email))];
+  const byEmail = tx.select({ id: emailProspects.companyId }).from(emailProspects).where(inArray(emailProspects.email, emails));
+  const found = await tx.select({ id: companies.id, doNotEmail: companies.doNotEmail }).from(companies)
+    .where(or(inArray(companies.nif, nifs), inArray(companies.id, byEmail))).for("update");
+  if (!found.length) return;
+  await tx.update(emailProspects).set({ state: "opted_out", updatedAt: new Date() }).where(inArray(emailProspects.companyId, found.map((c) => c.id)));
+  const fresh = found.filter((c) => !c.doNotEmail).map((c) => c.id);
+  if (!fresh.length) return;
+  await tx.update(companies).set({ doNotEmail: true, updatedAt: new Date() }).where(inArray(companies.id, fresh));
+  await tx.insert(companyNotes).values(fresh.map((companyId) => ({ companyId, kind: "note", text: note })));
+  await tx.insert(auditLog).values(fresh.map((entityId) => ({ action: "nao_contactar_email_marcado", entity: "company", entityId, details: why })));
 }

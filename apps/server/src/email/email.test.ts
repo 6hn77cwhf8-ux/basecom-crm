@@ -161,6 +161,29 @@ describe.skipIf(!url)("Prospeção por email", () => {
       expect(await db.select().from(emailOptOuts).where(eq(emailOptOuts.email, mail(1)))).toHaveLength(1);
     });
 
+    it("marca também as outras empresas com o mesmo endereço", async () => {
+      await load(row(1, { valid: "Sim" }), row(2, { email: mail(1), send: "Não", valid: "Sim" }));
+      expect((await app.inject({ method: "POST", url: link(1) })).statusCode).toBe(200);
+      for (const k of [1, 2]) {
+        expect((await db.select().from(companies).where(eq(companies.id, ids[k]!)))[0]!.doNotEmail).toBe(true);
+        expect((await prospect(k))!.state).toBe("opted_out");
+      }
+      expect((await db.select().from(companies).where(eq(companies.id, ids[3]!)))[0]!.doNotEmail).toBe(false);
+    });
+
+    it("importar de novo não retira o pedido para sair; uma empresa que volta a entrar fica logo marcada", async () => {
+      await load(row(1, { valid: "Sim" }));
+      await app.inject({ method: "POST", url: link(1) });
+      await load(row(1, { valid: "Sim" }));
+      expect((await prospect(1))!.state).toBe("opted_out");
+      await db.delete(companies).where(eq(companies.id, ids[1]!));
+      const [co] = await db.insert(companies).values({ nif: n(1), name: `Fictícia 1 ${tag}`, nameKey: "x", accountType: "prospect" }).returning();
+      ids[1] = co!.id;
+      await load(row(1, { valid: "Sim" }));
+      expect((await db.select().from(companies).where(eq(companies.id, ids[1]!)))[0]!.doNotEmail).toBe(true);
+      expect((await prospect(1))!.state).toBe("opted_out");
+    });
+
     it("aceita também o formato multipart do botão de um clique", async () => {
       const r = await app.inject({ method: "POST", url: link(1), payload: "--x\r\nContent-Disposition: form-data; name=\"List-Unsubscribe\"\r\n\r\nOne-Click\r\n--x--", headers: { "content-type": "multipart/form-data; boundary=x" } });
       expect(r.statusCode).toBe(200);
@@ -232,9 +255,9 @@ describe.skipIf(!url)("Prospeção por email", () => {
     });
 
     it("bloqueia quando a sequência acabou ou a empresa respondeu", async () => {
-      for (const state of ["replied", "finished"]) {
+      for (const [state, reason] of [["replied", "replied"], ["finished", "sequence_ended"]]) {
         await db.update(emailProspects).set({ state }).where(eq(emailProspects.companyId, ids[1]!));
-        expect(await decide(1)).toEqual({ allowed: false, reason: "sequence_ended" });
+        expect(await decide(1)).toEqual({ allowed: false, reason });
       }
     });
 

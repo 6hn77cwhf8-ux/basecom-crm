@@ -7,7 +7,7 @@ import { companies, companyContacts, emailOptOuts, emailProspects } from "../db/
 export type EmailSequence = "prospect" | "nos_client";
 export type EmailBlock =
   | "not_found" | "do_not_contact" | "company_closed" | "opted_out" | "waiting_period" | "sold"
-  | "not_in_campaign" | "shared_email" | "email_invalid" | "email_not_verified" | "sequence_ended";
+  | "not_in_campaign" | "shared_email" | "email_invalid" | "email_not_verified" | "replied" | "sequence_ended";
 export type EmailDecision = { allowed: true; email: string; sequence: EmailSequence } | { allowed: false; reason: EmailBlock };
 
 const no = (reason: EmailBlock): EmailDecision => ({ allowed: false, reason });
@@ -43,6 +43,7 @@ export async function emailDecision(db: Db, companyId: string, now = new Date())
     .where(and(eq(companyContacts.companyId, companyId), eq(companyContacts.kind, "email"), eq(companyContacts.value, p.email), eq(companyContacts.status, "incorrect"))).limit(1);
   if (p.emailValid === false || wrong) return no("email_invalid");
   if (p.emailValid === null) return no("email_not_verified");
+  if (p.state === "replied") return no("replied");
   if (p.state !== "not_started" && p.state !== "active") return no("sequence_ended");
   return { allowed: true, email: p.email, sequence: p.sequence as EmailSequence };
 }

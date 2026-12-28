@@ -4,7 +4,8 @@ import ExcelJS from "exceljs";
 import { eq, sql } from "drizzle-orm";
 import { cleanNif } from "@basecom/shared";
 import type { Db } from "../db/client.js";
-import { auditLog, companies, emailProspects } from "../db/schema.js";
+import { auditLog, companies, emailOptOuts, emailProspects } from "../db/schema.js";
+import { markOptedOut } from "./unsubscribe.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { readWorkbook } from "../imports/excel.js";
 import type { EmailSequence } from "./eligibility.js";
@@ -106,6 +107,12 @@ export async function importEmailProspects(db: Db, user: PublicUser, fileName: s
           },
         });
       }
+      // Quem já pediu para sair (pelo NIF ou pelo endereço) fica logo marcado, também se a empresa voltou a entrar no CRM.
+      const nifOf = new Map(base.map((c) => [c.id, c.nif]));
+      const outs = !items.length ? [] : await tx.select({ nif: emailOptOuts.nif, email: emailOptOuts.email }).from(emailOptOuts)
+        .where(sql`${emailOptOuts.nif} in (select jsonb_array_elements_text(${JSON.stringify(items.map((x) => nifOf.get(x.companyId)!))}::jsonb))
+          or ${emailOptOuts.email} in (select jsonb_array_elements_text(${JSON.stringify(items.map((x) => x.email))}::jsonb))`);
+      await markOptedOut(tx, outs, "Já tinha pedido para não receber emails. Marcada «Não contactar por email» na importação da lista.", `Importação ${fileName}`);
       await tx.insert(auditLog).values({
         userId: user.id, action: "importacao_prospecao_email", entity: "import",
         details: `${fileName} (${createHash("sha256").update(data).digest("hex").slice(0, 12)}): ${summary.linked} empresas ligadas, ${summary.toSend} para enviar, ${notFound} não encontradas, ${rejected} recusadas`,
