@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_EMAIL_CAMPAIGN as CFG, EMAIL_SEQUENCES, renderEmail, unknownEmailFields } from "./email-campaign.js";
+import { DEFAULT_EMAIL_CAMPAIGN as CFG, EMAIL_SEQUENCES, renderEmail, unknownEmailFields, emailCompanyName } from "./email-campaign.js";
 
 // Só dados fictícios.
 const signer = { id: "s1", name: "Rita Exemplo", mailbox: "rita@exemplo.invalid", phone: "910 000 000", active: true };
@@ -45,7 +45,7 @@ describe("emails da prospeção", () => {
         expect(r.html).toContain(">Não tenho interesse</a>");
         expect(r.html.match(/href="https:\/\/crm\.exemplo\.invalid\/cancelar-emails\?t=abc\.def"/g)).toHaveLength(2); // botão e rodapé
         expect(r.html.match(/<img /g)).toHaveLength(1);
-        expect(r.html).toContain("Consultor Comercial · Intermediário exclusivo NOS Empresas<br>910 000 000");
+        expect(r.html).toContain("Gestor de Clientes NOS · Intermediário exclusivo NOS Empresas<br>910 000 000");
         expect(r.html).toContain(">basecom.pt</a>");
         expect(r.html).not.toMatch(/\{[^}]*\}/);
         expect(r.text).toContain(`Sim, quero falar: ${r.replyUrl}`);
@@ -75,5 +75,40 @@ describe("emails da prospeção", () => {
   it("deteta campos desconhecidos para recusar ao gravar", () => {
     expect(unknownEmailFields("Olá {nome do contacto}, da {empresa} — {cargo} {Empresa}")).toEqual(["cargo", "Empresa"]);
     expect(unknownEmailFields(CFG.replyText)).toEqual([]);
+  });
+});
+
+describe("emailCompanyName: nome da empresa nos emails (28/12/2026)", () => {
+  it("tira a forma legal e acaba com as maiúsculas seguidas", () => {
+    expect(emailCompanyName("PADARIA CENTRAL, LDA")).toBe("Padaria Central");
+    expect(emailCompanyName("Café Ensaio, Lda.")).toBe("Café Ensaio");
+    expect(emailCompanyName("OFICINA MODELO - SOCIEDADE UNIPESSOAL, LDA")).toBe("Oficina Modelo");
+    expect(emailCompanyName("Hotel Fictício Unipessoal Lda")).toBe("Hotel Fictício");
+    expect(emailCompanyName("EXEMPLO TÊXTIL, S.A.")).toBe("Exemplo Têxtil");
+    expect(emailCompanyName("Exemplo Têxtil SA")).toBe("Exemplo Têxtil");
+    expect(emailCompanyName("GRUPO TESTE SGPS, S. A.")).toBe("Grupo Teste");
+    expect(emailCompanyName("LOJA DEMO LIMITADA")).toBe("Loja Demo");
+    expect(emailCompanyName("Atelier Ficção Ld.ª")).toBe("Atelier Ficção");
+  });
+  it("palavras pequenas a meio ficam em minúsculas; hífenes e apóstrofos", () => {
+    expect(emailCompanyName("PADARIA DO BAIRRO E FILHOS, LDA")).toBe("Padaria do Bairro e Filhos");
+    expect(emailCompanyName("A CASA DA ESQUINA, LDA")).toBe("A Casa da Esquina");
+    expect(emailCompanyName("SANTA-MARIA D'OURO, LDA")).toBe("Santa-Maria D'Ouro");
+  });
+  it("as siglas claras ficam em maiúsculas", () => {
+    expect(emailCompanyName("CTT EXPRESSO TESTE, LDA")).toBe("CTT Expresso Teste");
+    expect(emailCompanyName("A.B.C. CONSULTORES, LDA")).toBe("A.B.C. Consultores");
+    expect(emailCompanyName("B2B SOLUÇÕES, LDA")).toBe("B2B Soluções");
+    // Num nome já escrito com minúsculas, as palavras curtas em maiúsculas são siglas.
+    expect(emailCompanyName("Clínica XPTO Saúde, Lda")).toBe("Clínica XPTO Saúde");
+    expect(emailCompanyName("Padaria CENTRAL, Lda")).toBe("Padaria Central");
+  });
+  it("se não sobrar nome, usa o nome completo", () => {
+    expect(emailCompanyName("UNIPESSOAL LDA")).toBe("Unipessoal Lda");
+    expect(emailCompanyName("S.A.")).toBe("S.A.");
+  });
+  it("não mexe num nome já curto e normal; a lista de formas legais é configurável", () => {
+    expect(emailCompanyName("Empresa Exemplo")).toBe("Empresa Exemplo");
+    expect(emailCompanyName("Empresa Exemplo, Lda", ["S.A."])).toBe("Empresa Exemplo, Lda");
   });
 });

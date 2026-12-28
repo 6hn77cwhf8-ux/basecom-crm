@@ -258,10 +258,13 @@ export type EmailBatchMail = { ok: true; subject: string; html: string; text: st
 export type EmailBatch = {
   id: string; number: number; sequence: EmailSequenceId; sequenceLabel: string; district: string | null; sector: string | null; quantity: number;
   status: "draft" | "approved" | "rejected"; createdAt: string; decidedAt: string | null; intervalDays: number;
+  configChanged: boolean; frozen: boolean; settingsChangedSince: boolean; configHash: string;
+  items: { companyId: string; nif: string; original: string; company: string; custom: boolean; to: string; signer: string; blocked: string[] }[];
   counts: { candidates: number; included: number; leftover: number; out: { key: string; label: string; n: number }[] };
   signers: { name: string; n: number }[];
-  samples: { companyId: string; company: string; nif: string; to: string; signer: string; emails: EmailBatchMail[] }[];
+  samples: EmailBatchSample[];
 };
+export type EmailBatchSample = { companyId: string; company: string; nif: string; to: string; signer: string; emails: EmailBatchMail[] };
 export type EmailBatchRow = { id: string; number: number; sequenceLabel: string; district: string | null; sector: string | null; status: EmailBatch["status"]; included: number; createdAt: string; decidedAt: string | null; by: string };
 
 /** Prospeção por email (28/12/2026): contagens da importação e linhas que não entram. */
@@ -534,7 +537,9 @@ export const api = {
   emailBatchOptions: (sequence: EmailSequenceId) => call<{ districts: { value: string; n: number }[]; sectors: { value: string; n: number }[] }>(`/email-batches/options?sequence=${sequence}`),
   prepareEmailBatch: (b: { sequence: EmailSequenceId; district?: string | null; sector?: string | null; quantity: number }) => call<EmailBatch>("/email-batches", { method: "POST", body: JSON.stringify(b) }),
   emailBatch: (id: string) => call<EmailBatch>(`/email-batches/${id}`),
-  decideEmailBatch: (id: string, approve: boolean) => call<EmailBatch>(`/email-batches/${id}/${approve ? "approve" : "reject"}`, { method: "POST", body: "{}" }),
+  decideEmailBatch: (id: string, approve: boolean, configHash = "") => call<EmailBatch>(`/email-batches/${id}/${approve ? "approve" : "reject"}`, { method: "POST", body: JSON.stringify(approve ? { configHash } : {}) }),
+  emailBatchPreview: (id: string, companyId: string) => call<EmailBatchSample>(`/email-batches/${id}/items/${companyId}`),
+  renameEmailBatchCompany: (id: string, companyId: string, name: string) => call<EmailBatch>(`/email-batches/${id}/items/${companyId}/name`, { method: "PUT", body: JSON.stringify({ name }) }),
   importEmailProspects: (file: File, code?: string) => file.arrayBuffer().then((buf) => call<EmailProspectsImport>(`/imports/email-prospects${code ? "?apply=1" : ""}`, { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name), ...(code ? { "x-code": code } : {}) } })),
   /** 08/12/2026: «Carregar Excel» do Carregador de leads (só empresas novas; devolve só contagens). */
   importLeads: (file: File) => file.arrayBuffer().then((buf) => call<{ number: number; created: number; existed: number; notImported: number; toCheck: number }>("/imports/leads", { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name) } })),

@@ -79,6 +79,19 @@ As empresas em carteira **podem** receber.
   - ver os três emails de até 5 empresas do lote, em HTML e em texto;
   - aprovar ou recusar. **Aprovar só deixa o lote pronto; não envia nada.**
   - Uma empresa não entra em dois lotes por enviar; recusar um lote liberta as empresas. Só entram empresas com a sequência por começar.
+- **Acertos de 28/12/2026:**
+  - **Nome da empresa nos emails** (assunto, texto e resposta já escrita), pela função `emailCompanyName`: curto e normal, sem maiúsculas seguidas e sem a forma legal no fim. Exemplo: «PADARIA CENTRAL, LDA» passa a «Padaria Central».
+    - A lista de formas legais (Lda, Limitada, Unipessoal, S.A., Sociedade Unipessoal, SGPS…) está em Configurações › Emails da campanha.
+    - As siglas claras ficam em maiúsculas: com pontos (A.B.C.), sem vogais (CTT) ou com algarismos (B2B). Num nome já escrito com minúsculas, as palavras curtas em maiúsculas também ficam («Clínica XPTO»).
+    - Se ao tirar a forma legal não sobrar nome, fica o nome completo.
+    - Só muda a forma como aparece no email: o nome da ficha não muda.
+    - No ecrã «Aprovar emails» aparece a lista de todas as empresas do lote, com o nome tal como vai sair. O Administrador pode corrigir um nome antes de aprovar; a correção fica guardada na empresa (`email_prospects.email_company_name`) para os emails seguintes. Corrigir e deixar em branco volta ao nome automático.
+  - **Linha por baixo do nome de quem assina:** «Gestor de Clientes NOS · Intermediário exclusivo NOS Empresas», igual para todos e editável em Configurações.
+  - **Lote aprovado fica fechado.** Ao aprovar, ficam guardados com o lote os textos, os botões, a resposta já escrita, a linha do cargo, os dados de quem assina, os nomes das empresas e os nomes dos contactos.
+    - Mudar as Configurações depois não altera um lote aprovado. Ao abri-lo, vê-se exatamente o que foi aprovado. O envio (3.ª parte) tem de usar o que ficou guardado com o lote.
+    - Um lote por aprovar usa as Configurações do momento.
+    - Se as Configurações mudarem entre preparar e aprovar, o ecrã avisa e mostra os emails atualizados. A aprovação é recusada se as Configurações mudaram depois de o Administrador ter aberto o lote, e também se algum email ficou bloqueado.
+    - A ligação para cancelar e a decisão `emailDecision` continuam a ser calculadas no momento do envio, mesmo para lotes aprovados.
 - **`emailDecision`** passou a decidir muitas empresas numa só consulta (`emailDecisions`), com a mesma regra e a mesma ordem dos motivos. Motivo novo **`proposal_open`**: oportunidade numa das etapas escolhidas em Configurações (por omissão: Proposta enviada, Em negociação e Aguarda docs). A decisão é repetida no envio: a aprovação do lote não a substitui.
 
 ## Decidido pelo Leonardo (28/12/2026)
@@ -110,7 +123,6 @@ Para confirmar nesse pedido: se a empresa ganha pela campanha fica sem carteira,
 2. **Quem trata as respostas:** uma fila comum da BASECOM ou cada dono de caixa.
 3. **Clientes com venda feita no CRM:** ficam fora, por agora (decisão de 28/12). Rever mais tarde se devem receber a mensagem de renovação.
 4. **Quem pode retirar a marca «Não contactar por email».** Hoje não há botão; ninguém a retira.
-5. **Nome da empresa nos textos:** sai como está no CRM (ex.: «Exemplo, Lda»). Confirmar se é assim que se quer.
 
 ## Obrigatório antes do primeiro envio
 

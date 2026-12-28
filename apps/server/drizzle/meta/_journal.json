@@ -449,6 +449,13 @@
       "when": 1798477138129,
       "tag": "0063_prospecao_email_lotes",
       "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1798479205072,
+      "tag": "0064_prospecao_email_acertos",
+      "breakpoints": true
     }
   ]
 }

@@ -20,6 +20,8 @@ export type EmailCampaignConfig = {
   signers: EmailSigner[];
   /** Etapas das Oportunidades que param os emails (proposta em curso). */
   stopStages: string[];
+  /** Formas legais tiradas do fim do nome da empresa nos emails (Lda, S.A., …). Sem valor = EMAIL_LEGAL_FORMS. */
+  legalForms?: string[];
 };
 
 export const EMAIL_SEQUENCES: { id: EmailSequenceId; label: string }[] = [
@@ -52,7 +54,7 @@ export const DEFAULT_EMAIL_CAMPAIGN: EmailCampaignConfig = {
   },
   buttons: { yes: "Sim, quero falar", no: "Não tenho interesse" },
   replyText: "Olá, quero falar sobre as comunicações da {empresa}. O melhor dia e contacto são: ",
-  signatureRole: "Consultor Comercial · Intermediário exclusivo NOS Empresas",
+  signatureRole: "Gestor de Clientes NOS · Intermediário exclusivo NOS Empresas",
   // Caixa e telemóvel de cada um ficam por preencher em Configurações: sem eles, os emails dessa pessoa ficam bloqueados.
   signers: [
     { id: "leonardo", name: "Leonardo Rocha", mailbox: "", phone: "", active: true },
@@ -62,6 +64,62 @@ export const DEFAULT_EMAIL_CAMPAIGN: EmailCampaignConfig = {
   ],
   stopStages: ["proposal", "negotiation", "documents"],
 };
+
+/**
+ * Formas legais que não aparecem no nome da empresa nos emails (28/12/2026). Compara-se sem pontos, espaços, «ª» nem
+ * maiúsculas: «S.A.», «S. A.» e «SA» são a mesma. As mais compridas primeiro.
+ */
+export const EMAIL_LEGAL_FORMS = [
+  "Sociedade Unipessoal Lda", "Sociedade Unipessoal", "Sociedade Anónima", "Sociedade por Quotas", "Unipessoal Lda", "Unipessoal",
+  "Limitada", "Lda", "Ld", "S.A.", "SGPS", "S.U.", "CRL", "EIRL", "ACE",
+];
+
+const VOWELS = /[aeiouáàâãéêíóôõúü]/i;
+/** Palavras pequenas que ficam em minúsculas a meio do nome. */
+const PARTICLES = new Set(["de", "da", "do", "das", "dos", "e", "em", "a", "o", "para", "com"]);
+const legalKey = (s: string) => s.normalize("NFC").toLowerCase().replace(/[.\sª]/g, "");
+
+/** Uma palavra toda em maiúsculas que é claramente uma sigla: com pontos (A.B.C.), sem vogais (CTT) ou com algarismos (B2B). */
+const isAcronym = (w: string) => {
+  const letters = w.replace(/[^\p{L}]/gu, "");
+  return letters.length > 0 && (/\p{L}\.\p{L}/u.test(w) || !VOWELS.test(letters) || (/\d/.test(w) && letters.length <= 4));
+};
+const capital = (w: string) => w.split(/([-'’])/).map((p) => (p.length > 1 || /\p{L}/u.test(p) ? p.charAt(0).toLocaleUpperCase("pt-PT") + p.slice(1).toLocaleLowerCase("pt-PT") : p)).join("");
+
+/**
+ * Nome da empresa como aparece nos emails (assunto, texto e resposta já escrita): curto e normal.
+ * Tira a forma legal do fim e acaba com as maiúsculas seguidas («PADARIA CENTRAL, LDA» → «Padaria Central»).
+ * As siglas claras ficam em maiúsculas; num nome escrito com minúsculas, as palavras curtas em maiúsculas também.
+ * Se não sobrar nome, fica o nome completo. Só muda o email: o nome na ficha não muda.
+ */
+export function emailCompanyName(name: string, legalForms: string[] = EMAIL_LEGAL_FORMS): string {
+  const full = name.normalize("NFC").replace(/\s+/g, " ").trim();
+  const forms = [...new Set(legalForms.map(legalKey).filter(Boolean))];
+  let rest = full;
+  for (;;) {
+    const tokens = [...rest.matchAll(/[^\s,;]+/g)];
+    let cut = -1;
+    for (let n = Math.min(4, tokens.length); n >= 1 && cut < 0; n--) {
+      const tail = tokens.slice(-n);
+      if (forms.includes(legalKey(tail.map((t) => t[0]).join("")))) cut = tail[0]!.index!;
+    }
+    if (cut < 0) break;
+    rest = rest.slice(0, cut).replace(/[\s,;:&–—-]+$/, "");
+  }
+  if (!rest.replace(/[^\p{L}\d]/gu, "")) rest = full;
+  const shouting = !/\p{Ll}/u.test(rest);
+  let first = true;
+  return rest.split(" ").map((w) => {
+    const isFirst = first;
+    if (/\p{L}/u.test(w)) first = false;
+    const upper = !/\p{Ll}/u.test(w) && /\p{Lu}/u.test(w);
+    if (!upper) return w;
+    if (isAcronym(w) || (!shouting && w.replace(/[^\p{L}]/gu, "").length <= 4)) return w;
+    const lower = w.toLocaleLowerCase("pt-PT");
+    if (!isFirst && PARTICLES.has(lower)) return lower;
+    return capital(w);
+  }).join(" ");
+}
 
 /** Campos entre chavetas que não existem (para recusar ao gravar). */
 export function unknownEmailFields(text: string): string[] {

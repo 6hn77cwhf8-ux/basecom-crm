@@ -28,6 +28,7 @@ const emailCampaignSchema = z.object({
     phone: z.string().trim().max(30), active: z.boolean(),
   })).min(1).max(20).refine((l) => new Set(l.map((s) => s.id)).size === l.length, "Há pessoas repetidas na lista de quem assina."),
   stopStages: z.array(z.enum(OPEN_STAGES)).max(OPEN_STAGES.length),
+  legalForms: z.array(z.string().trim().min(1).max(40)).max(60).optional(),
 });
 
 const commissionPlanSchema = z.object({
