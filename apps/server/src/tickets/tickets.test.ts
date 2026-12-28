@@ -39,7 +39,7 @@ describe.skipIf(!url)("Solicitações", () => {
   it("comercial vê as suas (criadas ou de que é responsável); CE e Administrador veem tudo", async () => {
     const t = await createTicket(db, toPublic(adm), { companyId: noOwnerId, type: "Portabilidade", description: "Portar 2 números" });
     expect((await listTickets(db, toPublic(ana))).some((r) => r.id === t.id)).toBe(false);
-    await expect(getTicket(db, toPublic(ana), t.id)).rejects.toThrow(/não encontrada/);
+    await expect(getTicket(db, toPublic(ana), t.id)).rejects.toThrow(/não encontrado/);
     expect((await listTickets(db, toPublic(ce))).some((r) => r.id === t.id)).toBe(true);
     expect((await listTickets(db, toPublic(ana))).filter((r) => r.companyId === coId).length).toBeGreaterThan(0);
   });
@@ -62,7 +62,7 @@ describe.skipIf(!url)("Solicitações", () => {
     const closed = await updateTicket(db, toPublic(ana), t.id, { state: "fechada" });
     expect(closed).toMatchObject({ state: "fechada", resolution: "VPro refeita pela NOS", closedBy: ana.id });
     expect(closed.events.map((e) => e.kind).sort()).toEqual(["created", "note", "state", "state", "state", "update"]);
-    await expect(updateTicket(db, toPublic(adm), t.id, { note: "mais" })).rejects.toThrow(/já está fechada/);
+    await expect(updateTicket(db, toPublic(adm), t.id, { note: "mais" })).rejects.toThrow(/já está fechado/);
   });
 
   it("sem movimento há 2 dias úteis: avisa o responsável e o Administrador uma vez", async () => {

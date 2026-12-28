@@ -196,6 +196,19 @@ describe.skipIf(!url)("Importação de processos NOS", () => {
     expect(await inCycle("C12/2026")).toBe(c12);
   });
 
+  it("28/12/2026: tipo diferente na NOS — avisa e mantém o do CRM", async () => {
+    const H = ["NIF Cliente", "Nº Processo", "Estado Processo", "Tipo Movimento"];
+    const a = await soldLine();
+    const P = `P${tag}T1`;
+    await importNosProcesses(db, toPublic(adm), await xlsx([[a, P, "Em Curso", "Novo NIF"]], H), true);
+    const r = await importNosProcesses(db, toPublic(adm), await xlsx([[a, P, "Em Curso", "Cross Selling"]], H), true);
+    expect(r.processes[0]!.warnings.join(" ")).toMatch(/na NOS o tipo é «Cross Selling» \(XSell\), no CRM está NN/);
+    const [l] = (await db.execute(sql`select kind from sale_lines where nos_process = ${P}`)).rows as { kind: string }[];
+    expect(l!.kind).toBe("NN");
+    const [row] = (await listProcessRecords(db, toPublic(adm), { q: P })).processes;
+    expect(row).toMatchObject({ kind: "NN", nosKind: "XSell", kindMismatch: true });
+  });
+
   it("28/12/2026: processo com vários negócios sem nenhum concluído — uma linha e UMA pendência; as partes divididas antes juntam-se", async () => {
     const H = ["NIF Cliente", "Nº Processo", "Estado Processo", "Tipo Movimento", "Concluído em", "Tarifário", "Negócios", "Estado Negócio", "Observações"];
     const rows = (a: string, P: string) => [

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { and, eq, ilike, inArray, isNull, ne, sql } from "drizzle-orm";
-import { checkChargeback, cycleIndex, cycleFromIndex, parseCycle, parseRunSheet, type CbCheck, type CbLine, type CbOrigin, type RunLine } from "@basecom/shared";
+import { checkChargeback, cycleIndex, cycleFromIndex, parseCycle, parseRunSheet, type CbCheck, type CbLine, type CbOrigin, type RunLine, type SaleKind } from "@basecom/shared";
 import type { Db } from "../db/client.js";
-import { auditLog, companies, nosCbLines, nosRunImports, nosRunLines, opportunities, saleLines, sales, users } from "../db/schema.js";
+import { auditLog, companies, nosCbLines, nosRunImports, nosRunLines, opportunities, saleLineEvents, saleLines, sales, users } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
 import { readWorkbook } from "../imports/excel.js";
 import { chargebackAdjustment } from "../commissions/chargebacks.js";
@@ -79,12 +79,19 @@ async function originFor(db: Db, cb: CbLine, sameFile: RunLine[], fileCycle: str
 
 /** Linha de venda do CRM para um movimento do RUN: mesma empresa e tipo, ainda sem RUN; primeiro a do mesmo ciclo. */
 async function findSaleLine(db: Db, companyId: string, l: RunLine, cycle: string, taken: Set<string>) {
-  const rows = await db.select({ id: saleLines.id, cycle: saleLines.cycle, value: saleLines.value, nosSite: saleLines.nosSite, nosSites: saleLines.nosSites }).from(saleLines)
+  const rows = await db.select({ id: saleLines.id, kind: saleLines.kind, cycle: saleLines.cycle, value: saleLines.value, nosSite: saleLines.nosSite, nosSites: saleLines.nosSites }).from(saleLines)
     .innerJoin(sales, eq(sales.id, saleLines.saleId))
     .leftJoin(nosRunLines, eq(nosRunLines.saleLineId, saleLines.id))
-    .where(and(eq(sales.companyId, companyId), eq(saleLines.kind, l.kind!), isNull(nosRunLines.id), ne(saleLines.state, "cancelled"), ne(saleLines.state, "not_activated")));
+    .where(and(eq(sales.companyId, companyId), isNull(nosRunLines.id), ne(saleLines.state, "cancelled"), ne(saleLines.state, "not_activated")));
   const free = rows.filter((r) => !taken.has(r.id));
-  return free.find((r) => r.cycle === cycle) ?? free.find((r) => !r.cycle) ?? free[0] ?? null;
+  const same = free.filter((r) => r.kind === l.kind);
+  const found = same.find((r) => r.cycle === cycle) ?? same.find((r) => !r.cycle) ?? same[0];
+  if (found) return found;
+  // 28/12/2026 (Leonardo): o RUN manda no tipo. Sem linha do mesmo tipo, liga à linha do mesmo ciclo com outro tipo
+  // (só se houver uma) e muda o tipo, com aviso.
+  const inCycle = free.filter((r) => r.cycle === cycle);
+  const other = inCycle.length ? inCycle : free.filter((r) => !r.cycle);
+  return other.length === 1 ? other[0]! : null;
 }
 
 /**
@@ -111,10 +118,10 @@ export async function importNosRun(db: Db, user: PublicUser, fileName: string, d
 
   // RUN: ligação às vendas do CRM.
   const taken = new Set<string>();
-  const runReport: (RunReportLine & { saleLineId: string | null; previousValue: string | null })[] = [];
+  const runReport: (RunReportLine & { saleLineId: string | null; previousValue: string | null; previousKind: string | null })[] = [];
   for (const l of f.run) {
     const companyId = companyOf.get(l.nif);
-    const rep = { ...l, company: companyId ? "existing" as const : "new" as const, match: "none" as RunReportLine["match"], warnings: [] as string[], saleLineId: null as string | null, previousValue: null as string | null };
+    const rep = { ...l, company: companyId ? "existing" as const : "new" as const, match: "none" as RunReportLine["match"], warnings: [] as string[], saleLineId: null as string | null, previousValue: null as string | null, previousKind: null as string | null };
     runReport.push(rep);
     if (!l.kind) { rep.warnings.push(`Tipo de movimento «${l.movement}» desconhecido: fica só no histórico.`); continue; }
     if (l.clientValue === 0) rep.warnings.push("Valor do cliente 0: não paga pela NOS.");
@@ -122,6 +129,7 @@ export async function importNosRun(db: Db, user: PublicUser, fileName: string, d
     if (found) {
       taken.add(found.id);
       rep.match = "linked"; rep.saleLineId = found.id; rep.previousValue = found.value;
+      if (found.kind !== l.kind) { rep.previousKind = found.kind; rep.warnings.push(`O tipo muda de ${found.kind} (CRM) para ${l.kind} (RUN).`); }
       if (found.cycle && found.cycle !== cycle) rep.warnings.push(`No CRM a venda está em ${found.cycle}; o RUN é de ${cycle}.`);
       // 16/12/2026: processo com várias moradas (valor dividido em partes iguais) — liga à parte da morada deste ciclo.
       if ((found.nosSites ?? 0) > 1) rep.warnings.push(`No CRM esta venda está dividida por ${found.nosSites} moradas (esta é a ${found.nosSite}/${found.nosSites}). Confirme que o valor do RUN é só o desta morada.`);
@@ -157,7 +165,7 @@ export async function importNosRun(db: Db, user: PublicUser, fileName: string, d
     },
     warnings: f.warnings,
   };
-  const result = { applied: false, blocked, summary, run: runReport.map(({ saleLineId: _a, previousValue: _b, ...r }) => r), cb: cbReport, number: null as number | null };
+  const result = { applied: false, blocked, summary, run: runReport.map(({ saleLineId: _a, previousValue: _b, previousKind: _k, ...r }) => r), cb: cbReport, number: null as number | null };
   if (!apply) return result;
 
   const ownerId = await oldSalesOwner(db, user);
@@ -178,7 +186,9 @@ export async function importNosRun(db: Db, user: PublicUser, fileName: string, d
       let saleLineId = r.saleLineId;
       let createdOpportunityId: string | null = null;
       if (r.match === "linked" && saleLineId && r.weighted != null) {
-        await tx.update(saleLines).set({ value: String(r.weighted), updatedAt: new Date() }).where(eq(saleLines.id, saleLineId));
+        await tx.update(saleLines).set({ value: String(r.weighted), ...(r.previousKind ? { kind: r.kind! } : {}), updatedAt: new Date() }).where(eq(saleLines.id, saleLineId));
+        const [st] = r.previousKind ? await tx.select({ state: saleLines.state }).from(saleLines).where(eq(saleLines.id, saleLineId)) : [];
+        if (st) await tx.insert(saleLineEvents).values({ lineId: saleLineId, fromState: st.state, toState: st.state, note: `RUN ${cycle}: tipo mudado de ${r.previousKind} para ${r.kind}`, userId: user.id });
       } else if (r.match === "created" && companyId && r.kind) {
         // Venda antiga (anterior ao CRM): em nome do Leonardo Rocha, ativa no ciclo do RUN. Não mexe na carteira.
         const monthly = r.revenueEnd ?? r.revenueNet ?? r.weighted ?? 0;
@@ -194,7 +204,7 @@ export async function importNosRun(db: Db, user: PublicUser, fileName: string, d
         importId: imp!.id, cycle, row: r.row, nif: r.nif, companyId, name: r.name, dc: r.dc, movement: r.movement, kind: r.kind,
         revenueStart: s(r.revenueStart), revenueEnd: s(r.revenueEnd), revenueNet: s(r.revenueNet), weighted: s(r.weighted),
         permanenceEnd: s(r.permanenceEnd), permanenceFactor: s(r.permanenceFactor), clientValue: s(r.clientValue), notPaid: r.clientValue === 0,
-        multiple: s(r.multiple), commission: s(r.commission), saleLineId, previousValue: r.previousValue, createdOpportunityId, createdCompany,
+        multiple: s(r.multiple), commission: s(r.commission), saleLineId, previousValue: r.previousValue, previousKind: r.previousKind, createdOpportunityId, createdCompany,
       });
     }
     let discounts = 0, discountTotal = 0;
@@ -238,7 +248,7 @@ export async function revertNosRun(db: Db, user: PublicUser, id: string) {
     const lines = await tx.select().from(nosRunLines).where(eq(nosRunLines.importId, id));
     for (const l of lines) {
       if (l.createdOpportunityId) await tx.delete(opportunities).where(eq(opportunities.id, l.createdOpportunityId));
-      else if (l.saleLineId && l.previousValue != null) await tx.update(saleLines).set({ value: l.previousValue, updatedAt: new Date() }).where(eq(saleLines.id, l.saleLineId));
+      else if (l.saleLineId && (l.previousValue != null || l.previousKind)) await tx.update(saleLines).set({ ...(l.previousValue != null ? { value: l.previousValue } : {}), ...(l.previousKind ? { kind: l.previousKind as SaleKind } : {}), updatedAt: new Date() }).where(eq(saleLines.id, l.saleLineId));
     }
     const created = [...new Set(lines.filter((l) => l.createdCompany && l.companyId).map((l) => l.companyId!))];
     for (const c of created) {

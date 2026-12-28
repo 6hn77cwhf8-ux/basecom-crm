@@ -17,7 +17,7 @@ export type LineState = "sold" | "activating" | "active" | "deactivated" | "canc
 /** 23/12/2026: ficha do processo NOS (só leitura), como no portal. */
 export type NosProcessRow = {
   process: string; nif: string; name: string; partnerOwner: string; kindText: string; createdText: string; stateText: string; state: "concluded" | "in_progress" | "pending" | "cancelled" | null;
-  kind: "NN" | "XSell" | "Upsell" | "FID" | null; saleCycle: string | null; activationCycles: string[]; monthly: number | null; deals: number; dealsDone: number; counter: string; nextInstall: string; updatedAt: string; crmLines: number; crmOwners: string[]; crmStates: string[]; companyId: string | null;
+  kind: "NN" | "XSell" | "Upsell" | "FID" | null; nosKind: string | null; kindMismatch: boolean; saleCycle: string | null; activationCycles: string[]; monthly: number | null; deals: number; dealsDone: number; counter: string; nextInstall: string; updatedAt: string; crmLines: number; crmOwners: string[]; crmStates: string[]; companyId: string | null;
 };
 export type NosProcessSheet = {
   process: string; fields: [string, string][]; updatedAt: string | null;

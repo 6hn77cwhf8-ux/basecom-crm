@@ -1,0 +1,1 @@
+ALTER TABLE "nos_run_lines" ADD COLUMN "previous_kind" text;

@@ -16,7 +16,7 @@ import { SignatureDialog } from "./pages/Signature";
 export type PageId = "painel" | "agenda" | "marcacoes" | "empresas" | "novos" | "recebidas" | "clientesnovos" | "atuais" | "carteira" | "pendencias" | "tickets" | "oportunidades" | "vendas" | "comissoes" | "equipa" | "objetivos" | "relatorios" | "config";
 
 /** Design v2 (guia, secção 4): grupos do menu. O principal não tem título. */
-type NavItem = { id: PageId; label: string; d: string; roles?: Role[]; group: "" | "Carteira" | "Acompanhamento" | "Equipa" | "Configurações" };
+type NavItem = { id: PageId; label: string; d: string; roles?: Role[]; group: "" | "Carteira" | "Comercial" | "Equipa" | "Configurações" };
 export const NAV: NavItem[] = [
   { id: "painel", label: "Resumo", d: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z", group: "" },
   { id: "novos", label: "Ligar", d: "M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2", roles: ["sales", "team_lead"], group: "" },
@@ -28,10 +28,10 @@ export const NAV: NavItem[] = [
   { id: "empresas", label: "Empresas", d: "M4 21V4h9v17M13 9h7v12M2 21h20M7 8h3M7 12h3M7 16h3M16 13h1M16 17h1", group: "Carteira" },
   { id: "clientesnovos", label: "Novos clientes", d: "M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M3 21v-1a7 7 0 0 1 11-5.7M19 14v6M16 17h6", group: "Carteira" },
   { id: "atuais", label: "Clientes atuais", d: "M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M2 21v-1a7 7 0 0 1 14 0v1M16 3.5a4 4 0 0 1 0 7.5M22 21v-1a7 7 0 0 0-4-6.3", group: "Carteira" },
-  { id: "pendencias", label: "Pendências", d: "M12 3l10 18H2zM12 10v4M12 17h.01", group: "Acompanhamento" },
-  { id: "tickets", label: "Solicitações", d: "M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM14 7v12", group: "Acompanhamento" },
-  { id: "vendas", label: "Vendas e ativações", d: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h6M9 16h6", group: "Acompanhamento" },
-  { id: "comissoes", label: "Comissões", d: "M12 3v18M17 7.5C17 5.6 14.8 4.5 12 4.5S7 5.6 7 7.5s2.2 3 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3", group: "Acompanhamento" },
+  { id: "vendas", label: "Vendas e ativações", d: "M6 3h9l4 4v14H6zM14 3v5h5M9 12h6M9 16h6", group: "Comercial" },
+  { id: "pendencias", label: "Pendências", d: "M12 3l10 18H2zM12 10v4M12 17h.01", group: "Comercial" },
+  { id: "tickets", label: "Tickets", d: "M3 7h18v4a2 2 0 0 0 0 4v4H3v-4a2 2 0 0 0 0-4zM14 7v12", group: "Comercial" },
+  { id: "comissoes", label: "Comissões", d: "M12 3v18M17 7.5C17 5.6 14.8 4.5 12 4.5S7 5.6 7 7.5s2.2 3 5 3.5 5 1.6 5 3.5-2.2 3-5 3-5-1.1-5-3", group: "Comercial" },
   { id: "equipa", label: "Equipa", d: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8M4 21v-1a6 6 0 0 1 16 0v1", roles: ["admin", "team_lead"], group: "Equipa" },
   { id: "objetivos", label: "Objetivos", d: "M5 21V4M5 4h12l-2 4 2 4H5", group: "Equipa" },
   { id: "relatorios", label: "Relatórios", d: "M4 20V10M10 20V4M16 20v-7M2 20h20", roles: ["admin", "team_lead"], group: "Equipa" },
@@ -89,7 +89,7 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
     load(); const t = setInterval(load, 15_000); window.addEventListener(WORK_EVENT, load);
     return () => { clearInterval(t); window.removeEventListener(WORK_EVENT, load); };
   }, [user.id]);
-  const groups = ["", "Carteira", "Acompanhamento", "Equipa", "Configurações"] as const;
+  const groups = ["", "Carteira", "Comercial", "Equipa", "Configurações"] as const;
 
   return (
     <div style={{ display: "flex", height: "100dvh", background: c.surface, color: c.ink, fontFamily: font }}>
@@ -129,7 +129,7 @@ export function Shell({ user, page, onNavigate, onLogout, onOpenCompany, onUser,
                     </span>
                     {open && <span style={{ flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{n.label}</span>}
                     {open && !!b && (
-                      <span title={n.id === "recebidas" ? "Chamadas perdidas por retribuir" : n.id === "pendencias" ? "Pendências abertas" : n.id === "tickets" ? "Solicitações abertas" : undefined}
+                      <span title={n.id === "recebidas" ? "Chamadas perdidas por retribuir" : n.id === "pendencias" ? "Pendências abertas" : n.id === "tickets" ? "Tickets abertos" : undefined}
                         style={{ fontSize: 12.5, fontWeight: 500, color: c.muted, fontVariantNumeric: "tabular-nums" }}>{b > 99 ? "99+" : b}</span>
                     )}
                   </button>

@@ -31,7 +31,7 @@ export function Tickets({ me, onOpenCompany }: { me: User; onOpenCompany: (id: s
   const sel = { ...input, height: 34 };
   return (
     <>
-      <PageHeader eyebrow={lead ? "Todas as solicitações" : "As que criou e as da sua carteira"} title="Solicitações" actions={<button style={btnDark} onClick={() => setCreating(true)}>Nova solicitação</button>} />
+      <PageHeader eyebrow={lead ? "Todos os tickets" : "Os que criou e os da sua carteira"} title="Tickets" actions={<button style={btnDark} onClick={() => setCreating(true)}>Novo ticket</button>} />
       {error && <ErrorText>{error}</ErrorText>}
       {data && (
         <div style={{ display: "grid", gridTemplateColumns: `repeat(${Math.min(data.types.length + 1, 7)}, minmax(0, 1fr))`, gap: 10, marginBottom: 14 }}>
@@ -68,7 +68,7 @@ export function Tickets({ me, onOpenCompany }: { me: User; onOpenCompany: (id: s
                 <td style={{ ...td, whiteSpace: "nowrap" }} title={fmtDateTime(t.changedAt)}>{fmtDate(t.changedAt)}</td>
               </tr>
             ))}
-            {data && !data.tickets.length && <tr><td style={{ ...td, color: c.muted }} colSpan={9}>Sem solicitações com estes filtros.</td></tr>}
+            {data && !data.tickets.length && <tr><td style={{ ...td, color: c.muted }} colSpan={9}>Sem tickets com estes filtros.</td></tr>}
           </tbody>
         </table>
       </div>
@@ -106,7 +106,7 @@ export function NewTicket({ types, company, onClose, onDone }: { types?: string[
     } catch (e) { setError((e as Error).message); setBusy(false); }
   }
   return (
-    <Modal title="Nova solicitação" onClose={onClose} width={560}>
+    <Modal title="Novo ticket" onClose={onClose} width={560}>
       <Field label="Empresa">
         {co
           ? <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><span><strong>{nameCase(co.name)}</strong> · NIF {co.nif}</span>{!company && <button style={btnLink} onClick={() => { setCo(null); setSearch(""); }}>Mudar</button>}</div>
@@ -135,7 +135,7 @@ export function NewTicket({ types, company, onClose, onDone }: { types?: string[
       {error && <ErrorText>{error}</ErrorText>}
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
         <button style={btn} onClick={onClose}>Cancelar</button>
-        <button style={btnDark} disabled={busy || !co || !type || description.trim().length < 3} onClick={save}>Criar solicitação</button>
+        <button style={btnDark} disabled={busy || !co || !type || description.trim().length < 3} onClick={save}>Criar ticket</button>
       </div>
     </Modal>
   );
@@ -152,7 +152,7 @@ function TicketView({ id, onClose, onChanged, onOpenCompany }: { id: string; onC
   const [error, setError] = useState("");
   const fill = (d: TicketDetail) => { setT(d); setNosRef(d.nosRef ?? ""); setExpectedOn(d.expectedOn ?? ""); setNextAction(d.nextAction ?? ""); setResolution(d.resolution ?? ""); setTarget(""); setNote(""); };
   useEffect(() => { api.ticket(id).then(fill).catch((e) => setError(e.message)); }, [id]);
-  if (!t) return <Modal title="Solicitação" onClose={onClose}>{error ? <ErrorText>{error}</ErrorText> : "A carregar…"}</Modal>;
+  if (!t) return <Modal title="Ticket" onClose={onClose}>{error ? <ErrorText>{error}</ErrorText> : "A carregar…"}</Modal>;
 
   const closed = t.state === "fechada";
   const options = t.next.filter((s) => s !== "fechada" || t.canClose);
@@ -171,7 +171,7 @@ function TicketView({ id, onClose, onChanged, onOpenCompany }: { id: string; onC
   }
   const row = (k: string, v: React.ReactNode) => <div style={{ display: "contents" }}><span style={{ color: c.muted }}>{k}</span><span>{v}</span></div>;
   return (
-    <Modal title={`Solicitação nº ${t.number} · ${t.type}`} onClose={onClose} width={680}>
+    <Modal title={`Ticket nº ${t.number} · ${t.type}`} onClose={onClose} width={680}>
       <div style={{ display: "flex", gap: 6, alignItems: "center" }}><Chip tone={STATE_TONE[t.state]}>{TICKET_STATE_LABEL[t.state]}</Chip>{t.stale && <Chip tone="bad">Sem movimento</Chip>}</div>
       <div style={{ display: "grid", gridTemplateColumns: "150px 1fr", gap: "6px 12px", fontSize: 14 }}>
         {row("Empresa", <button style={btnLink} onClick={() => onOpenCompany(t.companyId)}>{nameCase(t.companyName)} · {t.nif}</button>)}
@@ -223,9 +223,9 @@ export function CompanyTickets({ companyId, onNew }: { companyId: string; onNew:
   useEffect(() => { load(); }, [companyId]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <section style={{ ...card, padding: 20, display: "flex", flexDirection: "column", gap: 10 }}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>Solicitações</b><button style={{ ...btn, height: 30 }} onClick={onNew}>+ Nova solicitação</button></div>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}><b>Tickets</b><button style={{ ...btn, height: 30 }} onClick={onNew}>+ Novo ticket</button></div>
       {error && <ErrorText>{error}</ErrorText>}
-      {rows?.length === 0 && <p style={{ margin: 0, fontSize: 14, color: c.muted }}>Sem solicitações.</p>}
+      {rows?.length === 0 && <p style={{ margin: 0, fontSize: 14, color: c.muted }}>Sem tickets.</p>}
       {rows?.map((t) => (
         <button key={t.id} onClick={() => setOpenId(t.id)} style={{ display: "flex", gap: 10, alignItems: "center", textAlign: "left", border: 0, background: c.card, borderRadius: 12, padding: "10px 12px", fontFamily: "inherit", fontSize: 14, cursor: "pointer" }}>
           <span style={{ color: c.muted, fontVariantNumeric: "tabular-nums" }}>nº {t.number}</span>

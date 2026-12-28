@@ -13,7 +13,7 @@ type Section = "timeLimits" | "alerts" | "tickets" | "plans" | "nosRules" | "nos
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "timeLimits", label: "Limites de tempo" },
   { id: "alerts", label: "Avisos de dados" },
-  { id: "tickets", label: "Solicitações" },
+  { id: "tickets", label: "Tickets" },
   { id: "plans", label: "Planos comissionais" },
   { id: "nosRules", label: "Processos NOS (correspondência)" },
   { id: "nosRevenue", label: "Receita NOS (multiplicadores)" },
@@ -108,9 +108,9 @@ function TicketSettings() {
   const list = [...new Set(text.split("\n").map((x) => x.trim()).filter(Boolean))];
   return (
     <section style={{ ...card, padding: 20, display: "flex", flexDirection: "column", gap: 10 }}>
-      <b style={{ fontSize: 16 }}>Tipos de solicitação</b>
-      <span style={{ fontSize: 13, color: c.muted }}>Um por linha. Não há subtipos: quem cria escreve o que o cliente pretende. «Reclamação» e «Cancelamento» avisam logo o responsável e o Administrador. Mudar o nome de um tipo não muda as solicitações já criadas.</span>
-      <textarea aria-label="Tipos de solicitação" value={text} onChange={(e) => { setText(e.target.value); setSaved(false); }} style={{ ...input, height: 170, padding: 10, fontFamily: "inherit", lineHeight: 1.5, resize: "vertical", maxWidth: 420 }} />
+      <b style={{ fontSize: 16 }}>Tipos de ticket</b>
+      <span style={{ fontSize: 13, color: c.muted }}>Um por linha. Não há subtipos: quem cria escreve o que o cliente pretende. «Reclamação» e «Cancelamento» avisam logo o responsável e o Administrador. Mudar o nome de um tipo não muda os tickets já criados.</span>
+      <textarea aria-label="Tipos de ticket" value={text} onChange={(e) => { setText(e.target.value); setSaved(false); }} style={{ ...input, height: 170, padding: 10, fontFamily: "inherit", lineHeight: 1.5, resize: "vertical", maxWidth: 420 }} />
       <label style={{ display: "flex", gap: 10, alignItems: "center", fontSize: 14 }}>
         Sem movimento: avisar o responsável e o Administrador ao fim de
         <input aria-label="Dias úteis sem movimento" type="number" min={1} max={30} value={days} onChange={(e) => { setDays(Number(e.target.value)); setSaved(false); }} style={{ ...input, width: 80 }} />

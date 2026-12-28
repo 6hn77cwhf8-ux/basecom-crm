@@ -103,7 +103,8 @@ export async function listProcessRecords(db: Db, user: PublicUser, f: ProcessFil
     const activationCycles = ls.length ? activeCycles : state === "concluded" || lastDone ? [cyc(lastDone)].filter((c): c is string => !!c) : [];
     return {
       process: r.process, nif: r.nif ?? get("NIF Cliente", "NIF"), name: get("Nome Cliente", "Cliente"), partnerOwner: get("Comercial"),
-      kindText, kind: ls[0]?.kind ?? nosKindOf(kindText, rules), saleCycle, activationCycles, monthly: ls.length ? Math.round(ls.reduce((a, l) => a + Number(l.monthly ?? 0), 0) * 100) / 100 : null, ownerIds: [...new Set(ls.map((l) => l.ownerId))],
+      kindText, kind: ls[0]?.kind ?? nosKindOf(kindText, rules), nosKind: nosKindOf(kindText, rules),
+      kindMismatch: ls.length > 0 && !!nosKindOf(kindText, rules) && ls.some((l) => l.kind !== nosKindOf(kindText, rules)), saleCycle, activationCycles, monthly: ls.length ? Math.round(ls.reduce((a, l) => a + Number(l.monthly ?? 0), 0) * 100) / 100 : null, ownerIds: [...new Set(ls.map((l) => l.ownerId))],
       createdText: get("Data Criação Processo", "Data Criação"), stateText, state,
       deals: deals.length, dealsDone: deals.filter((d) => nosStateOf(d.state, rules) === "concluded").length, counter: get("Negócios"),
       nextInstall: deals.map((d) => d.installedOn).filter(Boolean).sort()[0] ?? "",

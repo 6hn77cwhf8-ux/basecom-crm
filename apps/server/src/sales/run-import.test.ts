@@ -26,7 +26,7 @@ describe.skipIf(!url)("Importação do RUN / CB", () => {
   const year = 2100 + (Number(tag) % 800);
   type U = typeof users.$inferSelect;
   let ana: U, adm: U;
-  const nifA = `5${tag}01`, nifB = `5${tag}02`, nifC = `5${tag}03`;
+  const nifA = `5${tag}01`, nifB = `5${tag}02`, nifC = `5${tag}03`, nifD = `5${tag}04`;
   const runIds: string[] = [];
 
   beforeAll(async () => {
@@ -39,7 +39,7 @@ describe.skipIf(!url)("Importação do RUN / CB", () => {
   });
   afterAll(async () => {
     await db.delete(nosRunImports).where(inArray(nosRunImports.id, runIds));
-    await db.delete(companies).where(inArray(companies.nif, [nifA, nifB, nifC]));
+    await db.delete(companies).where(inArray(companies.nif, [nifA, nifB, nifC, nifD]));
     await db.execute(sql`delete from audit_log where user_id in ${[ana.id, adm.id]}`);
     await db.execute(sql`delete from opportunities where owner_id in ${[ana.id, adm.id]}`);
     await db.delete(users).where(inArray(users.id, [ana.id, adm.id]));
@@ -105,6 +105,23 @@ describe.skipIf(!url)("Importação do RUN / CB", () => {
     expect((await db.select().from(companies).where(inArray(companies.nif, [nifB]))).length).toBe(0);
     expect((await valueOf(nifA))[0]!.v).toBe(before);
   });
+  it("28/12/2026: o RUN manda no tipo — muda o tipo da linha do CRM, avisa, e anular o RUN repõe", async () => {
+    const [c] = await db.insert(companies).values({ nif: nifD, name: `RUN ${tag} D`, nameKey: `run ${tag} d`, accountType: "prospect" }).returning();
+    const o = await createOpportunity(db, toPublic(ana), { companyId: c!.id });
+    await winOpportunity(db, toPublic(ana), o.id, { soldTypes: { NN: 80 }, nosOp: `74${tag}`.slice(0, 7), l2b: { monthly: 80, contractMonths: 24 } });
+    await registerSale(db, toPublic(ana), o.id, [{ kind: "NN", productId: "4p", option: "1 Gbps", quantity: 1, monthly: 80, contractMonths: 24 }]);
+    const kindOf = async () => ((await db.execute(sql`select l.kind from sale_lines l join sales s on s.id = l.sale_id where s.company_id = ${c!.id}`)).rows as { kind: string }[]).map((x) => x.kind);
+    const run = await xlsx([RUN_H, ["Ana", nifD, "D LDA", "Receita adicionada", "Cross-Sell", 0, 80, 80, 60, 80, 4.5, 0]]);
+    const r = await importNosRun(db, toPublic(adm), "RUN.xlsx", run, true, `C05/${year}`);
+    runIds.push(await idOf(r.number!));
+    const line = r.run.find((x) => x.nif === nifD)!;
+    expect(line.match).toBe("linked");
+    expect(line.warnings.join(" ")).toMatch(/O tipo muda de NN \(CRM\) para XSell \(RUN\)/);
+    expect(await kindOf()).toEqual(["XSell"]);
+    await revertNosRun(db, toPublic(adm), runIds[runIds.length - 1]!);
+    expect(await kindOf()).toEqual(["NN"]);
+  });
+
   it("16 dez: venda dividida por moradas — o RUN liga à parte da morada desse ciclo e avisa para confirmar", async () => {
     const [c] = await db.insert(companies).values({ nif: nifC, name: `RUN ${tag} C`, nameKey: `run ${tag} c`, accountType: "prospect" }).returning();
     const o = await createOpportunity(db, toPublic(ana), { companyId: c!.id });

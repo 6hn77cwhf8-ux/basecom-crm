@@ -58,6 +58,9 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
     if (!p.state || !p.kind) { rep.status = "unknown"; rep.warnings.push(!p.state ? `Estado «${p.stateText}» desconhecido.` : `Tipo «${p.kindText}» desconhecido.`); continue; }
     const lines = await linesFor(db, p);
     if (!lines.length) { rep.status = "ignored"; continue; }
+    // 28/12/2026 (Leonardo): o tipo de venda é o do CRM; se a NOS disser outro, avisa e não muda.
+    for (const l of lines.filter((x) => p.kind && x.kind !== p.kind))
+      rep.warnings.push(`${lineText(l)}: na NOS o tipo é «${p.kindText}» (${p.kind}), no CRM está ${l.kind}. Fica o do CRM; mude à mão se for o caso.`);
     const open = await db.select({ id: pendencies.id, lineId: pendencies.lineId, typeId: pendencies.typeId, detail: pendencies.detail }).from(pendencies)
       .where(and(inArray(pendencies.lineId, lines.map((l) => l.id)), eq(pendencies.status, "open"))).orderBy(desc(pendencies.openedOn), desc(pendencies.createdAt));
     const planOf = (id: string, state: string): PlanLine => ({

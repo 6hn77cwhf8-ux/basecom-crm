@@ -14,7 +14,7 @@ import { FieldMeetingDialog } from "./FieldMeeting";
 type Tab = "resumo" | "contactos" | "historico" | "oportunidades" | "vendas" | "tickets";
 const TABS: { id: Tab; label: string; later?: string }[] = [
   { id: "resumo", label: "Resumo" }, { id: "contactos", label: "Contactos" }, { id: "historico", label: "Histórico" },
-  { id: "oportunidades", label: "Oportunidades" }, { id: "vendas", label: "Vendas" }, { id: "tickets", label: "Solicitações" },
+  { id: "oportunidades", label: "Oportunidades" }, { id: "vendas", label: "Vendas" }, { id: "tickets", label: "Tickets" },
 ];
 const PORTAL: Record<string, string> = { CLIENTE: "Cliente", "EX-CLIENTE": "Ex-cliente", PROSPECT: "Prospeto" };
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
@@ -122,7 +122,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
               <button style={{ ...btn, height: 40, fontSize: 15 }} title="Reunião ou pedido para ligar, na Agenda do Gestor Comercial" onClick={() => setDialog("meeting")}>Agendar reunião</button>
               {/* 07/12/2026: cliente da carteira de um colega — dá tratamento e, se for preciso, submete ao Chefe de Equipa. */}
               {me.role === "sales" && co.ownerId && co.ownerId !== me.id && <button style={{ ...btn, height: 40, fontSize: 15 }} title={`Empresa da carteira de ${co.owner ?? "outro comercial"}`} onClick={() => setDialog("lead")}>Submeter ao Chefe de Equipa</button>}
-              <button style={{ ...btn, height: 40, fontSize: 15 }} onClick={() => setDialog("ticket")}>Nova solicitação</button>
+              <button style={{ ...btn, height: 40, fontSize: 15 }} onClick={() => setDialog("ticket")}>Novo ticket</button>
               <RowMenu label={co.name} items={[
                 ...(me.role === "admin" ? [["Transferir carteira", () => setDialog("transfer")] as [string, () => void]] : []),
                 ...(co.ownerId && (me.role === "admin" || co.ownerId === me.id) ? [[`Mudar para ${co.walletKind === "NC" ? "FC" : "NC"}`, () => setDialog("kind")] as [string, () => void]] : []),

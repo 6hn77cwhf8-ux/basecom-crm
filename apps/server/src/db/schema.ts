@@ -664,6 +664,8 @@ export const nosRunLines = pgTable("nos_run_lines", {
   saleLineId: uuid("sale_line_id").references(() => saleLines.id, { onDelete: "set null" }),
   /** Valor concluído da linha antes da importação (para anular). */
   previousValue: numeric("previous_value", { precision: 12, scale: 2 }),
+  /** 28/12/2026: o tipo que a linha tinha no CRM quando o RUN o mudou (para anular o RUN). */
+  previousKind: text("previous_kind"),
   /** Venda antiga criada por esta linha (apagada ao anular). */
   createdOpportunityId: uuid("created_opportunity_id"),
   createdCompany: boolean("created_company").notNull().default(false),

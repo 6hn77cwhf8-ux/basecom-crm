@@ -35,7 +35,7 @@ const isLead = (u: PublicUser) => u.role === "admin" || u.role === "team_lead";
 
 async function load(db: Db, user: PublicUser, id: string) {
   const t = await db.query.tickets.findFirst({ where: eq(tickets.id, id) });
-  if (!t || (!isLead(user) && t.createdBy !== user.id && t.ownerId !== user.id)) throw new AuthError(404, "Solicitação não encontrada.");
+  if (!t || (!isLead(user) && t.createdBy !== user.id && t.ownerId !== user.id)) throw new AuthError(404, "Ticket não encontrado.");
   return t;
 }
 
@@ -60,7 +60,7 @@ export async function createTicket(db: Db, user: PublicUser, input: { companyId:
   }).returning();
   await db.insert(ticketEvents).values({ ticketId: t!.id, userId: user.id, kind: "created", text: `${input.type}: ${description}` });
   if (ALERT_TYPES.includes(input.type.toLowerCase())) {
-    const text = `Solicitação nº ${t!.number} — ${input.type} em ${co.name}${input.type.toLowerCase().includes("cancel") ? " (risco de chargeback se houver linhas em vigilância)" : ""}: ${description.slice(0, 120)}`;
+    const text = `Ticket nº ${t!.number} — ${input.type} em ${co.name}${input.type.toLowerCase().includes("cancel") ? " (risco de chargeback se houver linhas em vigilância)" : ""}: ${description.slice(0, 120)}`;
     await notify(db, ["admin"], { kind: "ticket_new", text, companyId: co.id, aboutUserId: user.role === "admin" ? user.id : undefined });
     if (co.ownerId !== user.id) await toPerson(db, [co.ownerId], { kind: "ticket_new", text, companyId: co.id });
   }
@@ -123,7 +123,7 @@ export async function getTicket(db: Db, user: PublicUser, id: string) {
 
 export async function updateTicket(db: Db, user: PublicUser, id: string, input: { state?: TicketState; note?: string; nosRef?: string | null; expectedOn?: string | null; nextAction?: string | null; resolution?: string }) {
   const t = await load(db, user, id);
-  if (t.state === "fechada") throw new AuthError(409, "Esta solicitação já está fechada.");
+  if (t.state === "fechada") throw new AuthError(409, "Este ticket já está fechado.");
   const now = new Date();
   const patch: Partial<typeof tickets.$inferInsert> = { changedAt: now };
   const events: { kind: string; text: string }[] = [];
@@ -136,7 +136,7 @@ export async function updateTicket(db: Db, user: PublicUser, id: string, input: 
     }
     if (input.state === "resolvida") patch.resolvedAt = now;
     if (input.state === "fechada") {
-      if (user.role !== "admin" && t.ownerId !== user.id) throw new AuthError(403, "Só o responsável ou o Administrador fecham a solicitação.");
+      if (user.role !== "admin" && t.ownerId !== user.id) throw new AuthError(403, "Só o responsável ou o Administrador fecham o ticket.");
       patch.closedAt = now; patch.closedBy = user.id;
     }
     patch.state = input.state;
@@ -176,7 +176,7 @@ export async function staleTicketAlerts(db: Db, now = new Date()) {
   const { staleBusinessDays } = await getSetting(db, "tickets");
   for (const r of rows) {
     const key = `ticket_stale:${r.id}:${r.changedAt.getTime()}`;
-    const text = `Solicitação nº ${r.number} (${r.type}, ${r.companyName}) está «${TICKET_STATE_LABEL[r.state as TicketState]}» sem movimento há mais de ${staleBusinessDays} dia(s) úteis.`;
+    const text = `Ticket nº ${r.number} (${r.type}, ${r.companyName}) está «${TICKET_STATE_LABEL[r.state as TicketState]}» sem movimento há mais de ${staleBusinessDays} dia(s) úteis.`;
     await notify(db, ["admin"], { kind: "ticket_stale", text, companyId: r.companyId, dedupeKey: key });
     await toPerson(db, [r.ownerId ?? r.createdBy], { kind: "ticket_stale", text, companyId: r.companyId, dedupeKey: key });
   }
