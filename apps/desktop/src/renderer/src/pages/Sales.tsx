@@ -193,7 +193,7 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
   const [nos, setNos] = useState(false);
   const [nosRun, setNosRun] = useState(false);
   const [claims, setClaims] = useState(false);
-  const [view, setView] = useState<"lines" | "feedback" | "processes">("lines");
+  const [view, setView] = useState<"lines" | "feedback" | "processes">("processes");
   const load = () => api.sales().then(setData).catch((e) => setErr(e.message));
   useEffect(() => { load(); api.saleCatalog().then(setCat).catch(() => undefined); }, []);
   const cycle = cycleForDate(new Date()).label;
@@ -264,16 +264,16 @@ export function Sales({ me, onOpenCompany }: { me: User; onOpenCompany: (id: str
       <section style={{ ...card, background: c.card, border: `1px solid ${c.line}`, overflowX: "auto" }}>
         <div style={{ display: "flex", gap: 10, padding: 14, alignItems: "center", flexWrap: "wrap" }}>
           <div style={segWrap} role="tablist">
+            <button role="tab" aria-selected={view === "processes"} style={segItem(view === "processes")} onClick={() => setView("processes")}>Processos NOS</button>
             <button role="tab" aria-selected={view === "lines"} style={segItem(view === "lines")} onClick={() => setView("lines")}>Linhas</button>
             <button role="tab" aria-selected={view === "feedback"} style={segItem(view === "feedback")} onClick={() => setView("feedback")}>Feedback do backoffice</button>
-            <button role="tab" aria-selected={view === "processes"} style={segItem(view === "processes")} onClick={() => setView("processes")}>Processos NOS</button>
           </div>
           <input aria-label="Pesquisar vendas" style={{ ...input, flex: 1, minWidth: 220 }} placeholder={view === "processes" ? "Pesquisar por processo, NIF ou cliente" : "Pesquisar por NIF, empresa ou OP"} value={q} onChange={(e) => setQ(e.target.value)} />
           {view === "lines" && <div style={segWrap}>{FILTERS.map(([v, l]) => <button key={v} style={segItem(state === v)} onClick={() => setState(v)}>{l}</button>)}</div>}
           {view === "lines" && me.role !== "sales" && <select aria-label="Comercial" style={input} value={owner} onChange={(e) => setOwner(e.target.value)}><option value="">Todos os comerciais</option>{owners.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
           {view === "lines" && <span style={{ fontSize: 13, color: c.muted }}>{rowsShown.length} vendas</span>}
         </div>
-        {view === "processes" ? <NosProcessList q={q} isAdmin={isAdmin} onOpen={setProc} onOpenCompany={onOpenCompany} /> : view === "feedback" ? <BackofficeFeedbackList scope="sales" q={q} onOpenCompany={onOpenCompany} /> : <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+        {view === "processes" ? <NosProcessList q={q} isAdmin={isAdmin} owners={me.role === "sales" ? [] : owners} onOpen={setProc} onOpenCompany={onOpenCompany} /> : view === "feedback" ? <BackofficeFeedbackList scope="sales" q={q} onOpenCompany={onOpenCompany} /> : <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
           <thead><tr><th style={th}>Empresa</th><th style={th}>Linha</th><th style={th}>Tipo</th><th style={{ ...th, textAlign: "right" }}>€/mês</th><th style={{ ...th, textAlign: "right" }}>Valor</th><th style={th}>Estado e ciclo</th><th style={th}>Comercial</th><th style={th} /></tr></thead>
           <tbody>
             {rowsShown.map(({ key, lines: ls, joined, many }) => {
@@ -571,22 +571,35 @@ export function NosProcessDialog({ process, onClose }: { process: string; onClos
 }
 
 const PROC_FILTERS: [string, string][] = [["", "Todos"], ["pending", "Pendentes"], ["in_progress", "Em curso"], ["concluded", "Concluídos"], ["cancelled", "Cancelados"]];
+const KIND_FILTERS: [string, string][] = [["", "Todos os tipos"], ["NN", "NN"], ["XSell", "XSell"], ["Upsell", "Upsell"], ["FID", "FID"]];
 const PROC_TONE: Record<string, "neutral" | "ok" | "warn" | "bad"> = { concluded: "ok", in_progress: "neutral", pending: "warn", cancelled: "bad" };
 
 /** 23/12/2026 (Leonardo): lista dos processos NOS, como no portal — estado, contador de negócios, instalação e ligação ao CRM. */
-function NosProcessList({ q, isAdmin, onOpen, onOpenCompany }: { q: string; isAdmin: boolean; onOpen: (p: string) => void; onOpenCompany: (id: string) => void }) {
+function NosProcessList({ q, isAdmin, owners, onOpen, onOpenCompany }: { q: string; isAdmin: boolean; owners: [string, string][]; onOpen: (p: string) => void; onOpenCompany: (id: string) => void }) {
   const [state, setState] = useState("");
   const [crm, setCrm] = useState("");
+  // 28/12/2026 (Leonardo): filtros por ciclo de venda, ciclo de ativação, tipo de venda e (Administrador e Chefe de Equipa) comercial.
+  const [saleCycle, setSaleCycle] = useState("");
+  const [activationCycle, setActivationCycle] = useState("");
+  const [kind, setKind] = useState("");
+  const [ownerId, setOwnerId] = useState("");
+  const nowIdx = cycleIndexOf(cycleForDate(new Date()).label)!;
+  const cycleOpts = Array.from({ length: 10 }, (_, i) => cycleFromIndex(nowIdx - i).label);
+  const f = { q, state, crm, saleCycle, activationCycle, kind, ownerId };
   const [rows, setRows] = useState<NosProcessRow[] | null>(null);
   const [err, setErr] = useState("");
-  useEffect(() => { const t = setTimeout(() => api.nosProcessList({ q, state, crm }).then((r) => setRows(r.processes)).catch((e) => setErr(e.message)), 250); return () => clearTimeout(t); }, [q, state, crm]);
+  useEffect(() => { const t = setTimeout(() => api.nosProcessList(f).then((r) => setRows(r.processes)).catch((e) => setErr(e.message)), 250); return () => clearTimeout(t); }, [q, state, crm, saleCycle, activationCycle, kind, ownerId]);
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", padding: "0 18px" }}>
         <div style={segWrap}>{PROC_FILTERS.map(([v, l]) => <button key={v} style={segItem(state === v)} onClick={() => setState(v)}>{l}</button>)}</div>
+        <div style={segWrap}>{KIND_FILTERS.map(([v, l]) => <button key={v} style={segItem(kind === v)} onClick={() => setKind(v)}>{l}</button>)}</div>
+        <select aria-label="Ciclo de venda" style={input} value={saleCycle} onChange={(e) => setSaleCycle(e.target.value)}><option value="">Ciclo de venda: todos</option>{cycleOpts.map((x) => <option key={x} value={x}>Venda em {x}</option>)}</select>
+        <select aria-label="Ciclo de ativação" style={input} value={activationCycle} onChange={(e) => setActivationCycle(e.target.value)}><option value="">Ciclo de ativação: todos</option>{cycleOpts.map((x) => <option key={x} value={x}>Ativação em {x}</option>)}</select>
+        {owners.length > 0 && <select aria-label="Comercial" style={input} value={ownerId} onChange={(e) => setOwnerId(e.target.value)}><option value="">Todos os comerciais</option>{owners.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</select>}
         {isAdmin && <select aria-label="Venda no CRM" style={input} value={crm} onChange={(e) => setCrm(e.target.value)}><option value="">Com e sem venda no CRM</option><option value="with">Com venda no CRM</option><option value="without">Sem venda no CRM</option></select>}
         <span style={{ fontSize: 13, color: c.muted }}>{rows ? `${rows.length} processos` : ""}</span>
-        <button style={{ ...btn, marginLeft: "auto" }} disabled={!rows?.length} title="Um negócio por linha, com os filtros escolhidos" onClick={() => api.exportNosProcesses({ q, state, crm }).catch((e) => setErr(e.message))}>Exportar Excel</button>
+        <button style={{ ...btn, marginLeft: "auto" }} disabled={!rows?.length} title="Um negócio por linha, com os filtros escolhidos" onClick={() => api.exportNosProcesses(f).catch((e) => setErr(e.message))}>Exportar Excel</button>
       </div>
       <ErrorText>{err}</ErrorText>
       <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
@@ -594,9 +607,9 @@ function NosProcessList({ q, isAdmin, onOpen, onOpenCompany }: { q: string; isAd
         <tbody>
           {(rows ?? []).map((r) => (
             <tr key={r.process}>
-              <td style={td}><button style={{ ...btnLink, fontWeight: 700 }} onClick={() => onOpen(r.process)}>{r.process}</button>{r.createdText && <div style={{ fontSize: 12, color: c.muted }}>criado {r.createdText.slice(0, 10)}</div>}</td>
+              <td style={td}><button style={{ ...btnLink, fontWeight: 700 }} onClick={() => onOpen(r.process)}>{r.process}</button>{r.createdText && <div style={{ fontSize: 12, color: c.muted }}>criado {r.createdText.slice(0, 10)}</div>}<div style={{ fontSize: 12, color: c.muted, whiteSpace: "nowrap" }}>{r.saleCycle ? `venda ${r.saleCycle}` : ""}{r.activationCycles.length ? ` · ativação ${r.activationCycles.join(", ")}` : ""}</div></td>
               <td style={{ ...td, minWidth: 180 }}>{r.companyId ? <button style={{ ...btnLink, color: c.ink, fontWeight: 600, textAlign: "left" }} onClick={() => onOpenCompany(r.companyId!)}>{nameCase(r.name || r.nif)}</button> : nameCase(r.name || r.nif)}<div style={{ fontSize: 12, color: c.muted }}>{r.nif}</div></td>
-              <td style={td}>{r.kindText || "—"}</td>
+              <td style={td}>{r.kind ? <Chip>{r.kind}</Chip> : null}<div style={{ fontSize: 12, color: c.muted }}>{r.kindText || "—"}</div></td>
               <td style={td}>{r.stateText ? <Chip tone={r.state ? PROC_TONE[r.state] : "neutral"}>{r.stateText}</Chip> : "—"}</td>
               <td style={td}>{r.deals > 0 ? <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}><span style={{ width: 54, height: 6, borderRadius: 3, background: c.selected, overflow: "hidden" }}><span style={{ display: "block", height: 6, width: `${(r.dealsDone / r.deals) * 100}%`, background: c.ok }} /></span><b style={{ fontSize: 12.5 }}>{r.dealsDone}/{r.deals}</b></span> : "—"}</td>
               <td style={{ ...td, whiteSpace: "nowrap" }}>{r.nextInstall || "—"}</td>

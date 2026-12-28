@@ -49,7 +49,8 @@ export async function salesRoutes(app: FastifyInstance, opts: { db: Db }) {
     const q = z.object({ state: z.enum(LINE_STATES).optional(), ownerId: z.string().uuid().optional(), q: z.string().max(80).optional(), companyId: z.string().uuid().optional() }).parse(req.query);
     return listSaleLines(db, req.user!, q);
   });
-  const procFilter = z.object({ q: z.string().max(80).optional(), state: z.enum(["concluded", "in_progress", "pending", "cancelled"]).optional(), crm: z.enum(["with", "without"]).optional() });
+  const procFilter = z.object({ q: z.string().max(80).optional(), state: z.enum(["concluded", "in_progress", "pending", "cancelled"]).optional(), crm: z.enum(["with", "without"]).optional(),
+    saleCycle: z.string().max(10).optional(), activationCycle: z.string().max(10).optional(), kind: z.enum(["NN", "XSell", "Upsell", "FID"]).optional(), ownerId: z.string().uuid().optional() });
   app.get("/nos-processes", any, async (req) => listProcessRecords(db, req.user!, procFilter.parse(req.query)));
   // 23/12/2026: exportar a lista (com os filtros) para Excel, um negócio por linha.
   app.get("/nos-processes.xlsx", any, async (req, reply) => reply.header("content-type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")

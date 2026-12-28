@@ -1,7 +1,7 @@
 /** Importação do ficheiro de processos da NOS (07/12/2026). Dados inventados. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import ExcelJS from "exceljs";
-import { parseNosProcesses } from "@basecom/shared";
+import { cycleForDate, parseNosProcesses } from "@basecom/shared";
 import { readWorkbook } from "../imports/excel.js";
 import { inArray, sql } from "drizzle-orm";
 import { createDb } from "../db/client.js";
@@ -154,6 +154,15 @@ describe.skipIf(!url)("Importação de processos NOS", () => {
     expect(mine[0]).toMatchObject({ state: "in_progress", deals: 2, dealsDone: 1, counter: "1 de 2", crmLines: 2 });
     expect((await listProcessRecords(db, toPublic(adm), { q: P, crm: "without" })).processes.map((x) => x.process)).toEqual([`${P}X`]);
     expect((await listProcessRecords(db, toPublic(adm), { q: P, state: "pending" })).processes.map((x) => x.process)).toEqual([`${P}X`]);
+    // 28/12/2026: filtros por tipo de venda, ciclo de venda, ciclo de ativação e comercial.
+    const now = cycleForDate(new Date()).label;
+    expect((await listProcessRecords(db, toPublic(adm), { q: P, kind: "NN" })).processes.map((x) => x.process)).toEqual([P, `${P}X`].sort().reverse());
+    expect((await listProcessRecords(db, toPublic(adm), { q: P, kind: "XSell" })).processes).toEqual([]);
+    expect((await listProcessRecords(db, toPublic(adm), { q: P, saleCycle: now })).processes.map((x) => x.process)).toContain(P);
+    expect((await listProcessRecords(db, toPublic(adm), { q: P, activationCycle: "C12/2026" })).processes.map((x) => x.process)).toEqual([P]);
+    expect((await listProcessRecords(db, toPublic(adm), { q: P, activationCycle: "C11/2026" })).processes).toEqual([]);
+    expect((await listProcessRecords(db, toPublic(adm), { q: P, ownerId: ana.id })).processes.map((x) => x.process)).toEqual([P]);
+    expect((await listProcessRecords(db, toPublic(adm), { q: P, ownerId: adm.id })).processes).toEqual([]);
     // Exportar: um negócio por linha, com as colunas do ficheiro «Negócios» — volta a ler-se igual.
     const buf = await nosProcessesXlsx(db, toPublic(ana), { q: P });
     const sheets = await readWorkbook(buf);

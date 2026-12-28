@@ -318,3 +318,8 @@ export function nosProcessRecords(headers: string[], rows: unknown[][]): NosProc
 export function nosStateOf(text: string, rules: NosProcessRules = DEFAULT_NOS_PROCESS_RULES): NosProcessState | null {
   return Object.entries(rules.states).find(([k]) => norm(k) === norm(text))?.[1] ?? null;
 }
+
+/** Tipo de venda de um «Tipo Movimento» do portal (Novo NIF → NN, …) pelas regras configuradas; null se não for conhecido. */
+export function nosKindOf(text: string, rules: NosProcessRules = DEFAULT_NOS_PROCESS_RULES): SaleKind | null {
+  return Object.entries(rules.kinds).find(([k]) => norm(k) === norm(text))?.[1] ?? null;
+}

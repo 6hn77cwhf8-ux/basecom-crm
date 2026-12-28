@@ -1,5 +1,5 @@
 import { and, desc, eq, inArray } from "drizzle-orm";
-import { LINE_STATE_LABEL, nosStateOf, nosProcessRecords as recordsOf, type LineState, type NosDealRecord } from "@basecom/shared";
+import { cycleForDate, LINE_STATE_LABEL, nosDate, nosKindOf, nosStateOf, nosProcessRecords as recordsOf, type LineState, type NosDealRecord } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { auditLog, nosProcessHistory, nosProcessRecords, saleLines, sales, users } from "../db/schema.js";
 import { AuthError, type PublicUser } from "../auth/service.js";
@@ -75,9 +75,11 @@ export async function processRecord(db: Db, user: PublicUser, process: string) {
  * 23/12/2026 (Leonardo): lista dos processos, como no portal. O Administrador vê todos (também os que não têm venda
  * no CRM); os outros só os ligados a vendas que já veem.
  */
-export async function listProcessRecords(db: Db, user: PublicUser, f: { q?: string; state?: string; crm?: "with" | "without" } = {}) {
+export type ProcessFilter = { q?: string; state?: string; crm?: "with" | "without"; saleCycle?: string; activationCycle?: string; kind?: string; ownerId?: string };
+export async function listProcessRecords(db: Db, user: PublicUser, f: ProcessFilter = {}) {
   const recs = await db.select().from(nosProcessRecords).orderBy(desc(nosProcessRecords.updatedAt)).limit(5000);
-  const links = recs.length ? await db.select({ process: saleLines.nosProcess, state: saleLines.state, ownerId: sales.ownerId, owner: users.name, companyId: sales.companyId })
+  const links = recs.length ? await db.select({ process: saleLines.nosProcess, state: saleLines.state, ownerId: sales.ownerId, owner: users.name, companyId: sales.companyId,
+    kind: saleLines.kind, createdAt: saleLines.createdAt, cycle: saleLines.cycle, commissionCycle: saleLines.commissionCycle })
     .from(saleLines).innerJoin(sales, eq(sales.id, saleLines.saleId)).innerJoin(users, eq(users.id, sales.ownerId))
     .where(inArray(saleLines.nosProcess, recs.map((r) => r.process))) : [];
   const vis = await visibleUserIds(db, user);
@@ -89,9 +91,20 @@ export async function listProcessRecords(db: Db, user: PublicUser, f: { q?: stri
     const deals = r.deals as NosDealRecord[];
     const ls = links.filter((l) => l.process === r.process);
     const stateText = get("Estado Processo", "Estado");
+    const state = stateText ? nosStateOf(stateText, rules) : null;
+    const kindText = get("Tipo Movimento");
+    // 28/12/2026 (Leonardo): ciclo de venda = ciclo em que a venda foi registada no CRM (ou, sem venda, o da criação do processo);
+    // ciclo de ativação = o ciclo em que as linhas Ativas contam (ou, sem venda, o do último negócio concluído).
+    const cyc = (d: string | null) => (d ? cycleForDate(new Date(`${d}T12:00:00Z`)).label : null);
+    const firstSale = ls.map((l) => l.createdAt).sort((x, y) => x.getTime() - y.getTime())[0];
+    const saleCycle = firstSale ? cycleForDate(firstSale).label : cyc(nosDate(get("Data Criação Processo", "Data Criação")));
+    const activeCycles = [...new Set(ls.filter((l) => l.state === "active").map((l) => l.commissionCycle ?? l.cycle).filter((c): c is string => !!c))];
+    const lastDone = deals.filter((d) => nosStateOf(d.state, rules) === "concluded").map((d) => nosDate(d.concludedAt)).filter((d): d is string => !!d).sort().pop() ?? null;
+    const activationCycles = ls.length ? activeCycles : state === "concluded" || lastDone ? [cyc(lastDone)].filter((c): c is string => !!c) : [];
     return {
       process: r.process, nif: r.nif ?? get("NIF Cliente", "NIF"), name: get("Nome Cliente", "Cliente"), partnerOwner: get("Comercial"),
-      kindText: get("Tipo Movimento"), createdText: get("Data Criação Processo", "Data Criação"), stateText, state: stateText ? nosStateOf(stateText, rules) : null,
+      kindText, kind: ls[0]?.kind ?? nosKindOf(kindText, rules), saleCycle, activationCycles, ownerIds: [...new Set(ls.map((l) => l.ownerId))],
+      createdText: get("Data Criação Processo", "Data Criação"), stateText, state,
       deals: deals.length, dealsDone: deals.filter((d) => nosStateOf(d.state, rules) === "concluded").length, counter: get("Negócios"),
       nextInstall: deals.map((d) => d.installedOn).filter(Boolean).sort()[0] ?? "",
       updatedAt: r.updatedAt, crmLines: ls.length, crmOwners: [...new Set(ls.map((l) => l.owner))], companyId: ls[0]?.companyId ?? null,
@@ -101,15 +114,19 @@ export async function listProcessRecords(db: Db, user: PublicUser, f: { q?: stri
   }).filter((r) => r.visible
     && (!f.state || r.state === f.state)
     && (!f.crm || (f.crm === "with" ? r.crmLines > 0 : r.crmLines === 0))
+    && (!f.kind || r.kind === f.kind)
+    && (!f.saleCycle || r.saleCycle === f.saleCycle)
+    && (!f.activationCycle || r.activationCycles.includes(f.activationCycle))
+    && (!f.ownerId || r.ownerIds.includes(f.ownerId))
     && (!q || `${r.process} ${r.nif} ${r.name} ${r.partnerOwner} ${r.crmOwners.join(" ")}`.toLowerCase().includes(q)));
-  return { processes: rows.map(({ visible: _v, ...r }) => r) };
+  return { processes: rows.map(({ visible: _v, ownerIds: _o, ...r }) => r) };
 }
 
 /**
  * 23/12/2026 (Leonardo): exporta a lista dos processos (com os filtros escolhidos) para Excel, um negócio por linha —
  * as mesmas colunas do ficheiro «Negócios» (pode voltar a ser importado), mais o estado no CRM.
  */
-export async function nosProcessesXlsx(db: Db, user: PublicUser, f: { q?: string; state?: string; crm?: "with" | "without" } = {}) {
+export async function nosProcessesXlsx(db: Db, user: PublicUser, f: ProcessFilter = {}) {
   const ExcelJS = (await import("exceljs")).default;
   const { processes } = await listProcessRecords(db, user, f);
   const recs = new Map(processes.length ? (await db.select().from(nosProcessRecords).where(inArray(nosProcessRecords.process, processes.map((p) => p.process)))).map((r) => [r.process, r]) : []);
