@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { api, type Batch, type ImportRow, type PreviewSummary, type SheetAction, type Upload } from "../api";
 import { btn, btnDark, c, card, Chip, ErrorText, Field, fmtDateTime, fmtInt, input, Kpi, PageHeader, td, th } from "../ui";
+import { EmailProspectsDialog } from "./EmailProspectsImport";
 
 const RESULT: Record<string, { label: string; tone: "ok" | "warn" | "bad" | "neutral" | "brand" }> = {
   new: { label: "Nova", tone: "ok" }, update: { label: "Atualizar", tone: "neutral" }, duplicate_review: { label: "Duplicado a rever", tone: "warn" },
@@ -23,6 +24,7 @@ export function ImportWizard({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [batches, setBatches] = useState<Batch[]>([]);
+  const [emails, setEmails] = useState(false);
 
   const loadBatches = () => api.imports().then(setBatches).catch(() => undefined);
   useEffect(() => { loadBatches(); }, []);
@@ -54,6 +56,7 @@ export function ImportWizard({ onBack }: { onBack: () => void }) {
       <PageHeader eyebrow="Empresas · importação" title="Importar ficheiro"
         actions={<>
           <Chip>Só Administrador</Chip>
+          {step === 0 && <button style={btn} onClick={() => setEmails(true)}>Importar lista de emails</button>}
           <button style={btn} onClick={done ? onBack : cancel}>{done ? "Voltar a Empresas" : "Cancelar"}</button>
         </>} />
 
@@ -131,6 +134,7 @@ export function ImportWizard({ onBack }: { onBack: () => void }) {
       )}
 
       <Batches batches={batches} onChange={loadBatches} />
+      {emails && <EmailProspectsDialog onClose={() => setEmails(false)} />}
     </>
   );
 }
