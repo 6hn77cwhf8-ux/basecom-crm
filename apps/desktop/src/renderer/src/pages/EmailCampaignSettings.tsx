@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { EMAIL_SEQUENCES, OPPORTUNITY_STAGES, renderEmail, type EmailCampaignConfig, type EmailSequenceId } from "@basecom/shared";
+import { EMAIL_LEGAL_FORMS, EMAIL_SEQUENCES, OPPORTUNITY_STAGES, emailCompanyName, renderEmail, type EmailCampaignConfig, type EmailSequenceId } from "@basecom/shared";
 import { api } from "../api";
 import { btn, btnDark, c, card, ErrorText, Field, input } from "../ui";
 
@@ -28,7 +28,7 @@ export function EmailCampaignSettings() {
   const set = (f: (x: EmailCampaignConfig) => void) => { const x = structuredClone(cfg); f(x); setCfg(x); setSaved(false); };
   const tpl = cfg.sequences[seq][step]!;
   const signer = cfg.signers.find((s) => s.active) ?? cfg.signers[0];
-  const preview = renderEmail(cfg, tpl, { contactName: "Sr. Exemplo", company: "Empresa Exemplo, Lda", signer },
+  const preview = renderEmail(cfg, tpl, { contactName: "Sr. Exemplo", company: emailCompanyName("EMPRESA EXEMPLO, LDA", cfg.legalForms ?? EMAIL_LEGAL_FORMS), signer },
     { unsubscribeUrl: "https://crm.basecom.pt/cancelar-emails?t=exemplo", imageUrl: signatureImage() });
   const area = { ...input, height: "auto", padding: 10, fontFamily: "inherit", lineHeight: 1.5, resize: "vertical" as const };
   const tab = (on: boolean) => ({ ...btn, height: 32, background: on ? c.ink : undefined, color: on ? "#fff" : undefined });
@@ -52,7 +52,7 @@ export function EmailCampaignSettings() {
             <Field label="Texto"><textarea aria-label="Texto do email" rows={16} style={area} value={tpl.body} onChange={(e) => set((x) => { x.sequences[seq][step]!.body = e.target.value; })} /></Field>
           </div>
           <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-            <span style={{ fontSize: 13, color: c.muted }}>Pré-visualização (empresa e contacto de exemplo, assina {signer?.name ?? "—"})</span>
+            <span style={{ fontSize: 13, color: c.muted }}>Pré-visualização (empresa «EMPRESA EXEMPLO, LDA» e contacto de exemplo, assina {signer?.name ?? "—"})</span>
             {preview.ok
               ? <><b style={{ fontSize: 14 }}>{preview.subject}</b><EmailFrame html={preview.html} height={560} /></>
               : <span role="alert" style={{ color: c.danger, fontSize: 14 }}>Este email ficaria bloqueado: falta {preview.missing.join(", ")}.</span>}
@@ -68,7 +68,19 @@ export function EmailCampaignSettings() {
           <Field label="Dias entre emails"><input aria-label="Dias entre emails" type="number" min={1} max={60} style={{ ...input, width: 90 }} value={cfg.intervalDays} onChange={(e) => set((x) => { x.intervalDays = Number(e.target.value); })} /></Field>
         </div>
         <Field label="Resposta já escrita (botão para falar; vai para a caixa de quem assina)"><textarea aria-label="Resposta já escrita" rows={2} style={area} value={cfg.replyText} onChange={(e) => set((x) => { x.replyText = e.target.value; })} /></Field>
-        <Field label="Linha por baixo do nome"><input aria-label="Linha por baixo do nome" style={input} value={cfg.signatureRole} onChange={(e) => set((x) => { x.signatureRole = e.target.value; })} /></Field>
+        <Field label="Linha por baixo do nome (igual para todos)"><input aria-label="Linha por baixo do nome" style={input} value={cfg.signatureRole} onChange={(e) => set((x) => { x.signatureRole = e.target.value; })} /></Field>
+      </section>
+
+      <section style={{ ...card, padding: 20, display: "flex", flexDirection: "column", gap: 10 }}>
+        <b style={{ fontSize: 16 }}>Nome da empresa nos emails</b>
+        <span style={{ fontSize: 13, color: c.muted }}>
+          Nos emails, o nome sai curto e normal: sem maiúsculas seguidas e sem a forma legal no fim («PADARIA CENTRAL, LDA» passa a «Padaria Central»).
+          Ficam em maiúsculas as siglas claras (com pontos, sem vogais ou com algarismos). O nome da ficha não muda. Cada nome pode ser corrigido à mão no ecrã «Aprovar emails».
+        </span>
+        <Field label="Formas legais a tirar do fim do nome (uma por linha)">
+          <textarea aria-label="Formas legais" rows={6} style={{ ...area, maxWidth: 420 }} value={(cfg.legalForms ?? EMAIL_LEGAL_FORMS).join("\n")}
+            onChange={(e) => set((x) => { x.legalForms = e.target.value.split("\n").map((v) => v.trim()).filter(Boolean); })} />
+        </Field>
       </section>
 
       <section style={{ ...card, padding: 20, display: "flex", flexDirection: "column", gap: 10 }}>

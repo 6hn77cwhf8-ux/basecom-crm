@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyReply } from "fastify";
 import { z } from "zod";
 import type { Db } from "../db/client.js";
 import { optOutOfEmail, readUnsubscribeToken } from "../email/unsubscribe.js";
-import { batchOptions, batchView, decideBatch, listBatches, prepareBatch } from "../email/batches.js";
+import { batchOptions, batchView, batchPreview, setBatchCompanyName, decideBatch, listBatches, prepareBatch } from "../email/batches.js";
 import { requireAuth } from "./auth.js";
 
 /** Página pública simples, sem scripts nem pedidos a outros sites. */
@@ -48,7 +48,19 @@ export async function emailRoutes(app: FastifyInstance, opts: { db: Db; encrypti
     return prepareBatch(db, req.user!, b, encryptionKey);
   });
   app.get("/email-batches/:id", admin, async (req) => batchView(db, encryptionKey, id.parse(req.params).id));
-  app.post("/email-batches/:id/approve", admin, async (req) => { await decideBatch(db, req.user!, id.parse(req.params).id, true); return batchView(db, encryptionKey, id.parse(req.params).id); });
+  app.post("/email-batches/:id/approve", admin, async (req) => {
+    const { configHash } = z.object({ configHash: z.string().max(64) }).parse(req.body ?? {});
+    await decideBatch(db, req.user!, id.parse(req.params).id, true, encryptionKey, configHash);
+    return batchView(db, encryptionKey, id.parse(req.params).id);
+  });
+  const item = z.object({ id: z.string().uuid(), companyId: z.string().uuid() });
+  app.get("/email-batches/:id/items/:companyId", admin, async (req) => { const p = item.parse(req.params); return batchPreview(db, encryptionKey, p.id, p.companyId); });
+  app.put("/email-batches/:id/items/:companyId/name", admin, async (req) => {
+    const p = item.parse(req.params);
+    const { name } = z.object({ name: z.string().max(160) }).parse(req.body);
+    await setBatchCompanyName(db, req.user!, p.id, p.companyId, name);
+    return batchView(db, encryptionKey, p.id);
+  });
   app.post("/email-batches/:id/reject", admin, async (req) => { await decideBatch(db, req.user!, id.parse(req.params).id, false); return batchView(db, encryptionKey, id.parse(req.params).id); });
 
   app.post("/cancelar-emails", async (req, reply) => {

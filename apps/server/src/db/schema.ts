@@ -1,3 +1,4 @@
+import type { EmailCampaignConfig } from "@basecom/shared";
 import { pgTable, uuid, text, timestamp, pgEnum, boolean, integer, jsonb, numeric, date, serial, index, uniqueIndex, customType, primaryKey } from "drizzle-orm/pg-core";
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
@@ -859,6 +860,8 @@ export const emailProspects = pgTable("email_prospects", {
   step: integer("step").notNull().default(0),
   /** Quem assina os três emails desta empresa (id da lista em Configurações), escolhido ao aprovar o primeiro lote. */
   signerId: text("signer_id"),
+  /** Nome da empresa nos emails corrigido à mão pelo Administrador (nulo = automático). O nome da ficha não muda. */
+  companyNameOverride: text("email_company_name"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("email_prospects_email_idx").on(t.email), index("email_prospects_state_idx").on(t.state, t.sequence)]);
@@ -894,6 +897,10 @@ export const emailBatches = pgTable("email_batches", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   decidedBy: uuid("decided_by").references(() => users.id),
   decidedAt: timestamp("decided_at", { withTimezone: true }),
+  /** Impressão digital das Configurações dos emails quando o lote foi preparado (para avisar se mudarem antes de aprovar). */
+  configHash: text("config_hash"),
+  /** Textos, botões, resposta, linha do cargo e quem assina, fixados ao aprovar: mudar as Configurações depois não muda o lote. */
+  approvedConfig: jsonb("approved_config").$type<EmailCampaignConfig>(),
 }, (t) => [index("email_batches_status_idx").on(t.status)]);
 
 export const emailBatchItems = pgTable("email_batch_items", {
@@ -901,4 +908,7 @@ export const emailBatchItems = pgTable("email_batch_items", {
   companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
   /** Quem vai assinar (repartido por igual pelas pessoas ativas). */
   signerId: text("signer_id").notNull(),
+  /** Fixados ao aprovar: o nome da empresa e o nome do contacto tal como vão no email. */
+  companyName: text("company_name"),
+  contactName: text("contact_name"),
 }, (t) => [primaryKey({ columns: [t.batchId, t.companyId] }), index("email_batch_items_company_idx").on(t.companyId)]);

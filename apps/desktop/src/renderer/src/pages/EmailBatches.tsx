@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { EMAIL_SEQUENCES, type EmailSequenceId } from "@basecom/shared";
-import { api, type EmailBatch, type EmailBatchRow } from "../api";
+import { api, type EmailBatch, type EmailBatchRow, type EmailBatchSample } from "../api";
 import { btn, btnDark, c, card, Chip, ErrorText, Field, fmtDateTime, fmtInt, input, Kpi, PageHeader, td, th } from "../ui";
 import { EmailFrame } from "./EmailCampaignSettings";
 
@@ -52,7 +52,8 @@ export function EmailBatches() {
         <button style={btnDark} disabled={busy || qty < 1} onClick={() => run(api.prepareEmailBatch({ sequence: seq, district: district || null, sector: sector || null, quantity: qty }))}>{busy ? "A preparar…" : "Preparar lote"}</button>
       </section>
       <ErrorText>{error}</ErrorText>
-      {batch && <BatchView b={batch} busy={busy} onDecide={(approve) => run(api.decideEmailBatch(batch.id, approve))} />}
+      {batch && <BatchView b={batch} busy={busy} onChange={setBatch}
+        onDecide={(approve) => run(api.decideEmailBatch(batch.id, approve, batch.configHash).catch(async (e) => { setBatch(await api.emailBatch(batch.id)); throw e; }))} />}
 
       <section style={{ ...card, padding: 0, overflow: "hidden", marginTop: 16 }}>
         <div style={{ padding: "16px 20px" }}><b style={{ fontSize: 16 }}>Lotes</b></div>
@@ -77,15 +78,25 @@ export function EmailBatches() {
   );
 }
 
-function BatchView({ b, busy, onDecide }: { b: EmailBatch; busy: boolean; onDecide: (approve: boolean) => void }) {
-  const [who, setWho] = useState(0);
+function BatchView({ b, busy, onDecide, onChange }: { b: EmailBatch; busy: boolean; onDecide: (approve: boolean) => void; onChange: (b: EmailBatch) => void }) {
+  const [shown, setShown] = useState<EmailBatchSample | null>(null);
   const [step, setStep] = useState(0);
   const [plain, setPlain] = useState(false);
-  useEffect(() => { setWho(0); setStep(0); }, [b.id]);
+  const [filter, setFilter] = useState("");
+  const [edit, setEdit] = useState<{ id: string; name: string } | null>(null);
+  const [err, setErr] = useState("");
+  const draft = b.status === "draft";
+  const open = (companyId: string) => api.emailBatchPreview(b.id, companyId).then((x) => { setShown(x); setStep(0); }).catch((e) => setErr(e.message));
+  useEffect(() => { setShown(b.samples[0] ?? null); setStep(0); }, [b.id]);
+  // Depois de uma correção ou de as Configurações mudarem, volta a mostrar os emails da empresa aberta.
+  useEffect(() => { if (shown && b.items.some((x) => x.companyId === shown.companyId)) open(shown.companyId); }, [b]);
   const out = b.counts.out.reduce((a, x) => a + x.n, 0);
-  const s = b.samples[who];
-  const mail = s?.emails[step];
+  const blocked = b.items.filter((x) => x.blocked.length).length;
+  const mail = shown?.emails[step];
   const tab = (on: boolean) => ({ ...btn, height: 30, background: on ? c.ink : undefined, color: on ? "#fff" : undefined });
+  const q = filter.trim().toLowerCase();
+  const rows = q ? b.items.filter((x) => `${x.company} ${x.original} ${x.nif}`.toLowerCase().includes(q)) : b.items;
+  const save = () => { if (!edit) return; setErr(""); api.renameEmailBatchCompany(b.id, edit.id, edit.name).then((v) => { setEdit(null); onChange(v); }).catch((e) => setErr(e.message)); };
   return (
     <section style={{ ...card, padding: 20, display: "flex", flexDirection: "column", gap: 16 }}>
       <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
@@ -93,6 +104,17 @@ function BatchView({ b, busy, onDecide }: { b: EmailBatch; busy: boolean; onDeci
         <span style={{ color: c.muted, fontSize: 14 }}>{[b.district, b.sector].filter(Boolean).join(" · ") || "Todos os distritos e setores"} · até {fmtInt(b.quantity)} empresas</span>
         <Chip tone={STATUS[b.status].tone}>{STATUS[b.status].label}</Chip>
       </div>
+      {b.configChanged && (
+        <div role="alert" style={{ background: c.warnSoft, color: c.ink, borderRadius: 12, padding: "12px 14px", fontSize: 14 }}>
+          <b>As Configurações dos emails mudaram depois de preparar este lote.</b> Os emails abaixo já mostram as alterações: reveja-os antes de aprovar.
+        </div>
+      )}
+      {b.frozen && (
+        <div style={{ background: c.okSoft, borderRadius: 12, padding: "12px 14px", fontSize: 14 }}>
+          <b>Lote fechado.</b> Mostra exatamente o que foi aprovado: textos, botões, resposta, linha do cargo, quem assina e nomes.
+          {b.settingsChangedSince && " As Configurações mudaram depois, mas este lote não muda."} Não foi enviado nada.
+        </div>
+      )}
       <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
         <Kpi label="Entram no lote" value={fmtInt(b.counts.included)} hint={b.signers.map((x) => `${x.name}: ${fmtInt(x.n)}`).join(" · ") || "—"} />
         <Kpi label="Ficam de fora" value={fmtInt(out)} hint={`de ${fmtInt(b.counts.candidates)} na lista`} />
@@ -105,15 +127,56 @@ function BatchView({ b, busy, onDecide }: { b: EmailBatch; busy: boolean; onDeci
           <tbody>{b.counts.out.map((x) => <tr key={x.key}><td style={td}>{x.label}</td><td style={{ ...td, textAlign: "right" }}>{fmtInt(x.n)}</td></tr>)}</tbody>
         </table>
       )}
-      {s ? (
+
+      {!!b.items.length && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <b style={{ fontSize: 15 }}>Empresas do lote e nome nos emails</b>
+            <input aria-label="Procurar empresa" placeholder="Procurar" style={{ ...input, width: 220, height: 34 }} value={filter} onChange={(e) => setFilter(e.target.value)} />
+            {draft && <span style={{ fontSize: 13, color: c.muted }}>Pode corrigir um nome antes de aprovar. A correção fica para os emails seguintes dessa empresa; o nome da ficha não muda.</span>}
+          </div>
+          <div style={{ maxHeight: 320, overflow: "auto", border: `1px solid ${c.line}`, borderRadius: 12 }}>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 14 }}>
+              <thead><tr><th style={th}>Nome no email</th><th style={th}>Nome na ficha</th><th style={th}>NIF</th><th style={th}>Assina</th><th style={th} /></tr></thead>
+              <tbody>
+                {rows.map((x) => (
+                  <tr key={x.companyId} style={{ background: shown?.companyId === x.companyId ? c.sunken : undefined }}>
+                    <td style={td}>
+                      {edit?.id === x.companyId ? (
+                        <span style={{ display: "flex", gap: 6 }}>
+                          <input aria-label="Nome no email" autoFocus style={{ ...input, height: 30, width: 240 }} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") save(); if (e.key === "Escape") setEdit(null); }} />
+                          <button style={{ ...btnDark, height: 30 }} onClick={save}>Guardar</button>
+                          <button style={{ ...btn, height: 30 }} onClick={() => setEdit(null)}>Cancelar</button>
+                        </span>
+                      ) : (
+                        <span><b>{x.company}</b>{x.custom && <span style={{ color: c.muted, fontSize: 12 }}> · corrigido à mão</span>}{!!x.blocked.length && <span style={{ color: c.danger, fontSize: 12 }}> · bloqueado: falta {x.blocked.join(", ")}</span>}</span>
+                      )}
+                    </td>
+                    <td style={{ ...td, color: c.muted }}>{x.original}</td>
+                    <td style={td}>{x.nif}</td>
+                    <td style={td}>{x.signer}</td>
+                    <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>
+                      {draft && edit?.id !== x.companyId && <button style={{ ...btn, height: 30, marginRight: 6 }} onClick={() => setEdit({ id: x.companyId, name: x.company })}>Corrigir</button>}
+                      <button style={{ ...btn, height: 30 }} onClick={() => open(x.companyId)}>Ver emails</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {draft && <span style={{ fontSize: 12, color: c.muted }}>Para voltar ao nome automático, corrija e deixe em branco.</span>}
+        </div>
+      )}
+      <ErrorText>{err}</ErrorText>
+
+      {shown ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          <b style={{ fontSize: 15 }}>Emails tal como vão sair</b>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>{b.samples.map((x, i) => <button key={x.companyId} style={tab(who === i)} onClick={() => setWho(i)}>{x.company}</button>)}</div>
+          <b style={{ fontSize: 15 }}>Emails tal como vão sair · {shown.company}</b>
           <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
             {[0, 1, 2].map((i) => <button key={i} style={tab(step === i)} onClick={() => setStep(i)}>Email {i + 1}{i ? ` · dia ${i * b.intervalDays}` : ""}</button>)}
             <label style={{ display: "flex", gap: 6, alignItems: "center", fontSize: 14, marginLeft: 8 }}><input type="checkbox" checked={plain} onChange={(e) => setPlain(e.target.checked)} />Versão só de texto</label>
           </div>
-          <span style={{ fontSize: 14, color: c.muted }}>Para: <b style={{ color: c.ink }}>{s.to}</b> · De: <b style={{ color: c.ink }}>{s.signer}</b> · NIF {s.nif}</span>
+          <span style={{ fontSize: 14, color: c.muted }}>Para: <b style={{ color: c.ink }}>{shown.to}</b> · De: <b style={{ color: c.ink }}>{shown.signer}</b> · NIF {shown.nif}</span>
           {mail?.ok ? (
             <>
               <span style={{ fontSize: 14 }}>Assunto: <b>{mail.subject}</b></span>
@@ -122,11 +185,14 @@ function BatchView({ b, busy, onDecide }: { b: EmailBatch; busy: boolean; onDeci
           ) : <span role="alert" style={{ color: c.danger }}>Bloqueado: falta {mail?.ok === false ? mail.missing.join(", ") : "—"}.</span>}
         </div>
       ) : <span style={{ color: c.muted }}>Nenhuma empresa entra neste lote.</span>}
-      {b.status === "draft" && (
+      {draft && (
         <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-          <button style={btnDark} disabled={busy || !b.counts.included} onClick={() => onDecide(true)}>Aprovar lote ({fmtInt(b.counts.included)} empresas)</button>
+          <button style={btnDark} disabled={busy || !b.counts.included || blocked > 0} onClick={() => onDecide(true)}>Aprovar lote ({fmtInt(b.counts.included)} empresas)</button>
           <button style={btn} disabled={busy} onClick={() => onDecide(false)}>Recusar lote</button>
-          <span style={{ fontSize: 13, color: c.muted }}>Aprovar só deixa o lote pronto: não envia nada. No envio, cada empresa volta a ser verificada.</span>
+          <span style={{ fontSize: 13, color: blocked ? c.danger : c.muted }}>
+            {blocked ? `${fmtInt(blocked)} empresa(s) com emails bloqueados: corrija as Configurações ou recuse o lote.`
+              : "Aprovar fecha o lote como está e não envia nada. No envio, cada empresa volta a ser verificada."}
+          </span>
         </div>
       )}
     </section>
