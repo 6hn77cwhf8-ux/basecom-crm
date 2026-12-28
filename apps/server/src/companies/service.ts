@@ -63,6 +63,7 @@ const UNIDENTIFIED = sql`(${companies.accountType} = 'client' and ${companies.ow
 /** Campanha e tipo da NBO («SOMA | Adicionar fixo»), sem as ofertas. */
 export const NBO_HEAD = sql.raw(`trim(split_part(nbo_campaign, ' — ', 1))`);
 
+export const companyWhere = (f: CompanyFilters) => where(f);
 function where(f: CompanyFilters) {
   const c: (SQL | undefined)[] = [searchCond(f.q ?? "")];
   if (f.accountType) c.push(eq(companies.accountType, f.accountType));

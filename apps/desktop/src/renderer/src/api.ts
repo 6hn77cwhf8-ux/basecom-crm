@@ -486,6 +486,14 @@ export const api = {
   nosRuns: () => call<{ runs: NosRunSaved[] }>("/nos-runs"),
   nosClaims: () => call<{ claims: NosClaim[] }>("/nos-claims").then((r) => r.claims),
   updateNosClaim: (id: string, status: "open" | "resolved", note: string | null) => call<{ ok: true }>(`/nos-claims/${id}`, { method: "POST", body: JSON.stringify({ status, note }) }),
+  /** 28/12/2026: só o Administrador; com os filtros do ecrã. */
+  exportCompanies: async (f: CompanyFilters) => {
+    const res = await fetch(`${API_URL}/companies.xlsx${qs({ ...f, offset: undefined, limit: undefined })}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Não foi possível exportar.");
+    const url = URL.createObjectURL(await res.blob());
+    const a = document.createElement("a"); a.href = url; a.download = "Empresas.xlsx"; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  },
   exportNosProcesses: async (f: Record<string, string | undefined>) => {
     const res = await fetch(`${API_URL}/nos-processes.xlsx?${new URLSearchParams(Object.entries(f).filter(([, v]) => v) as [string, string][])}`, { headers: token ? { authorization: `Bearer ${token}` } : {} });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "Não foi possível exportar.");

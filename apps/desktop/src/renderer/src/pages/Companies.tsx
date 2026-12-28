@@ -22,6 +22,7 @@ export function Companies({ me, onOpen, onImport, preset }: { me: User; onOpen: 
   const [opts, setOpts] = useState<FilterOptions>({ municipalities: [], districts: [], sectors: [] });
   const [error, setError] = useState("");
   const isAdmin = me.role === "admin";
+  const [exporting, setExporting] = useState(false);
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [dialog, setDialog] = useState<"transfer" | "scheduled" | "delete" | "new" | "campaign" | null>(null);
   const [notice, setNotice] = useState("");
@@ -63,6 +64,9 @@ export function Companies({ me, onOpen, onImport, preset }: { me: User; onOpen: 
         actions={<>
           {isAdmin && !preset && <button style={btn} onClick={() => setDialog("scheduled")}>Transferências agendadas</button>}
           {isAdmin && !preset && <button style={btn} onClick={onImport} title="Só o Administrador">Importar ficheiro</button>}
+          {isAdmin && <button style={btn} disabled={exporting || !data?.total} title="Exporta para Excel as empresas deste filtro (sem filtros, a base toda). Fica na auditoria."
+            onClick={() => { setExporting(true); const walletOnly = preset?.accountType === "client"; api.exportCompanies({ ...f, ...(walletOnly && (!f.owner || f.owner === "none") ? { owner: "any" } : {}) }).catch((e) => setError(e.message)).finally(() => setExporting(false)); }}>
+            {exporting ? "A exportar…" : `Exportar Excel${data ? ` (${fmtInt(data.total)})` : ""}`}</button>}
           {me.role !== "lead_loader" && <button style={btn} onClick={() => setDialog("campaign")} title="Cria uma campanha sua com os filtros escolhidos; fica guardada no Ligar">Criar campanha de marcações</button>}
           <button style={btnDark} onClick={() => setDialog("new")}>Nova empresa</button>
         </>} />

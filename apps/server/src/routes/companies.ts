@@ -7,6 +7,7 @@ import { assertCanOpenCompany, companyScope, submitToLead } from "../companies/a
 import { AuthError } from "../auth/service.js";
 import { editCompanyData, editL2B, liftDissatisfied, markFormerClient } from "../companies/status.js";
 import { createCompany } from "../companies/create.js";
+import { companiesXlsx } from "../companies/export.js";
 import { getSetting, tagNames } from "../settings.js";
 import { setCompanyTags } from "../companies/tags.js";
 import { companyKpis, listCompanyIds, filterOptions, getCompany, listCompanies, quickSearch, SORT_KEYS } from "../companies/service.js";
@@ -37,6 +38,8 @@ export async function companyRoutes(app: FastifyInstance, opts: { db: Db }) {
     });
   app.get("/companies", any, async (req) => listCompanies(db, filters.parse(req.query), await companyScope(db, req.user!)));
   app.get("/companies/ids", { preHandler: requireAuth(db, ["admin"]) }, async (req) => ({ ids: await listCompanyIds(db, filters.parse(req.query)) }));
+  app.get("/companies.xlsx", { preHandler: requireAuth(db, ["admin"]) }, async (req, reply) => reply.header("content-type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    .header("content-disposition", 'attachment; filename="Empresas.xlsx"').send(await companiesXlsx(db, req.user!, filters.parse(req.query))));
   app.get("/companies/kpis", any, async (req) => companyKpis(db, await companyScope(db, req.user!)));
   app.get("/companies/options", any, async () => filterOptions(db));
   // Só as tags configuradas pelo Administrador (sem dados de empresas): usada pelo Carregador de leads no ecrã Nova empresa.
