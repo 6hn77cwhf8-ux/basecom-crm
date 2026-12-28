@@ -109,6 +109,11 @@ function filterCond(f: CampaignFilters) {
   return ok.length ? sql.join(ok, sql` and `) : sql`true`;
 }
 
+/** Empresa com venda que não caiu (alias «c»). Usada também pela prospeção por email. */
+export const soldCond = sql`exists (select 1 from opportunities so where so.company_id = c.id and so.stage = 'won'
+      and not exists (select 1 from sales ss where ss.opportunity_id = so.id
+        and not exists (select 1 from sale_lines sl where sl.sale_id = ss.id and sl.state not in ('cancelled', 'not_activated'))))`;
+
 /** Regras fixas (porque uma empresa pode ficar de fora), cada uma com o seu nome para explicar contagens a zero. */
 function ruleConds(f: CampaignFilters, memberIds: string[], excludeCampaignId?: string) {
   // Partilha (13 nov): enquanto ninguém falou com a empresa, pode estar em várias campanhas; depois da primeira chamada atendida, fica só numa.
@@ -123,9 +128,7 @@ function ruleConds(f: CampaignFilters, memberIds: string[], excludeCampaignId?: 
     // 10 dez: a campanha de marcações do comercial partilha empresas com as outras campanhas (a primeira chamada atendida tira-a das restantes).
     otherCampaign: f.personal ? sql`false` : other,
     // 03 dez + 10 dez: venda → a empresa sai do circuito das campanhas. Volta só se a venda cair toda (nenhuma linha ativa nem por ativar).
-    sold: sql`exists (select 1 from opportunities so where so.company_id = c.id and so.stage = 'won'
-      and not exists (select 1 from sales ss where ss.opportunity_id = so.id
-        and not exists (select 1 from sale_lines sl where sl.sale_id = ss.id and sl.state not in ('cancelled', 'not_activated'))))`,
+    sold: soldCond,
   };
 }
 

@@ -75,7 +75,7 @@ export type Note = { id: string; kind: string; text: string; at: string; user: s
 export type CompanyDetail = {
   company: CompanyRow & { size: string | null; employeesBand: string | null; l2bMonthly: string | null; address: string | null; postalCode: string | null; economicGroup: string | null; lastSourceYear: number | null; sources: string | null; createdAt: string; updatedAt: string;
     annualRevenue: string | null; locationsPotential: string | null; rgu: Record<string, number> | null; product: string | null; technology: string | null;
-    loyaltyMonths: number | null; portalStatus: string | null; nosExitMonth: string | null; nboCampaign: string | null; foundedOn?: string | null; tags?: string[]; addressEditedAt: string | null; contactsLockedAt: string | null; dissatisfiedUntil?: string | null; l2bEditedAt?: string | null };
+    loyaltyMonths: number | null; portalStatus: string | null; nosExitMonth: string | null; nboCampaign: string | null; foundedOn?: string | null; tags?: string[]; addressEditedAt: string | null; contactsLockedAt: string | null; dissatisfiedUntil?: string | null; doNotEmail?: boolean; l2bEditedAt?: string | null };
   contacts: Contact[]; notes: Note[];
   wallet: { id: string; kind: string; status: string; effectiveFrom: string; reason: string | null; toOwner: string | null; createdAt: string }[];
 };
@@ -249,6 +249,13 @@ export type NosImport = {
   applied: boolean;
   summary: { processes: number; linked: number; ignored: number; unknown: number; changes: number; warnings: number };
   processes: { process: string; nif: string; name: string; stateText: string; kindText: string; status: "linked" | "unknown"; changes: string[]; warnings: string[] }[];
+};
+
+/** Prospeção por email (28/12/2026): contagens da importação e linhas que não entram. */
+export type EmailProspectsImport = {
+  applied: boolean;
+  summary: { rows: number; linked: number; toSend: number; shared: number; prospects: number; nosClients: number; notFound: number; rejected: number };
+  problems: { line: number; nif: string; problem: string }[];
 };
 
 /** RUN / CB da NOS (09/12/2026): só o Administrador. */
@@ -510,6 +517,7 @@ export const api = {
   },
   revertNosRun: (id: string, code: string) => call<{ ok: true }>(`/nos-runs/${id}/revert`, { method: "POST", body: JSON.stringify({ code }) }),
   nosProcesses: (file: File, code?: string) => file.arrayBuffer().then((buf) => call<NosImport>(`/imports/nos-processes${code ? "?apply=1" : ""}`, { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", ...(code ? { "x-code": code } : {}) } })),
+  importEmailProspects: (file: File, code?: string) => file.arrayBuffer().then((buf) => call<EmailProspectsImport>(`/imports/email-prospects${code ? "?apply=1" : ""}`, { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name), ...(code ? { "x-code": code } : {}) } })),
   /** 08/12/2026: «Carregar Excel» do Carregador de leads (só empresas novas; devolve só contagens). */
   importLeads: (file: File) => file.arrayBuffer().then((buf) => call<{ number: number; created: number; existed: number; notImported: number; toCheck: number }>("/imports/leads", { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name) } })),
   uploadBase: (file: File) => file.arrayBuffer().then((buf) => call<Upload>("/imports/base", { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name) } })),

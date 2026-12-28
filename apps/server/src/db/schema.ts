@@ -148,6 +148,8 @@ export const companies = pgTable("companies", {
   contactsLockedAt: timestamp("contacts_locked_at", { withTimezone: true }),
   /** RGPD: nunca é reativada por uma importação. */
   doNotContact: boolean("do_not_contact").notNull().default(false),
+  /** 28/12/2026: pediu para não receber emails. Só trava os emails (o Ligar continua) e nenhuma importação a retira. */
+  doNotEmail: boolean("do_not_email").notNull().default(false),
   /** Empresa encerrada (resultado «Empresa encerrada»): sai de todas as campanhas. */
   inactive: boolean("inactive").notNull().default(false),
   /** Não entra em campanhas antes desta data (prazo de reutilização do motivo de recusa). */
@@ -833,3 +835,39 @@ export const nosProcessHistory = pgTable("nos_process_history", {
   userId: uuid("user_id").references(() => users.id),
   changes: jsonb("changes").notNull(),
 }, (t) => [index("nos_process_history_process_idx").on(t.process, t.at)]);
+
+/* ───────────── Prospeção por email (28/12/2026) — ver docs/prospecao-email.md ───────────── */
+
+/** Uma linha por empresa que está na campanha de email: que endereço usar e em que ponto da sequência está. */
+export const emailProspects = pgTable("email_prospects", {
+  companyId: uuid("company_id").primaryKey().references(() => companies.id, { onDelete: "cascade" }),
+  /** Sempre em minúsculas. */
+  email: text("email").notNull(),
+  /** Só para usar se o principal for devolvido. */
+  reserveEmail: text("reserve_email"),
+  /** Resultado do serviço de verificação. Nulo = ainda por verificar. */
+  emailValid: boolean("email_valid"),
+  /** Falso = o endereço é partilhado e quem recebe é outra empresa. */
+  send: boolean("send").notNull(),
+  /** Origem «campanha de email»: a marca que o desenho das comissões vai usar. */
+  origin: text("origin").notNull().default("email_campaign"),
+  /** prospect = captação · nos_client = clientes NOS (renovação e upgrade), com mensagem própria */
+  sequence: text("sequence").notNull(),
+  /** not_started | active | replied | finished | opted_out */
+  state: text("state").notNull().default("not_started"),
+  /** Quantos emails da sequência já foram enviados. */
+  step: integer("step").notNull().default(0),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [index("email_prospects_email_idx").on(t.email), index("email_prospects_state_idx").on(t.state, t.sequence)]);
+
+/**
+ * Pedidos para deixar de receber emails. De propósito sem ligação à empresa: o pedido continua a valer
+ * se a empresa for apagada e voltar a entrar, e vale para todas as empresas que usem o mesmo endereço.
+ */
+export const emailOptOuts = pgTable("email_opt_outs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  nif: text("nif").notNull(),
+  email: text("email").notNull(),
+  at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+}, (t) => [uniqueIndex("email_opt_outs_nif_email_idx").on(t.nif, t.email), index("email_opt_outs_email_idx").on(t.email)]);

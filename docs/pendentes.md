@@ -392,3 +392,7 @@ Ficheiros reais (dados de clientes): não entram no repositório. Estrutura obse
 - **Empresa ganha voltava a cair no Ligar** (ex.: NIF 516063995): as campanhas não excluíam empresas ganhas e a venda no «Em cliente» não tirava as tags. Corrigido: com venda em curso ou ativa fica fora das campanhas; volta só se todas as linhas caírem.
 - **Ponto:** começar a contar o tempo no primeiro toque do dia na app Android (resposta de 10/12) — feito 16/12: abrir ou tocar na app abre o ponto; o login no computador continua o mesmo período (sem buraco).
 - Gestor Comercial: sem avisos de tempos, mantém o ponto (confirmado 10/12) — feito 16/12 (sem aviso de intervalo, de tempo em cliente nem de resultado tardio).
+
+## 28/12/2026 — Prospeção por email
+- Primeira parte feita: lista de emails, cancelamento e decisão de quem pode receber. Ainda não envia nada.
+- Desenho completo, comissões por confirmar e decisões em aberto: [`prospecao-email.md`](prospecao-email.md).

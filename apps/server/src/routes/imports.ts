@@ -5,6 +5,7 @@ import { requireAuth } from "./auth.js";
 import { verifyStepUp } from "../auth/service.js";
 import { deleteCompanies } from "../companies/wallet.js";
 import { importNosProcesses } from "../sales/nos-import.js";
+import { importEmailProspects } from "../email/import.js";
 import { importLeads } from "../imports/leads.js";
 import { importNosRun, listNosClaims, listNosRunCb, listNosRuns, nosClaimsXlsx, revertNosRun, updateNosClaim } from "../sales/run-import.js";
 import { commitBase, discardBatch, listBatchRows, listBatches, previewBase, revertBatch, uploadBase } from "../imports/base.js";
@@ -40,6 +41,14 @@ export async function importRoutes(app: FastifyInstance, opts: { db: Db; encrypt
     const q = z.object({ apply: z.enum(["1"]).optional() }).parse(req.query);
     if (q.apply) await verifyStepUp(db, encryptionKey, req.user!.id, code.parse({ code: String(req.headers["x-code"] ?? "") }).code, "importacao_processos_nos");
     return importNosProcesses(db, req.user!, req.body as Buffer, !!q.apply);
+  });
+
+  // Prospeção por email (28/12/2026): sem «apply» só mostra; gravar pede o código 2FA. Só o Administrador.
+  app.post("/imports/email-prospects", { ...admin, bodyLimit: MAX_FILE }, async (req) => {
+    const q = z.object({ apply: z.enum(["1"]).optional() }).parse(req.query);
+    const name = decodeURIComponent(String(req.headers["x-file-name"] ?? "prospecao.csv")).slice(0, 200);
+    if (q.apply) await verifyStepUp(db, encryptionKey, req.user!.id, code.parse({ code: String(req.headers["x-code"] ?? "") }).code, "importacao_prospecao_email");
+    return importEmailProspects(db, req.user!, name, req.body as Buffer, !!q.apply);
   });
 
   // RUN / CB da NOS (09/12/2026): sem «apply» só mostra; gravar e anular pedem o código 2FA. Só o Administrador.
