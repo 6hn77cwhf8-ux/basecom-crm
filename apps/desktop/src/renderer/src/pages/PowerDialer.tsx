@@ -102,7 +102,8 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
     setError("");
     const before = phase;
     setPhase("loading"); // trava a contagem para a seguinte enquanto abre a empresa que ligou
-    if (before === "calling" && callId) await api.discardCall(callId).catch(() => undefined);
+    // Recebida (não retribuir): o telemóvel não desliga — desligar recusava a chamada que está a entrar.
+    if (before === "calling" && callId) await api.discardCall(callId, !dial).catch(() => undefined);
     try {
       const v = await api.companyScriptView(companyId);
       setCur(v); setConsulted(false); consultedRef.current = false; setSkipping(false); setStep("opening"); setDecisor(null); setChanging(false); setNewName(""); setNewSal("");
@@ -348,7 +349,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
             </button>
             <button style={{ ...btnDark, height: "auto", padding: "12px 14px", textAlign: "left", display: "flex", flexDirection: "column", gap: 2 }} onClick={() => {
               setAskedFor(incoming.id); reloadAfter.current = true;
-              if (callId) api.discardCall(callId).catch(() => undefined);
+              if (callId) api.discardCall(callId, true).catch(() => undefined);
               setCallId(null); setPhase("idle"); setLive(false);
             }}>
               <span style={{ fontSize: 13, fontWeight: 700, opacity: 0.8 }}>A chamada que entrou</span>

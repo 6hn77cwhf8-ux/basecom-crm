@@ -379,12 +379,14 @@ export async function endCall(db: Db, user: PublicUser, callId: string) {
 }
 
 /** «Fechar sem registar» (18 nov): só numa chamada que não foi atendida (marcada por engano); não conta no dia. */
-export async function discardCall(db: Db, user: PublicUser, callId: string) {
+export async function discardCall(db: Db, user: PublicUser, callId: string, opts: { keepPhone?: boolean } = {}) {
   const c = await db.query.calls.findFirst({ where: eq(calls.id, callId) });
   if (!c || c.userId !== user.id) throw new AuthError(404, "Chamada não encontrada.");
   if (c.savedAt) throw new AuthError(409, "O resultado desta chamada já foi registado.");
   if (c.answered) throw new AuthError(409, "A chamada foi atendida: registe o resultado.");
-  if (!c.endedAt) await queueHangup(db, user.id, callId);
+  // 28/12/2026 (Catarina): a cancelar porque entrou uma chamada, o telemóvel NÃO desliga — no Android «desligar» com uma
+  // chamada a tocar recusa a que está a entrar (perdiam-se as duas). Ao atender a que entrou, o telemóvel troca sozinho.
+  if (!c.endedAt && !opts.keepPhone) await queueHangup(db, user.id, callId);
   await db.update(calls).set({ endedAt: c.endedAt ?? new Date(), savedAt: new Date(), effect: "discarded" }).where(eq(calls.id, callId));
   // Volta ao início da fila, sem contar tentativa (ex.: cancelada porque entrou uma chamada).
   if (c.entryId) await db.update(campaignEntries).set({ lockedBy: null, lockedUntil: null, nextAt: new Date() }).where(and(eq(campaignEntries.id, c.entryId), eq(campaignEntries.status, "pending")));

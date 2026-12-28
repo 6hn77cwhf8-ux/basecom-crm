@@ -48,7 +48,11 @@ export async function dialerRoutes(app: FastifyInstance, opts: { db: Db }) {
     await db.insert(auditLog).values({ userId: req.user!.id, action: "dialer_parado", entity: "user", entityId: req.user!.id, details: `${b.reason} · ${JSON.stringify(b.state ?? {})}`.slice(0, 1000) });
     return { ok: true };
   });
-  app.post("/calls/:id/discard", any, async (req) => { await discardCall(db, req.user!, id.parse(req.params).id); return { ok: true }; });
+  app.post("/calls/:id/discard", any, async (req) => {
+    const b = z.object({ keepPhone: z.boolean().optional() }).parse(req.body ?? {});
+    await discardCall(db, req.user!, id.parse(req.params).id, { keepPhone: b.keepPhone });
+    return { ok: true };
+  });
   app.post("/calls/:id/result", any, async (req) => {
     const b = z.object({
       outcomeId: z.string().min(1), reasonId: z.string().optional(), comment: z.string().max(2000).optional(),

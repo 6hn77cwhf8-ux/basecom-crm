@@ -449,7 +449,7 @@ export const api = {
   ticket: (id: string) => call<TicketDetail>(`/tickets/${id}`),
   createTicket: (b: { companyId: string; type: string; description: string; nosRef?: string; expectedOn?: string; nextAction?: string }) => call<TicketRow>("/tickets", { method: "POST", body: JSON.stringify(b) }),
   updateTicket: (id: string, b: { state?: TicketState; note?: string; nosRef?: string | null; expectedOn?: string | null; nextAction?: string | null; resolution?: string }) => call<TicketDetail>(`/tickets/${id}`, { method: "PATCH", body: JSON.stringify(b) }),
-  discardCall: (id: string) => call<{ ok: boolean }>(`/calls/${id}/discard`, { method: "POST", body: "{}" }),
+  discardCall: (id: string, keepPhone = false) => call<{ ok: boolean }>(`/calls/${id}/discard`, { method: "POST", body: JSON.stringify(keepPhone ? { keepPhone: true } : {}) }),
   formerClient: (id: string, reason: string) => call<{ left: string[]; joined: string[] }>(`/companies/${id}/former-client`, { method: "POST", body: JSON.stringify({ reason }) }),
   editCompanyData: (id: string, b: Record<string, unknown>) => call<{ left: string[]; joined: string[] }>(`/companies/${id}/data`, { method: "PATCH", body: JSON.stringify(b) }),
   editL2B: (id: string, b: { l2bMonthly?: number | null; loyaltyMonths?: number | null }) => call<{ left: string[]; joined: string[] }>(`/companies/${id}/l2b`, { method: "PATCH", body: JSON.stringify(b) }),
