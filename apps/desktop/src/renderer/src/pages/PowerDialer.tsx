@@ -97,8 +97,8 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
   const recvSeq = useRef(0);
   useEffect(() => { if (phase === "ready" || phase === "countdown" || phase === "empty") holdRef.current = false; }, [phase]);
   openReceivedRef.current = async (companyId: string, number: string, dial?: { contactId: string }) => {
-    holdRef.current = true; recvSeq.current++; reloadAfter.current = false;
     if (phase === "result" || phase === "review") { setError(`Registe primeiro o resultado de ${cur?.company.name ?? "a chamada anterior"}; depois abra o script da chamada recebida.`); return; }
+    holdRef.current = true; recvSeq.current++; reloadAfter.current = false;
     setError("");
     const before = phase;
     setPhase("loading"); // trava a contagem para a seguinte enquanto abre a empresa que ligou
@@ -252,6 +252,19 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
     }, 3000);
     return () => clearTimeout(t);
   }, [phase, left === 0, pauseReason]);
+  // 28/12/2026 (Leonardo: «crashou assim», ecrã em branco por baixo do título). Se nada está à vista com uma campanha
+  // escolhida — sem empresa, sem contagem, sem «não há mais» —, regista o estado (para se perceber a causa) e, ao fim
+  // de 4 s, carrega a seguinte sozinho. Nunca o faz a meio de uma chamada ou de um resultado por registar.
+  const blank = active && !client && !!campaignId
+    && !(phase === "empty" || phase === "countdown" || (cur && cat && phase !== "idle"));
+  useEffect(() => {
+    if (!blank) return;
+    const t = setTimeout(() => {
+      api.dialerStall("ecrã em branco — recupera", { phase, cur: !!cur, cat: !!cat, working, campaign: !!campaignId, hold: holdRef.current, incoming: incoming.active }).catch(() => undefined);
+      if (phase === "idle" || phase === "loading" || phase === "ready") { holdRef.current = false; recvSeq.current++; if (!cat) api.catalogs().then(setCat).catch(() => undefined); load(false); }
+    }, 4000);
+    return () => clearTimeout(t);
+  }, [blank, phase]);
   /** Terminou o trabalho em cliente: volta a A trabalhar e a seguinte é marcada depois dos 10 s habituais. */
   function clientEnded() {
     setClient(null); setWorking(true); setWsKey((k) => k + 1);
@@ -356,6 +369,7 @@ export function PowerDialer({ me, onOpenCompany, active = true, onShow, onReceiv
 
       {!client && !campaignId && <Empty text={isAdmin ? (list.length ? "Escolha a campanha para começar." : "Ainda não há campanhas ativas.") : (list.length ? "Escolha a campanha para começar." : "Ainda não tem campanhas. O Administrador atribui em Configurações → Campanhas e scripts.")} />}
       {client && <ClientWorkCard me={me} work={client} onOpenCompany={onOpenCompany} onEnded={clientEnded} onChanged={(d) => { setClient(d.client); setWsKey((k) => k + 1); }} />}
+      {blank && <Empty text="A preparar a próxima empresa…" action={<button style={btn} onClick={() => { if (!cat) api.catalogs().then(setCat).catch((e) => setError(e.message)); load(false); }}>Carregar a seguinte</button>} />}
       {!client && phase === "empty" && <Empty text="Não há mais empresas prontas nesta campanha agora. As novas tentativas agendadas voltam a aparecer à hora marcada." action={<button style={btn} onClick={() => load(false)}>Verificar de novo</button>} />}
 
       {!client && cur && cat && (phase === "ready" || phase === "calling" || phase === "loading" || phase === "review") && (
