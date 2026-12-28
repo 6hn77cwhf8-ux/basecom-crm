@@ -70,13 +70,19 @@ export const DEFAULT_EMAIL_CAMPAIGN: EmailCampaignConfig = {
  * maiúsculas: «S.A.», «S. A.» e «SA» são a mesma. As mais compridas primeiro.
  */
 export const EMAIL_LEGAL_FORMS = [
-  "Sociedade Unipessoal Lda", "Sociedade Unipessoal", "Sociedade Anónima", "Sociedade por Quotas", "Unipessoal Lda", "Unipessoal",
+  "Sociedade Unipessoal Lda", "Sociedade Unipessoal", "Sociedade Anónima", "Sociedade por Quotas", "Unipessoal Lda", "Unipessoal", "Unip Lda", "Unip",
   "Limitada", "Lda", "Ld", "S.A.", "SGPS", "S.U.", "CRL", "EIRL", "ACE",
 ];
 
 const VOWELS = /[aeiouáàâãéêíóôõúü]/i;
 /** Palavras pequenas que ficam em minúsculas a meio do nome. */
-const PARTICLES = new Set(["de", "da", "do", "das", "dos", "e", "em", "a", "o", "para", "com"]);
+const PARTICLES = new Set(["de", "da", "do", "das", "dos", "e", "em", "a", "o", "para", "com", "ao", "aos", "à", "às", "no", "na", "nos", "nas", "que"]);
+/** Formas legais coladas com hífen ao resto do nome («EXEMPLO-LDA», «EXEMPLO-UNIPESSOAL LDA»): separa-as para as reconhecer. */
+const GLUED_LEGAL = /\s*-\s*(?=(?:lda|ld|limitada|unipessoal|unip)\.?(?![\p{L}\d]))/giu;
+/** Descrição a seguir a « - » («EXEMPLAR - ENGENHARIA E GESTÃO»): fica só a primeira parte. */
+const DESCRIPTION = /\s+[-–—]\s+/u;
+/** Iniciais coladas ao apelido («M.EXEMPLO» → «M. EXEMPLO»). */
+const GLUED_INITIALS = /(^|[\s&(])((?:\p{L}\.)+)(?=\p{L}{2,})/gu;
 const legalKey = (s: string) => s.normalize("NFC").toLowerCase().replace(/[.\sª]/g, "");
 
 /** Uma palavra toda em maiúsculas que é claramente uma sigla: com pontos (A.B.C.), sem vogais (CTT) ou com algarismos (B2B). */
@@ -91,9 +97,13 @@ const capital = (w: string) => w.split(/([-'’])/).map((p) => (p.length > 1 || 
  * Tira a forma legal do fim e acaba com as maiúsculas seguidas («PADARIA CENTRAL, LDA» → «Padaria Central»).
  * As siglas claras ficam em maiúsculas; num nome escrito com minúsculas, as palavras curtas em maiúsculas também.
  * Se não sobrar nome, fica o nome completo. Só muda o email: o nome na ficha não muda.
+ * Acertos de 28/12/2026: a descrição a seguir a « - » sai («EXEMPLAR - ENGENHARIA E GESTÃO, LDA» → «Exemplar»), salvo se a
+ * primeira parte tiver menos de 3 letras; três letras antes de « - » são uma sigla («ABA»); iniciais coladas ao apelido
+ * separam-se («M.EXEMPLO» → «M. Exemplo»); formas legais coladas com hífen («-LDA») e «UNIP LDA» também saem.
  */
 export function emailCompanyName(name: string, legalForms: string[] = EMAIL_LEGAL_FORMS): string {
-  const full = name.normalize("NFC").replace(/\s+/g, " ").trim();
+  const full = name.normalize("NFC").replace(GLUED_LEGAL, " ").replace(GLUED_INITIALS, (_, pre: string, ini: string) => `${pre}${ini.replace(/\./g, ". ")}`)
+    .replace(/\s+/g, " ").trim();
   const forms = [...new Set(legalForms.map(legalKey).filter(Boolean))];
   let rest = full;
   for (;;) {
@@ -107,6 +117,13 @@ export function emailCompanyName(name: string, legalForms: string[] = EMAIL_LEGA
     rest = rest.slice(0, cut).replace(/[\s,;:&–—-]+$/, "");
   }
   if (!rest.replace(/[^\p{L}\d]/gu, "")) rest = full;
+  // Descrição a seguir a « - »: fica a primeira parte, se tiver pelo menos 3 letras. Três letras numa só palavra são uma sigla.
+  const head = rest.split(DESCRIPTION)[0]!.trim();
+  if (head !== rest) {
+    const letters = head.replace(/[^\p{L}]/gu, "").length;
+    if (letters === 3 && !/\s/.test(head)) return head.toLocaleUpperCase("pt-PT");
+    if (letters >= 3) rest = head;
+  }
   const shouting = !/\p{Ll}/u.test(rest);
   let first = true;
   return rest.split(" ").map((w) => {

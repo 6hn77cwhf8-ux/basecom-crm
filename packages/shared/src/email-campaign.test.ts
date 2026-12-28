@@ -112,3 +112,46 @@ describe("emailCompanyName: nome da empresa nos emails (28/12/2026)", () => {
     expect(emailCompanyName("Empresa Exemplo, Lda", ["S.A."])).toBe("Empresa Exemplo, Lda");
   });
 });
+
+describe("emailCompanyName: acertos ao nome (28/12/2026)", () => {
+  it("tira a descrição a seguir a « - »", () => {
+    expect(emailCompanyName("EXEMPLAR - ENGENHARIA E GESTÃO, LDA")).toBe("Exemplar");
+    expect(emailCompanyName("CASA FICTÍCIA - COMÉRCIO DE MÓVEIS UNIPESSOAL LDA")).toBe("Casa Fictícia");
+    expect(emailCompanyName("Modelo – Serviços de Limpeza, Lda")).toBe("Modelo");
+    // Hífen sem espaços faz parte do nome.
+    expect(emailCompanyName("SANTA-MARIA EXEMPLO, LDA")).toBe("Santa-Maria Exemplo");
+  });
+  it("se a primeira parte tiver menos de 3 letras, fica o nome completo sem a forma legal", () => {
+    expect(emailCompanyName("AB - ACADEMIA EXEMPLO, LDA")).toBe("Ab - Academia Exemplo");
+    expect(emailCompanyName("X - OFICINA TESTE, LDA")).toBe("X - Oficina Teste");
+  });
+  it("três letras antes de « - » são uma sigla", () => {
+    expect(emailCompanyName("ABA - ACADEMIA, LDA")).toBe("ABA");
+    expect(emailCompanyName("Ifo - Instituto Fictício, Lda")).toBe("IFO");
+  });
+  it("iniciais coladas ao apelido separam-se", () => {
+    expect(emailCompanyName("M.EXEMPLO & FILHOS")).toBe("M. Exemplo & Filhos");
+    expect(emailCompanyName("J.M.TESTE, LDA")).toBe("J. M. Teste");
+    // Siglas com pontos e sem apelido colado não mudam.
+    expect(emailCompanyName("A.B.C. CONSULTORES, LDA")).toBe("A.B.C. Consultores");
+  });
+  it("reconhece «-LDA», «-UNIPESSOAL LDA» e «UNIP LDA» como forma legal", () => {
+    expect(emailCompanyName("PADARIA EXEMPLO-LDA")).toBe("Padaria Exemplo");
+    expect(emailCompanyName("OFICINA TESTE-UNIPESSOAL LDA")).toBe("Oficina Teste");
+    expect(emailCompanyName("LOJA FICÇÃO UNIP LDA")).toBe("Loja Ficção");
+    expect(emailCompanyName("LOJA FICÇÃO, UNIP. LDA")).toBe("Loja Ficção");
+  });
+  it("«ao», «aos», «à», «às», «no», «na», «nos», «nas» e «que» ficam em minúsculas a meio do nome", () => {
+    expect(emailCompanyName("CAFÉ AO CANTO, LDA")).toBe("Café ao Canto");
+    expect(emailCompanyName("ROUPA AOS MONTES, LDA")).toBe("Roupa aos Montes");
+    expect(emailCompanyName("PÃO À PORTA, LDA")).toBe("Pão à Porta");
+    expect(emailCompanyName("COMIDA ÀS HORAS, LDA")).toBe("Comida às Horas");
+    expect(emailCompanyName("TASCA NO LARGO, LDA")).toBe("Tasca no Largo");
+    expect(emailCompanyName("LOJA NA PRAÇA, LDA")).toBe("Loja na Praça");
+    expect(emailCompanyName("FEITO NOS AÇORES, LDA")).toBe("Feito nos Açores");
+    expect(emailCompanyName("FLORES NAS JANELAS, LDA")).toBe("Flores nas Janelas");
+    expect(emailCompanyName("A CASA QUE CANTA, LDA")).toBe("A Casa que Canta");
+    // No início do nome, a primeira palavra fica com maiúscula.
+    expect(emailCompanyName("NA PRAÇA EXEMPLO, LDA")).toBe("Na Praça Exemplo");
+  });
+});

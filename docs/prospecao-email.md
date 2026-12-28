@@ -84,6 +84,10 @@ As empresas em carteira **podem** receber.
     - A lista de formas legais (Lda, Limitada, Unipessoal, S.A., Sociedade Unipessoal, SGPS…) está em Configurações › Emails da campanha.
     - As siglas claras ficam em maiúsculas: com pontos (A.B.C.), sem vogais (CTT) ou com algarismos (B2B). Num nome já escrito com minúsculas, as palavras curtas em maiúsculas também ficam («Clínica XPTO»).
     - Se ao tirar a forma legal não sobrar nome, fica o nome completo.
+    - A descrição a seguir a « - » sai: «EXEMPLAR - ENGENHARIA E GESTÃO, LDA» passa a «Exemplar». Se a primeira parte tiver menos de 3 letras, fica o nome completo, só sem a forma legal. Três letras antes de « - » são uma sigla: «ABA - ACADEMIA, LDA» passa a «ABA».
+    - Iniciais coladas ao apelido separam-se: «M.EXEMPLO & FILHOS» passa a «M. Exemplo & Filhos».
+    - Também se reconhecem as formas legais coladas com hífen («-LDA», «-UNIPESSOAL LDA») e «UNIP LDA».
+    - A meio do nome ficam em minúsculas: de, da, do, das, dos, e, em, a, o, para, com, ao, aos, à, às, no, na, nos, nas e que.
     - Só muda a forma como aparece no email: o nome da ficha não muda.
     - No ecrã «Aprovar emails» aparece a lista de todas as empresas do lote, com o nome tal como vai sair. O Administrador pode corrigir um nome antes de aprovar; a correção fica guardada na empresa (`email_prospects.email_company_name`) para os emails seguintes. Corrigir e deixar em branco volta ao nome automático.
   - **Linha por baixo do nome de quem assina:** «Gestor de Clientes NOS · Intermediário exclusivo NOS Empresas», igual para todos e editável em Configurações.
