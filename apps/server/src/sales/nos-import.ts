@@ -59,7 +59,7 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
     const lines = await linesFor(db, p);
     if (!lines.length) { rep.status = "ignored"; continue; }
     const open = await db.select({ id: pendencies.id, lineId: pendencies.lineId, typeId: pendencies.typeId, detail: pendencies.detail }).from(pendencies)
-      .where(and(inArray(pendencies.lineId, lines.map((l) => l.id)), eq(pendencies.status, "open")));
+      .where(and(inArray(pendencies.lineId, lines.map((l) => l.id)), eq(pendencies.status, "open"))).orderBy(desc(pendencies.openedOn), desc(pendencies.createdAt));
     const planOf = (id: string, state: string): PlanLine => ({
       id, state: state as LineState,
       openNos: open.filter((o) => o.lineId === id && o.typeId.startsWith("nos_")),
@@ -69,11 +69,30 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
     const byId = new Map<string, L>(lines.map((l) => [l.id, l]));
     // 16/12/2026 (Leonardo): processo com várias moradas — uma linha do CRM por morada, valor em partes iguais,
     // cada parte ativa na data da sua morada. No ecrã continua a ser uma linha, com o contador (0/2, 1/2, 2/2).
-    let units: { lineId: string; proc: NosProcess }[] = lines.map((l) => ({ lineId: l.id, proc: p }));
+    const n = p.sites.length;
+    // 28/12/2026 (Leonardo): só se divide a venda quando o processo está PARCIAL (parte dos negócios concluída e parte não,
+    // ex.: «1 de 2»). Enquanto nenhum estiver concluído — ou quando estão todos — a venda fica numa linha só, com UMA
+    // pendência por processo (o texto junta os negócios). Ativa na data do último negócio concluído.
+    const partial = n > 1 && p.sites.some((s) => s.state === "concluded") && p.sites.some((s) => s.state !== "concluded");
+    const dealText = p.sites.map((s) => [s.tariff, [s.substate, s.notes].filter(Boolean).join(" · ")].filter(Boolean).join(": ")).filter((t) => t.includes(":") || !p.sites.some((x) => x.tariff));
+    const whole: NosProcess = n > 1 ? {
+      ...p, sites: [],
+      concludedOn: p.sites.map((s) => s.concludedOn).filter((d): d is string => !!d).sort().pop() ?? p.concludedOn,
+      ...(dealText.length ? { substate: "", notes: [...new Set(dealText)].join(" | ") } : {}),
+    } : p;
+    let units: { lineId: string; proc: NosProcess }[] = lines.map((l) => ({ lineId: l.id, proc: whole }));
     let split: { line: L; n: number } | null = null;
     let assign: { lineId: string; site: number; n: number }[] = [];
-    const n = p.sites.length;
-    if (n > 1) {
+    // Vendas divididas antes desta regra, sem nenhuma parte ativa e sem processo parcial: juntam-se de novo numa linha.
+    const parts = lines.filter((l) => (l.nosSites ?? 0) > 1).sort((a, b) => (a.nosSite ?? 0) - (b.nosSite ?? 0));
+    let merge: { keep: L; others: L[] } | null = null;
+    if (!partial && parts.length > 1 && parts.every((l) => l.state === "sold" || l.state === "activating")) {
+      merge = { keep: parts[0]!, others: parts.slice(1) };
+      const gone = new Set(merge.others.map((l) => l.id));
+      for (const o of open) if (gone.has(o.lineId)) o.lineId = merge.keep.id;
+      units = lines.filter((l) => !gone.has(l.id)).map((l) => ({ lineId: l.id, proc: whole }));
+      rep.changes.push(`${lineText(merge.keep)} (${merge.keep.kind}): as ${parts.length} partes voltam a ser uma linha (nenhum negócio concluído ainda)`);
+    } else if (n > 1 && (partial || parts.length)) {
       const site = (i: number) => nosSiteProcess(p, p.sites[i]!);
       const mark = (l: L, i: number): L => ({ ...l, productName: `${l.productName} (morada ${i + 1}/${n})` });
       const done = lines.filter((l) => l.nosSites === n && l.nosSite && l.nosSite <= n);
@@ -95,6 +114,14 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
       }
     }
     const steps = units.flatMap((u) => planNosProcess(u.proc, [planOf(u.lineId, byId.get(u.lineId)!.state)]));
+    // 28/12/2026: pendências da NOS repetidas na mesma linha — fica a mais recente, as outras fecham.
+    for (const u of units) {
+      const seen = new Set<string>();
+      for (const o of open.filter((x) => x.lineId === u.lineId && x.typeId.startsWith("nos_"))) {
+        if (!seen.has(o.typeId)) { seen.add(o.typeId); continue; }
+        if (!steps.some((s) => s.do === "resolvePendency" && s.pendencyId === o.id)) steps.push({ do: "resolvePendency", pendencyId: o.id, resolution: "Pendência repetida da NOS: fica a mais recente" });
+      }
+    }
     const pendLine = new Map(open.map((o) => [o.id, byId.get(o.lineId)!]));
     const describe = (s: PlanStep) => {
       if (s.do === "state") { const l = byId.get(s.lineId)!; return `${lineText(l)} (${l.kind}): → ${LINE_STATE_LABEL[s.to]}${s.activatedOn ? ` a ${pt(s.activatedOn)}` : ""}`; }
@@ -106,11 +133,14 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
     for (const s of steps) (s.do === "warn" ? rep.warnings.push(`${lineText(byId.get(s.lineId)!)}: ${s.message}`) : rep.changes.push(describe(s)));
     // 15/12/2026 (Leonardo): os comentários novos da NOS entram sempre, mesmo sem mudança de estado.
     const comment = [p.substate, p.notes].filter(Boolean).join(" · ").slice(0, 1000);
-    const newComment = comment ? lines.filter((l) => (l.nosComment ?? "") !== comment) : [];
+    // As partes que se juntam deixam de existir: só contam as linhas que ficam.
+    const gone = new Set(merge?.others.map((l) => l.id) ?? []);
+    const live = lines.filter((l) => !gone.has(l.id));
+    const newComment = comment ? live.filter((l) => (l.nosComment ?? "") !== comment) : [];
     if (newComment.length) rep.changes.push(`Comentário novo da NOS: ${comment}`);
     // 15/12/2026 (Leonardo): o agendamento da instalação vai para a Agenda do comercial (cor própria), uma tarefa por processo.
     const slot = comment ? nosInstallSlot(comment, today) : null;
-    const slotLine = lines.find((l) => l.state === "sold" || l.state === "activating");
+    const slotLine = live.find((l) => l.state === "sold" || l.state === "activating");
     const slotAt = slot ? atLisbon(Number(slot.date.slice(0, 4)), Number(slot.date.slice(5, 7)), Number(slot.date.slice(8, 10)), slot.from) : null;
     const slotText = slot ? `Instalação NOS ${pt(slot.date)} ${slot.from.replace(":00", "h")}-${slot.to.replace(":00", "h")} · processo ${p.process}` : "";
     const oldSlot = slot && slotLine ? (await db.select().from(tasks).where(and(eq(tasks.companyId, slotLine.companyId), eq(tasks.origin, "nos_install"), eq(tasks.status, "open")))).find((t) => t.description?.includes(`processo ${p.process}`)) : undefined;
@@ -121,9 +151,21 @@ export async function importNosProcesses(db: Db, user: PublicUser, data: Buffer,
     await db.transaction(async (tx) => {
       const now = new Date();
       // Liga as linhas ao processo (as importações seguintes já as encontram pelo número).
-      await tx.update(saleLines).set({ nosProcess: p.process }).where(and(inArray(saleLines.id, lines.map((l) => l.id)), isNull(saleLines.nosProcess)));
+      await tx.update(saleLines).set({ nosProcess: p.process }).where(and(inArray(saleLines.id, live.map((l) => l.id)), isNull(saleLines.nosProcess)));
       // Moradas: divide a linha (valor em partes iguais) ou marca a morada de cada linha.
       const idMap = new Map<string, string>();
+      if (merge) {
+        const ids = [merge.keep.id, ...merge.others.map((l) => l.id)];
+        const rows = await tx.select().from(saleLines).where(inArray(saleLines.id, ids));
+        const sum = (f: (r: (typeof rows)[number]) => string | null) => rows.some((r) => f(r) != null) ? String(Math.round(rows.reduce((a, r) => a + Number(f(r) ?? 0), 0) * 100) / 100) : null;
+        const others = merge.others.map((l) => l.id);
+        await tx.update(saleLines).set({ monthly: sum((r) => r.monthly)!, value: sum((r) => r.value)!, previousMonthly: sum((r) => r.previousMonthly), nosSite: null, nosSites: null, updatedAt: now }).where(eq(saleLines.id, merge.keep.id));
+        await tx.update(pendencies).set({ lineId: merge.keep.id }).where(inArray(pendencies.lineId, others));
+        await tx.update(backofficeFeedback).set({ lineId: merge.keep.id }).where(inArray(backofficeFeedback.lineId, others));
+        await tx.delete(saleLines).where(inArray(saleLines.id, others));
+        await tx.insert(saleLineEvents).values({ lineId: merge.keep.id, fromState: merge.keep.state, toState: merge.keep.state, note: `Processo ${p.process}: as ${ids.length} partes voltam a ser uma linha (nenhum negócio concluído)`, userId: user.id });
+        await tx.insert(auditLog).values({ userId: user.id, action: "linha_juntar_partes", entity: "company", entityId: merge.keep.companyId, details: `Processo ${p.process}: ${ids.length} partes juntas numa linha` });
+      }
       if (split) {
         const [full] = await tx.select().from(saleLines).where(eq(saleLines.id, split.line.id));
         const parts = (v: string | null) => (v == null ? null : splitEqually(Number(v), split!.n).map(String));

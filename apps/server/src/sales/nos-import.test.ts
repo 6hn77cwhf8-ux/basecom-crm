@@ -187,6 +187,43 @@ describe.skipIf(!url)("Importação de processos NOS", () => {
     expect(await inCycle("C12/2026")).toBe(c12);
   });
 
+  it("28/12/2026: processo com vários negócios sem nenhum concluído — uma linha e UMA pendência; as partes divididas antes juntam-se", async () => {
+    const H = ["NIF Cliente", "Nº Processo", "Estado Processo", "Tipo Movimento", "Concluído em", "Tarifário", "Negócios", "Estado Negócio", "Observações"];
+    const rows = (a: string, P: string) => [
+      [a, P, "Pendente", "Novo NIF", null, "4PRO", "0 de 2", "Pendente", "falta contrato assinado"],
+      [a, P, "Pendente", "Novo NIF", null, "ALARME", "0 de 2", "Em Curso", "aguarda técnico"],
+    ];
+    const linesOfP = async (P: string) => (await db.execute(sql`select l.id, l.monthly::float as monthly, l.nos_site as "nosSite", l.nos_sites as "nosSites",
+      (select count(*)::int from pendencies d where d.line_id = l.id and d.status = 'open' and d.type_id like 'nos_%') as pend,
+      (select string_agg(d.detail, ' / ') from pendencies d where d.line_id = l.id and d.status = 'open') as detail
+      from sale_lines l where l.nos_process = ${P} order by l.nos_site nulls first`)).rows as { id: string; monthly: number; nosSite: number | null; nosSites: number | null; pend: number; detail: string }[];
+    // Venda nova: não se divide.
+    const a = await soldLine();
+    const P = `P${tag}Q1`;
+    await importNosProcesses(db, toPublic(adm), await xlsx(rows(a, P), H), true);
+    let ls = await linesOfP(P);
+    expect(ls).toHaveLength(1);
+    expect(ls[0]).toMatchObject({ monthly: 100, nosSites: null, pend: 1 });
+    expect(ls[0]!.detail).toContain("4PRO: falta contrato assinado");
+    expect(ls[0]!.detail).toContain("ALARME: aguarda técnico");
+    // Venda dividida antes (regra antiga), com uma pendência em cada parte: junta-se e fica uma pendência.
+    const b = await soldLine();
+    const Q = `P${tag}Q2`;
+    await importNosProcesses(db, toPublic(adm), await xlsx([[b, Q, "Pendente", "Novo NIF", null, "4PRO", "0 de 1", "Pendente", "x"]], H), true);
+    const [one] = await linesOfP(Q);
+    await db.execute(sql`update sale_lines set monthly = 50, value = value / 2, nos_site = 1, nos_sites = 2 where id = ${one!.id}::uuid`);
+    await db.execute(sql`insert into sale_lines (sale_id, kind, product_id, product_name, option, quantity, monthly, contract_months, value, state, nos_process, nos_site, nos_sites)
+      select sale_id, kind, product_id, product_name, option, quantity, 50, contract_months, value, state, nos_process, 2, 2 from sale_lines where id = ${one!.id}::uuid`);
+    const [, two] = await linesOfP(Q);
+    await db.execute(sql`insert into pendencies (line_id, company_id, owner_id, type_id, type_label, detail, opened_on, created_by)
+      select ${two!.id}::uuid, company_id, owner_id, type_id, type_label, 'antiga', opened_on, created_by from pendencies where line_id = ${one!.id}::uuid`);
+    const r = await importNosProcesses(db, toPublic(adm), await xlsx(rows(b, Q), H), true);
+    expect(r.processes[0]!.changes.join(" ")).toMatch(/voltam a ser uma linha/);
+    ls = await linesOfP(Q);
+    expect(ls).toHaveLength(1);
+    expect(ls[0]).toMatchObject({ monthly: 100, nosSite: null, nosSites: null, pend: 1 });
+  });
+
   it("pré-visualiza sem mexer; grava; Pendente abre pendência que fecha quando conclui; Cancelado não cancela", async () => {
     const [a, b, c] = [await soldLine(), await soldLine(), await soldLine()];
     const P = (x: string) => `P${tag}${x}`;
