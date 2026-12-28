@@ -24,6 +24,7 @@ import { reportRoutes } from "./routes/reports.js";
 import { ticketRoutes } from "./routes/tickets.js";
 import { timeRoutes } from "./routes/time.js";
 import { messageRoutes } from "./routes/messages.js";
+import { emailRoutes } from "./routes/email.js";
 import { staticRoutes } from "./routes/static.js";
 
 export function buildApp(deps: { db: Db; encryptionKey: string; logger?: boolean }) {
@@ -65,6 +66,7 @@ export function buildApp(deps: { db: Db; encryptionKey: string; logger?: boolean
   app.register(messageRoutes, { db: deps.db });
   app.register(salesRoutes, { db: deps.db });
   app.register(commissionRoutes, { db: deps.db });
+  app.register(emailRoutes, { db: deps.db, encryptionKey: deps.encryptionKey });
   app.register(staticRoutes, { appDir: process.env.APP_DIR ?? new URL("../public", import.meta.url).pathname, filesDir: process.env.FILES_DIR ?? "/files" });
   return app;
 }

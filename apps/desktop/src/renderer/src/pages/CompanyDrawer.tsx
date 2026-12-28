@@ -165,6 +165,7 @@ export function CompanyDrawer({ id, me, onClose }: { id: string; me: User; onClo
             )}
             {co.needsReview && <Notice tone="warn">{co.needsReview}</Notice>}
             {co.doNotContact && <Notice tone="bad">Empresa marcada «Não contactar» (RGPD). Não entra em campanhas e nenhuma importação a reativa.</Notice>}
+            {co.doNotEmail && <Notice tone="bad">Não contactar por email: a empresa pediu para sair dos emails. Pode continuar a ligar-lhe.</Notice>}
             {co.dissatisfiedUntil && co.dissatisfiedUntil >= new Date().toISOString().slice(0, 10) && (
               <Notice tone="bad">Insatisfeito NOS até {fmtDate(co.dissatisfiedUntil)}: fora de todas as campanhas até essa data.{me.role === "admin" && <> <button style={{ ...small, height: 26, marginLeft: 8 }} onClick={() => api.liftDissatisfied(co.id).then(load).catch((e) => setError(e.message))}>Retirar antes do prazo</button></>}</Notice>
             )}
