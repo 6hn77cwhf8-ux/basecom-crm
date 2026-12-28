@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { DEFAULT_ATTEMPT_RULES, DEFAULT_OPERATORS, DEFAULT_OPPORTUNITY_RULES, DEFAULT_OUTCOMES, DEFAULT_REASONS, DEFAULT_TASK_TYPES, DEFAULT_MESSAGE_TEMPLATES, DEFAULT_PROPOSAL_CHANNELS, DEFAULT_SIGNATURE, DEFAULT_NOS_MULTIPLIERS, DEFAULT_NOS_REVENUE_PLANS, DEFAULT_CAMPAIGN_TAGS, DEFAULT_TAG_MIN_COMPANIES, DEFAULT_PRODUCTS, DEFAULT_HOLIDAYS, DEFAULT_SALE_REASONS, DEFAULT_PENDENCY_TYPES, DEFAULT_EXTERIORS, DEFAULT_SALE_VALUE_RULES, DEFAULT_COMMISSION_PLAN, DEFAULT_FIELD_COMMISSION_PLAN, DEFAULT_MEETING_STATUSES, DEFAULT_NOS_PROCESS_RULES } from "@basecom/shared";
+import { DEFAULT_ATTEMPT_RULES, DEFAULT_OPERATORS, DEFAULT_OPPORTUNITY_RULES, DEFAULT_OUTCOMES, DEFAULT_REASONS, DEFAULT_TASK_TYPES, DEFAULT_MESSAGE_TEMPLATES, DEFAULT_PROPOSAL_CHANNELS, DEFAULT_SIGNATURE, DEFAULT_NOS_MULTIPLIERS, DEFAULT_NOS_REVENUE_PLANS, DEFAULT_CAMPAIGN_TAGS, DEFAULT_TAG_MIN_COMPANIES, DEFAULT_PRODUCTS, DEFAULT_HOLIDAYS, DEFAULT_SALE_REASONS, DEFAULT_PENDENCY_TYPES, DEFAULT_EXTERIORS, DEFAULT_SALE_VALUE_RULES, DEFAULT_COMMISSION_PLAN, DEFAULT_FIELD_COMMISSION_PLAN, DEFAULT_MEETING_STATUSES, DEFAULT_NOS_PROCESS_RULES, DEFAULT_EMAIL_CAMPAIGN, OPPORTUNITY_STAGES, unknownEmailFields } from "@basecom/shared";
 import type { Db } from "./db/client.js";
 import { auditLog, settings } from "./db/schema.js";
 import { AuthError } from "./auth/errors.js";
@@ -9,6 +9,27 @@ import { AuthError } from "./auth/errors.js";
  * Configurações e valores iniciais. Os limites do Power Dialer foram aprovados (Fase 02);
  * as regras de entrada são propostas, editáveis pelo Administrador.
  */
+/** Texto com campos do CRM: recusa campos que não existem (ex.: «{cargo}»). */
+const fieldText = (max: number) => z.string().trim().min(1, "Há um texto vazio.").max(max).superRefine((t, ctx) => {
+  const bad = unknownEmailFields(t);
+  if (bad.length) ctx.addIssue({ code: "custom", message: `Campo desconhecido: ${bad.map((f) => `{${f}}`).join(", ")}. Os campos são {nome do contacto}, {empresa}, {nome} e {telemóvel}.` });
+});
+const emailTemplateSchema = z.object({ subject: fieldText(150), body: fieldText(3000) });
+const OPEN_STAGES = OPPORTUNITY_STAGES.filter((s) => s.open).map((s) => s.id) as [string, ...string[]];
+const emailCampaignSchema = z.object({
+  intervalDays: z.number().int().min(1).max(60),
+  sequences: z.object({ prospect: z.array(emailTemplateSchema).length(3), nos_client: z.array(emailTemplateSchema).length(3) }),
+  buttons: z.object({ yes: z.string().trim().min(2).max(40), no: z.string().trim().min(2).max(40) }),
+  replyText: fieldText(300),
+  signatureRole: z.string().trim().min(2).max(120),
+  signers: z.array(z.object({
+    id: z.string().trim().min(1).max(40), name: z.string().trim().min(2).max(80),
+    mailbox: z.union([z.literal(""), z.string().trim().toLowerCase().email("Caixa de email inválida.")]),
+    phone: z.string().trim().max(30), active: z.boolean(),
+  })).min(1).max(20).refine((l) => new Set(l.map((s) => s.id)).size === l.length, "Há pessoas repetidas na lista de quem assina."),
+  stopStages: z.array(z.enum(OPEN_STAGES)).max(OPEN_STAGES.length),
+});
+
 const commissionPlanSchema = z.object({
   pointsPerEuro: z.object({ NN: z.number().min(0).max(100), XSell: z.number().min(0).max(100), FID: z.number().min(0).max(100), Upsell: z.number().min(0).max(100) }),
   tiers: z.array(z.tuple([z.number().int().min(1).max(1_000_000), z.number().min(0).max(100_000)])).min(1).max(10)
@@ -185,6 +206,11 @@ export const SETTINGS = {
   meetings: {
     schema: z.object({ statuses: z.array(z.string().trim().min(1).max(40)).min(1).max(12) }),
     defaults: { statuses: DEFAULT_MEETING_STATUSES },
+  },
+  /** 28/12/2026: prospeção por email (2.ª parte) — textos aprovados pelo Administrador, quem assina e etapas que param os emails. */
+  emailCampaign: {
+    schema: emailCampaignSchema,
+    defaults: DEFAULT_EMAIL_CAMPAIGN,
   },
   messages: {
     schema: z.object({

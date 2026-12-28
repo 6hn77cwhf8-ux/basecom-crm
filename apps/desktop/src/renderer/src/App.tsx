@@ -1,3 +1,4 @@
+import { EmailBatches } from "./pages/EmailBatches";
 import { useEffect, useRef, useState } from "react";
 import { OPEN_SCRIPT_EVENT, PHONE_NOTICE, WORK_EVENT, api, type User } from "./api";
 import { Login } from "./Login";
@@ -116,6 +117,7 @@ export function App() {
         : page === "comissoes" ? <Commissions me={user} />
         : page === "relatorios" && (user.role === "admin" || user.role === "team_lead") ? <Reports me={user} />
         : page === "tickets" ? <Tickets me={user} onOpenCompany={setCompanyId} />
+        : page === "emails" && user.role === "admin" ? <EmailBatches />
         : page === "pendencias" ? <Pendencies me={user} onOpenCompany={setCompanyId} />
         : page === "equipa" ? <Team me={user} /> : page === "config" ? <Settings /> : <Placeholder title={label} phase={PHASE[page] ?? "Fase seguinte"} />}
       {user.role !== "admin" && <>

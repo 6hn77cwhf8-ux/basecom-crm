@@ -8,8 +8,9 @@ import { TeamsSettings } from "./TeamsSettings";
 import { SalesSettings } from "./SalesSettings";
 import { HolidaySettings } from "./HolidaySettings";
 import { CommissionPlanSettings, NosRevenueSettings, NosRulesSettings } from "./PlanSettings";
+import { EmailCampaignSettings } from "./EmailCampaignSettings";
 
-type Section = "timeLimits" | "alerts" | "tickets" | "plans" | "nosRules" | "nosRevenue" | "meetings" | "tags" | "catalogs" | "messages" | "campaigns" | "teams" | "sales" | "holidays" | "auth" | "audit";
+type Section = "timeLimits" | "alerts" | "tickets" | "plans" | "nosRules" | "nosRevenue" | "meetings" | "tags" | "catalogs" | "messages" | "emailCampaign" | "campaigns" | "teams" | "sales" | "holidays" | "auth" | "audit";
 const SECTIONS: { id: Section; label: string }[] = [
   { id: "timeLimits", label: "Limites de tempo" },
   { id: "alerts", label: "Avisos de dados" },
@@ -21,6 +22,7 @@ const SECTIONS: { id: Section; label: string }[] = [
   { id: "meetings", label: "Marcações (estados)" },
   { id: "catalogs", label: "Catálogos (resultados, motivos, prazos)" },
   { id: "messages", label: "Mensagens (WhatsApp, SMS, email)" },
+  { id: "emailCampaign", label: "Emails da campanha (prospeção)" },
   { id: "campaigns", label: "Campanhas e scripts" },
   { id: "teams", label: "Equipas" },
   { id: "sales", label: "Vendas (produtos, motivos, pendências)" },
@@ -69,7 +71,7 @@ export function Settings() {
             <button key={s.id} onClick={() => setSection(s.id)} style={{ fontFamily: "inherit", textAlign: "left", border: 0, padding: "8px 12px", borderRadius: 8, fontSize: 13, cursor: "pointer", color: c.ink, background: section === s.id ? c.brandSoft : "transparent", fontWeight: section === s.id ? 600 : 400, boxShadow: section === s.id ? `inset 3px 0 0 ${c.brand}` : "none" }}>{s.label}</button>
           ))}
         </nav>
-        {section === "audit" ? <Audit /> : section === "plans" ? <CommissionPlanSettings /> : section === "nosRules" ? <NosRulesSettings /> : section === "nosRevenue" ? <NosRevenueSettings /> : section === "meetings" ? <MeetingSettings /> : section === "tickets" ? <TicketSettings /> : section === "tags" ? <TagSettingsSection /> : section === "catalogs" ? <CatalogSettings /> : section === "messages" ? <MessageSettings /> : section === "teams" ? <TeamsSettings /> : section === "campaigns" ? <Campaigns /> : section === "sales" ? <SalesSettings /> : section === "holidays" ? <HolidaySettings /> : <Limits key={section} kind={section as NumericKey} />}
+        {section === "audit" ? <Audit /> : section === "plans" ? <CommissionPlanSettings /> : section === "nosRules" ? <NosRulesSettings /> : section === "nosRevenue" ? <NosRevenueSettings /> : section === "meetings" ? <MeetingSettings /> : section === "tickets" ? <TicketSettings /> : section === "tags" ? <TagSettingsSection /> : section === "catalogs" ? <CatalogSettings /> : section === "messages" ? <MessageSettings /> : section === "emailCampaign" ? <EmailCampaignSettings /> : section === "teams" ? <TeamsSettings /> : section === "campaigns" ? <Campaigns /> : section === "sales" ? <SalesSettings /> : section === "holidays" ? <HolidaySettings /> : <Limits key={section} kind={section as NumericKey} />}
       </div>
     </>
   );

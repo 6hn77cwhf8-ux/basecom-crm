@@ -442,6 +442,13 @@
       "when": 1798474053630,
       "tag": "0062_prospecao_email",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798477138129,
+      "tag": "0063_prospecao_email_lotes",
+      "breakpoints": true
     }
   ]
 }
