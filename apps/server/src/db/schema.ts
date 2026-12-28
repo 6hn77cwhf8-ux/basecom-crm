@@ -1,4 +1,4 @@
-import { pgTable, uuid, text, timestamp, pgEnum, boolean, integer, jsonb, numeric, date, serial, index, uniqueIndex, customType } from "drizzle-orm/pg-core";
+import { pgTable, uuid, text, timestamp, pgEnum, boolean, integer, jsonb, numeric, date, serial, index, uniqueIndex, customType, primaryKey } from "drizzle-orm/pg-core";
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
@@ -857,6 +857,8 @@ export const emailProspects = pgTable("email_prospects", {
   state: text("state").notNull().default("not_started"),
   /** Quantos emails da sequência já foram enviados. */
   step: integer("step").notNull().default(0),
+  /** Quem assina os três emails desta empresa (id da lista em Configurações), escolhido ao aprovar o primeiro lote. */
+  signerId: text("signer_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [index("email_prospects_email_idx").on(t.email), index("email_prospects_state_idx").on(t.state, t.sequence)]);
@@ -871,3 +873,32 @@ export const emailOptOuts = pgTable("email_opt_outs", {
   email: text("email").notNull(),
   at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
 }, (t) => [uniqueIndex("email_opt_outs_nif_email_idx").on(t.nif, t.email), index("email_opt_outs_email_idx").on(t.email)]);
+
+/**
+ * Lotes de emails (2.ª parte, 28/12/2026): o Administrador escolhe sequência, distrito, setor e quantidade, vê quem entra
+ * e quem fica de fora, vê os emails e aprova ou recusa. Aprovar só deixa o lote pronto: não envia nada, e no envio
+ * a decisão (emailDecision) é repetida para cada empresa.
+ */
+export const emailBatches = pgTable("email_batches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  number: serial("number").notNull(),
+  sequence: text("sequence").notNull(),
+  district: text("district"),
+  sector: text("sector"),
+  quantity: integer("quantity").notNull(),
+  /** draft = por aprovar · approved = pronto (não enviado) · rejected = recusado */
+  status: text("status").notNull().default("draft"),
+  /** Contagens no momento em que o lote foi preparado: candidates, included, leftover e out (motivo → n). */
+  counts: jsonb("counts").$type<{ candidates: number; included: number; leftover: number; out: Record<string, number> }>().notNull(),
+  createdBy: uuid("created_by").notNull().references(() => users.id),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  decidedBy: uuid("decided_by").references(() => users.id),
+  decidedAt: timestamp("decided_at", { withTimezone: true }),
+}, (t) => [index("email_batches_status_idx").on(t.status)]);
+
+export const emailBatchItems = pgTable("email_batch_items", {
+  batchId: uuid("batch_id").notNull().references(() => emailBatches.id, { onDelete: "cascade" }),
+  companyId: uuid("company_id").notNull().references(() => companies.id, { onDelete: "cascade" }),
+  /** Quem vai assinar (repartido por igual pelas pessoas ativas). */
+  signerId: text("signer_id").notNull(),
+}, (t) => [primaryKey({ columns: [t.batchId, t.companyId] }), index("email_batch_items_company_idx").on(t.companyId)]);

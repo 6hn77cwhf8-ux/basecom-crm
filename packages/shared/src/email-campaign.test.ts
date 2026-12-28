@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_EMAIL_CAMPAIGN as CFG, EMAIL_SEQUENCES, renderEmail, unknownEmailFields } from "./email-campaign.js";
+
+// Só dados fictícios.
+const signer = { id: "s1", name: "Rita Exemplo", mailbox: "rita@exemplo.invalid", phone: "910 000 000", active: true };
+const links = { unsubscribeUrl: "https://crm.exemplo.invalid/cancelar-emails?t=abc.def", imageUrl: "https://crm.exemplo.invalid/app/email/assinatura-nos-basecom.png" };
+const vars = { contactName: "Sr. Teste", company: "Fictícia & Filhos, Lda", signer };
+const ok = (r: ReturnType<typeof renderEmail>) => { if (!r.ok) throw new Error(r.missing.join(", ")); return r; };
+
+describe("emails da prospeção", () => {
+  it("preenche os campos do CRM no assunto, no texto e na resposta", () => {
+    const r = ok(renderEmail(CFG, CFG.sequences.prospect[0]!, vars, links));
+    expect(r.subject).toBe("Comunicações da Fictícia & Filhos, Lda");
+    expect(r.text).toMatch(/^Olá Sr\. Teste,\n\nChamo-me Rita Exemplo e acompanho empresas como a Fictícia & Filhos, Lda/);
+    expect(r.html).toContain("Fictícia &amp; Filhos, Lda");
+    expect(r.html).not.toMatch(/\{[^}]*\}/);
+    expect(decodeURIComponent(r.replyUrl)).toBe("mailto:rita@exemplo.invalid?subject=Re: Comunicações da Fictícia & Filhos, Lda&body=Olá, quero falar sobre as comunicações da Fictícia & Filhos, Lda. O melhor dia e contacto são: ");
+    expect(r.replyTo).toBe("rita@exemplo.invalid");
+  });
+
+  it("sem nome de contacto, «Olá {nome do contacto},» passa a «Bom dia,»", () => {
+    const r = ok(renderEmail(CFG, CFG.sequences.nos_client[0]!, { ...vars, contactName: "  " }, links));
+    expect(r.text.startsWith("Bom dia,\n\nChamo-me Rita Exemplo")).toBe(true);
+  });
+
+  it("o nome do contacto noutro sítio do texto, sem contacto, bloqueia o email", () => {
+    const r = renderEmail(CFG, { subject: "Para {nome do contacto}", body: "Bom dia," }, { ...vars, contactName: "" }, links);
+    expect(r).toEqual({ ok: false, missing: ["o nome do contacto"] });
+  });
+
+  it("nunca sai um campo por preencher: fica bloqueado com o motivo", () => {
+    expect(renderEmail(CFG, CFG.sequences.prospect[0]!, { ...vars, company: "" }, links)).toEqual({ ok: false, missing: ["o nome da empresa"] });
+    expect(renderEmail(CFG, CFG.sequences.prospect[1]!, { ...vars, signer: { ...signer, phone: "" } }, links)).toEqual({ ok: false, missing: ["o telemóvel de quem assina"] });
+    expect(renderEmail(CFG, CFG.sequences.prospect[1]!, { ...vars, signer: { ...signer, mailbox: "" } }, links)).toEqual({ ok: false, missing: ["a caixa de email de quem assina"] });
+    expect(renderEmail(CFG, CFG.sequences.prospect[1]!, { ...vars, signer: null }, links).ok).toBe(false);
+    expect(renderEmail(CFG, { subject: "Olá {cargo}", body: "Texto" }, vars, links)).toEqual({ ok: false, missing: ["campo desconhecido «{cargo}»"] });
+    expect(renderEmail(CFG, CFG.sequences.prospect[0]!, vars, { ...links, unsubscribeUrl: "" })).toEqual({ ok: false, missing: ["a ligação para cancelar"] });
+  });
+
+  it("os seis emails têm os dois botões, a assinatura com uma só imagem e a ligação para cancelar, em HTML e em texto", () => {
+    for (const { id } of EMAIL_SEQUENCES) {
+      for (const tpl of CFG.sequences[id]) {
+        const r = ok(renderEmail(CFG, tpl, vars, links));
+        expect(r.html).toContain(">Sim, quero falar</a>");
+        expect(r.html).toContain(">Não tenho interesse</a>");
+        expect(r.html.match(/href="https:\/\/crm\.exemplo\.invalid\/cancelar-emails\?t=abc\.def"/g)).toHaveLength(2); // botão e rodapé
+        expect(r.html.match(/<img /g)).toHaveLength(1);
+        expect(r.html).toContain("Consultor Comercial · Intermediário exclusivo NOS Empresas<br>910 000 000");
+        expect(r.html).toContain(">basecom.pt</a>");
+        expect(r.html).not.toMatch(/\{[^}]*\}/);
+        expect(r.text).toContain(`Sim, quero falar: ${r.replyUrl}`);
+        expect(r.text).toContain(`Não tenho interesse: ${links.unsubscribeUrl}`);
+        expect(r.text).toContain(`Cancelar aqui: ${links.unsubscribeUrl}`);
+        expect(r.headers).toEqual({ "List-Unsubscribe": `<${links.unsubscribeUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
+      }
+    }
+  });
+
+  it("o rodapé não depende dos textos: apagar tudo do texto não tira a ligação para cancelar", () => {
+    const r = ok(renderEmail(CFG, { subject: "Assunto", body: "Só isto." }, vars, links));
+    expect(r.html).toContain("Cancelar aqui</a>");
+  });
+
+  it("os botões são texto em HTML (não imagens) e mudam com a configuração", () => {
+    const r = ok(renderEmail({ ...CFG, buttons: { yes: "Quero proposta", no: "Agora não" } }, CFG.sequences.prospect[0]!, vars, links));
+    expect(r.html).toContain(">Quero proposta</a>");
+    expect(r.html).toContain(">Agora não</a>");
+  });
+
+  it("o texto dos clientes protege o HTML (sem código a entrar pelo nome da empresa)", () => {
+    const r = ok(renderEmail(CFG, CFG.sequences.prospect[0]!, { ...vars, company: "<b>X</b>" }, links));
+    expect(r.html).not.toContain("<b>X</b>");
+  });
+
+  it("deteta campos desconhecidos para recusar ao gravar", () => {
+    expect(unknownEmailFields("Olá {nome do contacto}, da {empresa} — {cargo} {Empresa}")).toEqual(["cargo", "Empresa"]);
+    expect(unknownEmailFields(CFG.replyText)).toEqual([]);
+  });
+});

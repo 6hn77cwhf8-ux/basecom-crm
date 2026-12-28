@@ -1,3 +1,4 @@
+import type { EmailCampaignConfig, EmailSequenceId } from "@basecom/shared";
 import { withOpChoice } from "./OpChoice";
 import type { ExteriorsTable, HolidayConfig, PendencyType, Product, SaleReasons } from "@basecom/shared";
 /** Endereço do servidor: local em desenvolvimento, crm.basecom.pt em produção. */
@@ -35,6 +36,7 @@ export type User = { id: string; name: string; email: string; role: Role; fieldS
 export type TeamMember = { photo?: string | null; jobTitle?: string | null; mobile?: string | null; workEmail?: string | null; id: string; name: string; email: string; role: Role; fieldSales?: boolean; zones?: string[]; active: boolean; hiredAt: string | null; totpEnabled: boolean; mustChangePassword: boolean; locked: boolean };
 export type AuditEntry = { id: string; action: string; userName: string; targetName: string | null; details: string | null; at: string };
 export type Settings = {
+  emailCampaign?: EmailCampaignConfig;
   tickets?: { types: string[]; staleBusinessDays: number };
   messages: { templates: { id: string; label: string; text: string; active: boolean }[]; signature?: string };
   auth: { maxFailedLogins: number; lockMinutes: number; sessionHours: number };
@@ -250,6 +252,17 @@ export type NosImport = {
   summary: { processes: number; linked: number; ignored: number; unknown: number; changes: number; warnings: number };
   processes: { process: string; nif: string; name: string; stateText: string; kindText: string; status: "linked" | "unknown"; changes: string[]; warnings: string[] }[];
 };
+
+/** Prospeção por email, 2.ª parte (28/12/2026): lotes para aprovar (não envia nada). */
+export type EmailBatchMail = { ok: true; subject: string; html: string; text: string } | { ok: false; missing: string[] };
+export type EmailBatch = {
+  id: string; number: number; sequence: EmailSequenceId; sequenceLabel: string; district: string | null; sector: string | null; quantity: number;
+  status: "draft" | "approved" | "rejected"; createdAt: string; decidedAt: string | null; intervalDays: number;
+  counts: { candidates: number; included: number; leftover: number; out: { key: string; label: string; n: number }[] };
+  signers: { name: string; n: number }[];
+  samples: { companyId: string; company: string; nif: string; to: string; signer: string; emails: EmailBatchMail[] }[];
+};
+export type EmailBatchRow = { id: string; number: number; sequenceLabel: string; district: string | null; sector: string | null; status: EmailBatch["status"]; included: number; createdAt: string; decidedAt: string | null; by: string };
 
 /** Prospeção por email (28/12/2026): contagens da importação e linhas que não entram. */
 export type EmailProspectsImport = {
@@ -517,6 +530,11 @@ export const api = {
   },
   revertNosRun: (id: string, code: string) => call<{ ok: true }>(`/nos-runs/${id}/revert`, { method: "POST", body: JSON.stringify({ code }) }),
   nosProcesses: (file: File, code?: string) => file.arrayBuffer().then((buf) => call<NosImport>(`/imports/nos-processes${code ? "?apply=1" : ""}`, { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", ...(code ? { "x-code": code } : {}) } })),
+  emailBatches: () => call<{ batches: EmailBatchRow[] }>("/email-batches").then((r) => r.batches),
+  emailBatchOptions: (sequence: EmailSequenceId) => call<{ districts: { value: string; n: number }[]; sectors: { value: string; n: number }[] }>(`/email-batches/options?sequence=${sequence}`),
+  prepareEmailBatch: (b: { sequence: EmailSequenceId; district?: string | null; sector?: string | null; quantity: number }) => call<EmailBatch>("/email-batches", { method: "POST", body: JSON.stringify(b) }),
+  emailBatch: (id: string) => call<EmailBatch>(`/email-batches/${id}`),
+  decideEmailBatch: (id: string, approve: boolean) => call<EmailBatch>(`/email-batches/${id}/${approve ? "approve" : "reject"}`, { method: "POST", body: "{}" }),
   importEmailProspects: (file: File, code?: string) => file.arrayBuffer().then((buf) => call<EmailProspectsImport>(`/imports/email-prospects${code ? "?apply=1" : ""}`, { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name), ...(code ? { "x-code": code } : {}) } })),
   /** 08/12/2026: «Carregar Excel» do Carregador de leads (só empresas novas; devolve só contagens). */
   importLeads: (file: File) => file.arrayBuffer().then((buf) => call<{ number: number; created: number; existed: number; notImported: number; toCheck: number }>("/imports/leads", { method: "POST", body: buf, headers: { "content-type": "application/octet-stream", "x-file-name": encodeURIComponent(file.name) } })),
