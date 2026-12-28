@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { cycleForDate, LINE_STATE_LABEL, nosDate, nosKindOf, nosStateOf, nosProcessRecords as recordsOf, type LineState, type NosDealRecord } from "@basecom/shared";
 import type { Db } from "../db/client.js";
 import { auditLog, backofficeFeedback, nosProcessHistory, nosProcessRecords, saleLines, sales, users } from "../db/schema.js";
@@ -63,7 +63,7 @@ export async function processRecord(db: Db, user: PublicUser, process: string) {
     .leftJoin(users, eq(users.id, nosProcessHistory.userId)).where(and(eq(nosProcessHistory.process, process))).orderBy(desc(nosProcessHistory.at)).limit(1);
   // 28/12/2026 (Leonardo): o feedback do backoffice fica dentro da ficha do processo; das importações só interessa a última.
   const feedback = await db.select({ at: backofficeFeedback.at, kind: backofficeFeedback.kind, text: backofficeFeedback.text, user: users.name }).from(backofficeFeedback)
-    .leftJoin(users, eq(users.id, backofficeFeedback.userId)).where(eq(backofficeFeedback.process, process)).orderBy(desc(backofficeFeedback.at)).limit(200);
+    .leftJoin(users, eq(users.id, backofficeFeedback.userId)).where(lines.length ? or(eq(backofficeFeedback.process, process), inArray(backofficeFeedback.lineId, lines.map((l) => l.id))) : eq(backofficeFeedback.process, process)).orderBy(desc(backofficeFeedback.at)).limit(200);
   return {
     process,
     fields: (rec?.fields ?? []) as Fields,
